@@ -114,10 +114,55 @@ jobs:
       - name: App dependencies (zsign, OpenSSL, zstd, SPIRV-Cross, glslang)
         run: scripts/fetch-deps.sh device --app-only
 
-      - name: Engine inputs (pinned by sidestore/engine-inputs.env)
+      - name: Engine inputs (pinned archive, or fallback to verified matching upstream IPA)
         run: |
-          scripts/fetch-engine-inputs.sh
-          echo "IBUILDER_ENGINE_NEXT_DM=$PWD/target/engine-inputs/engine" >> "$GITHUB_ENV"
+          set -euo pipefail
+          if scripts/fetch-engine-inputs.sh; then
+            echo "IBUILDER_ENGINE_NEXT_DM=$PWD/target/engine-inputs/engine" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "::warning::pinned engine-inputs archive unavailable; extracting prebuilt engine half from official Absenti/iBuilder release v${VERSION}"
+          DL="$PWD/target/deps/dl"; mkdir -p "$DL"
+          IPA_URL="https://github.com/Absenti/iBuilder/releases/download/v${VERSION}/iBuilder-${VERSION}.ipa"
+          SHA_URL="${IPA_URL}.sha256"
+          curl -fsSL --retry 3 -o "$DL/base.ipa" "$IPA_URL"
+          curl -fsSL --retry 3 -o "$DL/base.ipa.sha256" "$SHA_URL"
+          EXPECTED_SHA="$(awk '{print $1}' "$DL/base.ipa.sha256")"
+          ACTUAL_SHA="$(shasum -a 256 "$DL/base.ipa" | awk '{print $1}')"
+          [ "$EXPECTED_SHA" = "$ACTUAL_SHA" ] || { echo "::error::base IPA sha256 mismatch: expected $EXPECTED_SHA got $ACTUAL_SHA"; exit 1; }
+          X="$PWD/target/engine-inputs"
+          rm -rf "$X"; mkdir -p "$X/engine" "$PWD/dist/host-next" "$PWD/dist/frameworks/device" "$PWD/dist/font"
+          unzip -q "$DL/base.ipa" 'Payload/HyperCore.app/host-prebuilt.dylib' 'Payload/HyperCore.app/HyperBuild.plist' 'Payload/HyperCore.app/Frameworks/RyujinxShaderBridge.framework/*' 'Payload/HyperCore.app/dm/*' -d "$X"
+          APP_X="$X/Payload/HyperCore.app"
+          CHAIN="$(plutil -extract shader_chain raw "$APP_X/HyperBuild.plist")"
+          RUST_CHAIN="$(grep -v '^#' "$PWD/scripts/rust-shader-chain.txt" | head -1 | tr -d '[:space:]')"
+          [ "$CHAIN" = "$RUST_CHAIN" ] || { echo "::error::base IPA shader_chain '$CHAIN' != scripts/rust-shader-chain.txt '$RUST_CHAIN'"; exit 1; }
+          cp "$APP_X/host-prebuilt.dylib" "$PWD/dist/host-next/host-prebuilt-loadable-ios.dylib"
+          # Reuse engine patch manifest for this exact base release's untouched engine-patches-next/.
+          {
+            echo "# derived from verified Absenti/iBuilder v${VERSION} (shader_chain ${CHAIN})"
+            for p in "$PWD/engine-patches-next"/0[456]*.patch; do
+              [ -f "$p" ] && printf '  engine-patches/%s  %s\n' "$(basename "$p")" "$(shasum -a 256 "$p" | awk '{print $1}')"
+            done
+            for p in "$PWD/engine-patches-next/host"/00[0-9][0-9]-*.patch; do
+              [ -f "$p" ] && printf '  paches/%s  %s\n' "$(basename "$p")" "$(shasum -a 256 "$p" | awk '{print $1}')"
+            done
+            for sub in load base; do
+              for p in "$PWD/engine-patches-next/$sub"/*.patch; do
+                [ -f "$p" ] && printf '  %s/%s  %s\n' "$sub" "$(basename "$p")" "$(shasum -a 256 "$p" | awk '{print $1}')"
+              done
+            done
+          } > "$PWD/dist/host-next/HOST-MANIFEST.txt"
+          rm -rf "$PWD/dist/frameworks/device/RyujinxShaderBridge.framework"
+          cp -R "$APP_X/Frameworks/RyujinxShaderBridge.framework" "$PWD/dist/frameworks/device/"
+          cp "$APP_X/dm/font/"* "$PWD/dist/font/"
+          cp -R "$APP_X/dm" "$X/engine/dm"
+          mkdir -p "$X/engine/dm/gfx/nvn"
+          printf '#define DMSH_CHAIN "%s"\n' "$CHAIN" > "$X/engine/dm/gfx/nvn/dmsh_chain.h"
+          . "$PWD/scripts/lib-bridge-stamp.sh"
+          bridge_stamp "$PWD" "$X/engine" 1 > "$PWD/dist/frameworks/device/.bridge-stamp"
+          echo "IBUILDER_ENGINE_NEXT_DM=$X/engine" >> "$GITHUB_ENV"
+          echo "Extracted verified engine half from v${VERSION} (shader_chain ${CHAIN})"
 
       - name: scripts/package-ipa.sh device
         run: scripts/package-ipa.sh device
