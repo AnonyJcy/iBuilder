@@ -71,12 +71,7 @@ targets:
           - -lglslang
           - -lc++
           - -lz
-        OTHER_SWIFT_FLAGS:
-          - "$(inherited)"
-          - -Xfrontend
-          - -solver-expression-time-threshold=60
-          - -Xfrontend
-          - -solver-memory-threshold=1073741824
+        OTHER_SWIFT_FLAGS: "$(inherited) -Xfrontend -solver-expression-time-threshold=60 -Xfrontend -solver-memory-threshold=1073741824"
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
