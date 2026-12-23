@@ -87,6 +87,18 @@ struct PadSidebar: View {
                 .frame(width: 34, height: 34).background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.accent))
                 .accessibilityHidden(true)
             Text(verbatim: "iBuilderNX").font(Theme.display(20, .bold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            Button {
+                withAnimation(.snappy(duration: 0.2)) { UIPrefs.consoleHome = true }
+            } label: {
+                Image(systemName: "gamecontroller.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.muted)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(Theme.raised))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Manette")
         }
         .padding(.bottom, 18).padding(.leading, 4)
     }
