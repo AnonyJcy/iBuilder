@@ -199,207 +199,226 @@ struct GameSheet: View {
 
     var body: some View {
         let palette = CoverPalette.forItem(name: item.name, iconData: item.icon)
-        ZStack(alignment: .bottom) {
-            ScrollView {
-                VStack(spacing: 0) {
-                    // sections erased for the iPhone's 1 MB main stack (see SettingsHome.body)
-                    AnyView(header(palette: palette))
-                    VStack(spacing: 14) {
-                        AnyView(engineRebuildBanner(palette: palette))
-                        AnyView(tabPicker(palette: palette))
-                        AnyView(feedbackBanner)
-                        AnyView(updateAdviceBanner)
-                        AnyView(nasSaveBanner)
-                        AnyView(cloudConflictBanner)
-                        AnyView(glCaptureBanner)
-                        AnyView(collectionProgramsCard(palette: palette))
-                        // « Médecin automatique » (System/FlagDoctor.swift): after a failed play run, on every tab (a search runs over several launches)
-                        if !id.isEmpty && !ExportedGame.isPlayer {
-                            FlagDoctorCard(
-                                titleID: id, gameName: item.name, built: isBuilt,
-                                onLaunchTrial: {
-                                    // the test's flag word is already in `library.games`: `resolvedItem` boots with it
-                                    let playItem = resolvedItem
-                                    dismiss()
-                                    shelf.play(playItem)
-                                },
-                                onFeedback: { text, ok in
-                                    feedback = (text, ok)
-                                    tick += 1
-                                })
+        let root = AnyView(
+            ZStack(alignment: .bottom) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        // sections erased for the iPhone's 1 MB main stack (see SettingsHome.body)
+                        AnyView(header(palette: palette))
+                        VStack(spacing: 14) {
+                            AnyView(engineRebuildBanner(palette: palette))
+                            AnyView(tabPicker(palette: palette))
+                            AnyView(feedbackBanner)
+                            AnyView(updateAdviceBanner)
+                            AnyView(nasSaveBanner)
+                            AnyView(cloudConflictBanner)
+                            AnyView(glCaptureBanner)
+                            AnyView(collectionProgramsCard(palette: palette))
+                            // « Médecin automatique » (System/FlagDoctor.swift): after a failed play run, on every tab (a search runs over several launches)
+                            if !id.isEmpty && !ExportedGame.isPlayer {
+                                FlagDoctorCard(
+                                    titleID: id, gameName: item.name, built: isBuilt,
+                                    onLaunchTrial: {
+                                        // the test's flag word is already in `library.games`: `resolvedItem` boots with it
+                                        let playItem = resolvedItem
+                                        dismiss()
+                                        shelf.play(playItem)
+                                    },
+                                    onFeedback: { text, ok in
+                                        feedback = (text, ok)
+                                        tick += 1
+                                    })
+                            }
+                            switch sheetTab {
+                            case .perf:
+                                AnyView(perfTab(palette: palette))
+                            case .settings:
+                                GameSettingsCard(id: id, refresh: $tick)
+                            case .files:
+                                AnyView(tiles)
+                                PreFlightCard(item: item)
+                                if let game, isBuilt { ShaderPrepSection(game: game) }
+                                AnyView(savesCard(palette: palette))
+                                AnyView(actionsCard)
+                                AnyView(diagnosisCard)
+                                AnyView(storageCard)
+                            }
                         }
-                        switch sheetTab {
-                        case .perf:
-                            AnyView(perfTab(palette: palette))
-                        case .settings:
-                            GameSettingsCard(id: id, refresh: $tick)
-                        case .files:
-                            AnyView(tiles)
-                            PreFlightCard(item: item)
-                            if let game, isBuilt { ShaderPrepSection(game: game) }
-                            AnyView(savesCard(palette: palette))
-                            AnyView(actionsCard)
-                            AnyView(diagnosisCard)
-                            AnyView(storageCard)
-                        }
+                        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 96)
                     }
-                    .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 96)
                 }
-            }
-            .scrollDismissesKeyboard(.immediately)
-            // stays behind the keyboard: above it, it would cover the results of the settings search
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                AnyView(floatingCTA(palette: palette))
-            }
-            .ignoresSafeArea(.keyboard, edges: .bottom)
-        }
-        .background(Theme.sheet.ignoresSafeArea())
-        .preferredColorScheme(.dark)
-        .environment(\.gameAccent, palette.bright)
-        .environment(\.gameOnAccent, palette.onAccent)
-        .onAppear {
-            reload()
-            loadPerfMeta()
-            checkNasSave()
-            refreshCloudConflict()
-        }
-        .onChange(of: item.id) { _, _ in
-            feedback = nil
-            memoryFit = nil
-            certImportedAfterFailure = false
-            reload()
-            loadPerfMeta()
-            checkNasSave()
-            refreshCloudConflict()
-        }
-        .onChange(of: sheetTab) { _, newTab in
-            if newTab == .perf {
-                customProfiles = CustomProfilesStore.load(from: GameSettingsFile.customProfilesURL)
-            }
-        }
-        .task(id: DiagnosisKey(rc: chain.lastRC, running: chain.running, game: chain.lastRunGameID)) { await loadDiagnosis() }
-        .task(id: nupSourceKey) { await loadNupPrograms() }
-        .onChange(of: chain.runEndCount) { _, _ in
-            library.refresh()
-            reload()
-            refreshCloudConflict()
-        }
-        .onChange(of: chain.running, handleChainRunningChange)
-        .onReceive(NotificationCenter.default.publisher(for: CloudSavesBookmark.stateDidChange).receive(on: DispatchQueue.main)) { _ in
-            cloudProbeGen &+= 1
-            cloudConflict = (!ExportedGame.isPlayer && CloudSavesBookmark.hasBookmark && !id.isEmpty)
-                ? CloudSavesBookmark.pendingConflict(for: id)
-                : nil
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .identityDidChange)) { _ in
-            refreshIdentityState()
-            if hasIdentity && !certHealth.isProblem {
-                certImportedAfterFailure = true
-            }
-        }
-        .confirmationDialog(diagnosis?.fix?.title ?? "", isPresented: $confirmFix, titleVisibility: .visible) {
-            if let fix = diagnosis?.fix {
-                Button(fix.title) {
-                    let line = CrashDoctor.apply(fix, to: id)
-                    feedback = (line, line == fix.done)
-                    tick += 1
+                .scrollDismissesKeyboard(.immediately)
+                // stays behind the keyboard: above it, it would cover the results of the settings search
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    AnyView(floatingCTA(palette: palette))
                 }
+                .ignoresSafeArea(.keyboard, edges: .bottom)
             }
-            Button("Annuler", role: .cancel) {}
-        } message: { Text(diagnosis?.fix?.question ?? "") }
-        .sheet(item: $shareURL) { url in ShareSheet(url: url) }
-        .onAppear { takeShaderPack() }
-        .onChange(of: packShare.ended?.titleID) { _, tid in if tid != nil { takeShaderPack() } }
-        .sheet(item: $viewingCapture) { url in
-            CapturePreviewSheet(
-                url: url,
-                onShare: {
-                    viewingCapture = nil
-                    shareURL = url
-                },
-                onDelete: {
-                    _ = GameCaptures.delete(url)
-                    viewingCapture = nil
-                    reload()
-                }
-            )
-        }
-        .sheet(isPresented: $showMods, onDismiss: { reload() }) {
-            ModsSheet(name: item.name, titleId: id, built: item.state == .built) {
-                dismiss(); shelf.build(item, library: library, chain: chain, queue: queue)
-            }
+            .background(Theme.sheet.ignoresSafeArea())
+            .preferredColorScheme(.dark)
             .environment(\.gameAccent, palette.bright)
             .environment(\.gameOnAccent, palette.onAccent)
-        }
-        .sheet(isPresented: $showControls, onDismiss: { refreshControlsLine() }) {
-            ControlsSheet(name: item.name, titleId: id)
-                .environment(\.gameAccent, palette.bright)
-                .environment(\.gameOnAccent, palette.onAccent)
-        }
-        .sheet(isPresented: $showGuide, onDismiss: { refreshGuideLine() }) {
-            GameGuideEditorSheet(name: item.name, titleId: id)
-        }
-        .onAppear { refreshGuideLine(); refreshControlsLine() }
-        .onChange(of: nasOfferWatchKey, initial: true) { _, _ in refreshNasOffer() }
-        .onChange(of: item.id) { _, _ in refreshNasOffer() }
-        // the settings card can switch the account: the save copies listed are then the other account's
-        .onChange(of: tick) { _, _ in
-            refreshSnapshotsOffMain()
-            refreshCloudConflict()
-        }
-        .task(id: updateAdviceKey) { await loadUpdateAdvice(updateAdviceKey) }
-        .alert("Restaurer cette sauvegarde ?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), presenting: restoring) { snap in
-            Button("Restaurer") { restoreSnapshot(snap) }
-            Button("Annuler", role: .cancel) {}
-        } message: { _ in Text("Elle remplace la sauvegarde actuelle ; l'état actuel est d'abord conservé (« avant-restauration »).") }
-        .alert("Supprimer cette copie ?", isPresented: Binding(get: { deleteCandidate != nil }, set: { if !$0 { deleteCandidate = nil } }), presenting: deleteCandidate) { snap in
-            Button("Supprimer", role: .destructive) { deleteSnapshot(snap) }
-            Button("Annuler", role: .cancel) {}
-        } message: { snap in
-            Text("La copie du \(Saves.humanStampPrecise.string(from: snap.date)) sera supprimée. Les contenus qu'elle partage avec d'autres copies restent. Cela ne peut pas être annulé.")
-        }
-        .alert("Remplacer la sauvegarde de cet appareil ?", isPresented: Binding(get: { confirmNasSave != nil }, set: { if !$0 { confirmNasSave = nil } }), presenting: confirmNasSave) { found in
-            Button("Remplacer") { restoreRemoteBackup(found.zip, pinFirst: true) }
-            Button("Annuler", role: .cancel) {}
-        } message: { found in
-            Text("La sauvegarde de la NAS (\(found.manifest.deviceName), \(Self.relativeDateText(found.savedAt))) remplace celle de cet appareil. L'état actuel est d'abord gardé et épinglé (« avant-sync-nas »).")
-        }
-        .sheet(isPresented: $showRemoteBackups, onDismiss: { remoteBackupsTask?.cancel(); remoteBackupsTask = nil }) {
-            RemoteSaveBackupsSheet(
-                gameName: item.name,
-                backups: remoteBackups,
-                loading: loadingRemoteBackups,
-                restoringID: restoringBackupID,
-                progress: restoreProgress,
-                error: remoteBackupError,
-                listErrors: remoteBackupListErrors,
-                blocked: chain.running,
-                accent: palette.bright,
-                onRestore: { remote in restoreRemoteBackup(remote) },
-                onCancelRestore: { restoreCancel?.set() },
-                onClose: { showRemoteBackups = false }
-            )
-        }
-        .safeFileImporter(isPresented: $importingSave, allowedContentTypes: JKSV.zipTypes, allowsMultipleSelection: false) { result in
-            switch result {
-            case .success(let urls):
-                guard let url = urls.first else { return }
-                importLocalSave(url)
-            case .failure(let error):
-                if (error as? CocoaError)?.code != .userCancelled {
-                    feedback = (error.localizedDescription, false)
+        )
+        return applySheetAlerts(to: applySheetModals(to: applySheetObservers(to: root), palette: palette))
+    }
+
+    private func applySheetObservers(to view: AnyView) -> AnyView {
+        AnyView(
+            view
+                .onAppear {
+                    reload()
+                    loadPerfMeta()
+                    checkNasSave()
+                    refreshCloudConflict()
+                    takeShaderPack()
+                    refreshGuideLine()
+                    refreshControlsLine()
+                }
+                .onChange(of: item.id) { _, _ in
+                    feedback = nil
+                    memoryFit = nil
+                    certImportedAfterFailure = false
+                    reload()
+                    loadPerfMeta()
+                    checkNasSave()
+                    refreshCloudConflict()
+                    refreshNasOffer()
+                }
+                .onChange(of: sheetTab) { _, newTab in
+                    if newTab == .perf {
+                        customProfiles = CustomProfilesStore.load(from: GameSettingsFile.customProfilesURL)
+                    }
+                }
+                .task(id: DiagnosisKey(rc: chain.lastRC, running: chain.running, game: chain.lastRunGameID)) { await loadDiagnosis() }
+                .task(id: nupSourceKey) { await loadNupPrograms() }
+                .onChange(of: chain.runEndCount) { _, _ in
+                    library.refresh()
+                    reload()
+                    refreshCloudConflict()
+                }
+                .onChange(of: chain.running, handleChainRunningChange)
+                .onReceive(NotificationCenter.default.publisher(for: CloudSavesBookmark.stateDidChange).receive(on: DispatchQueue.main)) { _ in
+                    cloudProbeGen &+= 1
+                    cloudConflict = (!ExportedGame.isPlayer && CloudSavesBookmark.hasBookmark && !id.isEmpty)
+                        ? CloudSavesBookmark.pendingConflict(for: id)
+                        : nil
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .identityDidChange)) { _ in
+                    refreshIdentityState()
+                    if hasIdentity && !certHealth.isProblem {
+                        certImportedAfterFailure = true
+                    }
+                }
+                .onChange(of: packShare.ended?.titleID) { _, tid in if tid != nil { takeShaderPack() } }
+                .onChange(of: nasOfferWatchKey, initial: true) { _, _ in refreshNasOffer() }
+                .onChange(of: tick) { _, _ in
+                    refreshSnapshotsOffMain()
+                    refreshCloudConflict()
+                }
+                .task(id: updateAdviceKey) { await loadUpdateAdvice(updateAdviceKey) }
+        )
+    }
+
+    private func applySheetModals(to view: AnyView, palette: CoverPalette) -> AnyView {
+        AnyView(
+            view
+                .sheet(item: $shareURL) { url in ShareSheet(url: url) }
+                .sheet(item: $viewingCapture) { url in
+                    CapturePreviewSheet(
+                        url: url,
+                        onShare: {
+                            viewingCapture = nil
+                            shareURL = url
+                        },
+                        onDelete: {
+                            _ = GameCaptures.delete(url)
+                            viewingCapture = nil
+                            reload()
+                        }
+                    )
+                }
+                .sheet(isPresented: $showMods, onDismiss: { reload() }) {
+                    ModsSheet(name: item.name, titleId: id, built: item.state == .built) {
+                        dismiss(); shelf.build(item, library: library, chain: chain, queue: queue)
+                    }
+                    .environment(\.gameAccent, palette.bright)
+                    .environment(\.gameOnAccent, palette.onAccent)
+                }
+                .sheet(isPresented: $showControls, onDismiss: { refreshControlsLine() }) {
+                    ControlsSheet(name: item.name, titleId: id)
+                        .environment(\.gameAccent, palette.bright)
+                        .environment(\.gameOnAccent, palette.onAccent)
+                }
+                .sheet(isPresented: $showGuide, onDismiss: { refreshGuideLine() }) {
+                    GameGuideEditorSheet(name: item.name, titleId: id)
+                }
+                .sheet(isPresented: $showRemoteBackups, onDismiss: { remoteBackupsTask?.cancel(); remoteBackupsTask = nil }) {
+                    RemoteSaveBackupsSheet(
+                        gameName: item.name,
+                        backups: remoteBackups,
+                        loading: loadingRemoteBackups,
+                        restoringID: restoringBackupID,
+                        progress: restoreProgress,
+                        error: remoteBackupError,
+                        listErrors: remoteBackupListErrors,
+                        blocked: chain.running,
+                        accent: palette.bright,
+                        onRestore: { remote in restoreRemoteBackup(remote) },
+                        onCancelRestore: { restoreCancel?.set() },
+                        onClose: { showRemoteBackups = false }
+                    )
+                }
+        )
+    }
+
+    private func applySheetAlerts(to view: AnyView) -> some View {
+        view
+            .confirmationDialog(diagnosis?.fix?.title ?? "", isPresented: $confirmFix, titleVisibility: .visible) {
+                if let fix = diagnosis?.fix {
+                    Button(fix.title) {
+                        let line = CrashDoctor.apply(fix, to: id)
+                        feedback = (line, line == fix.done)
+                        tick += 1
+                    }
+                }
+                Button("Annuler", role: .cancel) {}
+            } message: { Text(diagnosis?.fix?.question ?? "") }
+            .alert("Restaurer cette sauvegarde ?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), presenting: restoring) { snap in
+                Button("Restaurer") { restoreSnapshot(snap) }
+                Button("Annuler", role: .cancel) {}
+            } message: { _ in Text("Elle remplace la sauvegarde actuelle ; l'état actuel est d'abord conservé (« avant-restauration »).") }
+            .alert("Supprimer cette copie ?", isPresented: Binding(get: { deleteCandidate != nil }, set: { if !$0 { deleteCandidate = nil } }), presenting: deleteCandidate) { snap in
+                Button("Supprimer", role: .destructive) { deleteSnapshot(snap) }
+                Button("Annuler", role: .cancel) {}
+            } message: { snap in
+                Text("La copie du \(Saves.humanStampPrecise.string(from: snap.date)) sera supprimée. Les contenus qu'elle partage avec d'autres copies restent. Cela ne peut pas être annulé.")
+            }
+            .alert("Remplacer la sauvegarde de cet appareil ?", isPresented: Binding(get: { confirmNasSave != nil }, set: { if !$0 { confirmNasSave = nil } }), presenting: confirmNasSave) { found in
+                Button("Remplacer") { restoreRemoteBackup(found.zip, pinFirst: true) }
+                Button("Annuler", role: .cancel) {}
+            } message: { found in
+                Text("La sauvegarde de la NAS (\(found.manifest.deviceName), \(Self.relativeDateText(found.savedAt))) remplace celle de cet appareil. L'état actuel est d'abord gardé et épinglé (« avant-sync-nas »).")
+            }
+            .safeFileImporter(isPresented: $importingSave, allowedContentTypes: JKSV.zipTypes, allowsMultipleSelection: false) { result in
+                switch result {
+                case .success(let urls):
+                    guard let url = urls.first else { return }
+                    importLocalSave(url)
+                case .failure(let error):
+                    if (error as? CocoaError)?.code != .userCancelled {
+                        feedback = (error.localizedDescription, false)
+                    }
                 }
             }
-        }
-        .modifier(P12ImportModifier(
-            pickingP12: $pickingP12,
-            askingPassphrase: $askingP12Passphrase,
-            passphrase: $p12Passphrase,
-            onPick: handleP12Pick,
-            onCancel: { pendingP12 = nil; p12Passphrase = "" },
-            onCommit: commitPickedP12
-        ))
+            .modifier(P12ImportModifier(
+                pickingP12: $pickingP12,
+                askingPassphrase: $askingP12Passphrase,
+                passphrase: $p12Passphrase,
+                onPick: handleP12Pick,
+                onCancel: { pendingP12 = nil; p12Passphrase = "" },
+                onCommit: commitPickedP12
+            ))
     }
 
     // MARK: Parts

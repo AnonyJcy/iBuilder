@@ -77,7 +77,7 @@ struct SaveTimelineView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        let list = AnyView(
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     summary
@@ -132,27 +132,40 @@ struct SaveTimelineView: View {
                     .accessibilityIdentifier("save-timeline-compare")
                 }
             }
-            .alert("Restaurer cette copie ?", isPresented: Binding(get: { restoreCandidate != nil }, set: { if !$0 { restoreCandidate = nil } }),
-                   presenting: restoreCandidate) { snap in
-                Button("Restaurer") { restore(snap) }
-                Button("Annuler", role: .cancel) {}
-            } message: { snap in
-                Text("La copie du \(Saves.humanStampPrecise.string(from: snap.date)) remplacera la sauvegarde actuelle. L'état actuel est d'abord conservé (« avant-restauration ») : la restauration peut elle-même être annulée.")
-            }
-            .alert("Supprimer cette copie ?", isPresented: Binding(get: { deleteCandidate != nil }, set: { if !$0 { deleteCandidate = nil } }),
-                   presenting: deleteCandidate) { snap in
-                Button("Supprimer", role: .destructive) { delete(snap) }
-                Button("Annuler", role: .cancel) {}
-            } message: { snap in
-                Text("La copie du \(Saves.humanStampPrecise.string(from: snap.date)) sera supprimée. Les contenus qu'elle partage avec d'autres copies restent. Cela ne peut pas être annulé.")
-            }
-            .alert(activeProfile == nil ? "Enregistrer comme profil" : "Nouveau profil", isPresented: $naming) {
-                TextField("Nom du profil", text: $profileName)
-                Button("Enregistrer") { saveNewProfile() }
-                Button("Annuler", role: .cancel) {}
-            } message: {
-                Text("La sauvegarde actuelle devient ce profil. Elle n'est pas modifiée.")
-            }
+        )
+        NavigationStack {
+            applyTimelineAlerts(to: list)
+        }
+        .preferredColorScheme(.dark)
+        .task { await load() }
+    }
+
+    private func applyTimelineAlerts(to view: AnyView) -> some View {
+        let step1 = AnyView(
+            view
+                .alert("Restaurer cette copie ?", isPresented: Binding(get: { restoreCandidate != nil }, set: { if !$0 { restoreCandidate = nil } }),
+                       presenting: restoreCandidate) { snap in
+                    Button("Restaurer") { restore(snap) }
+                    Button("Annuler", role: .cancel) {}
+                } message: { snap in
+                    Text("La copie du \(Saves.humanStampPrecise.string(from: snap.date)) remplacera la sauvegarde actuelle. L'état actuel est d'abord conservé (« avant-restauration ») : la restauration peut elle-même être annulée.")
+                }
+                .alert("Supprimer cette copie ?", isPresented: Binding(get: { deleteCandidate != nil }, set: { if !$0 { deleteCandidate = nil } }),
+                       presenting: deleteCandidate) { snap in
+                    Button("Supprimer", role: .destructive) { delete(snap) }
+                    Button("Annuler", role: .cancel) {}
+                } message: { snap in
+                    Text("La copie du \(Saves.humanStampPrecise.string(from: snap.date)) sera supprimée. Les contenus qu'elle partage avec d'autres copies restent. Cela ne peut pas être annulé.")
+                }
+                .alert(activeProfile == nil ? "Enregistrer comme profil" : "Nouveau profil", isPresented: $naming) {
+                    TextField("Nom du profil", text: $profileName)
+                    Button("Enregistrer") { saveNewProfile() }
+                    Button("Annuler", role: .cancel) {}
+                } message: {
+                    Text("La sauvegarde actuelle devient ce profil. Elle n'est pas modifiée.")
+                }
+        )
+        return step1
             .alert("Charger ce profil ?", isPresented: Binding(get: { switchCandidate != nil }, set: { if !$0 { switchCandidate = nil } }),
                    presenting: switchCandidate) { p in
                 Button("Charger") { switchTo(p) }
@@ -184,9 +197,6 @@ struct SaveTimelineView: View {
             .sheet(item: $comparison) { c in
                 SaveDiffSheet(from: c.from, to: c.to, diff: c.diff)
             }
-        }
-        .preferredColorScheme(.dark)
-        .task { await load() }
     }
 
     // MARK: Parts

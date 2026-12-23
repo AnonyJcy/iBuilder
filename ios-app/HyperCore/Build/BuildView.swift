@@ -47,82 +47,94 @@ struct BuildView: View {
         }
         let downloading = all.filter { $0.state == .downloading }
         let cloudOnly = all.filter { $0.state == .cloudOnly }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header(local: all.count - downloading.count - cloudOnly.count, cloud: downloading.count + cloudOnly.count)
-                segmentedSwitcher(cloudCount: cloudOnly.count)
+        let base = AnyView(
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header(local: all.count - downloading.count - cloudOnly.count, cloud: downloading.count + cloudOnly.count)
+                    segmentedSwitcher(cloudCount: cloudOnly.count)
 
-                if activeTab == .builds {
-                    buildsContent(all: all, ready: ready, downloading: downloading, current: current)
-                } else {
-                    transfersContent(downloading: downloading, cloudOnly: cloudOnly)
-                }
-            }
-            .padding(.horizontal, Theme.inset).padding(.top, 8).padding(.bottom, 24)
-            .frame(maxWidth: 700).frame(maxWidth: .infinity)
-        }
-        .scrollIndicators(.hidden)
-        .onAppear { applyRequestedBuildTab(); remoteCovers.scanLocalImports(library.imports) }
-        .onChange(of: library.imports) { _, imports in remoteCovers.scanLocalImports(imports) }
-        .onChange(of: shelf.requestedBuildTab) { _, _ in applyRequestedBuildTab() }
-        .confirmationDialog("Cette installation ne permet pas l'ouverture sur place", isPresented: $copyChoice, titleVisibility: .visible) {
-            Button("Ouvrir le dossier Games (aucune copie)") { games.openInFiles() }
-            Button("Choisir un fichier (copie temporaire)") { presentPicker() }
-            Button("Annuler", role: .cancel) { }
-        } message: {
-            Text("Le sélecteur copiera le jeu dans l'app (espace libre : \(byteText(library.freeBytes))), puis le déplacera dans games. Déposer directement dans games ne copie rien.")
-        }
-        .confirmationDialog("Annuler le build ?", isPresented: $confirmCancel, titleVisibility: .visible) {
-            Button("Annuler le build", role: .destructive) { chain.stop(cancel: true) }
-            Button("Continuer", role: .cancel) {}
-        } message: {
-            Text(verbatim: BuildScreenLogic.cancelText(stage: chain.stageIndex))
-        }
-        // the question was about the build that just ended: answered now, it would stop the next one
-        .onChange(of: chain.runEndCount) { _, _ in confirmCancel = false }
-        .alert("Ajouter depuis Fichiers", isPresented: $howTo) {
-            Button("Ouvrir Fichiers") { games.openInFiles() }
-            Button("Fermer", role: .cancel) {}
-        } message: {
-            Text("Dans Fichiers, touche longuement le jeu, Partager, iBuilderNX : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble.")
-        }
-        .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { result in
-            if case .success(let url) = result { folderSheet = FolderImportModel(folder: url) }
-        }
-        .sheet(item: $folderSheet) { model in FolderImportSheet(model: model).environmentObject(sources).environmentObject(library) }
-        .sheet(isPresented: $showLog) { BuildLogSheet().environmentObject(chain) }
-        .sheet(isPresented: $showCompatible) { CompatibleGamesView().environmentObject(library).environmentObject(chain) }
-        .sheet(isPresented: $showUpstream) { ToolsSheet { ScrollView { UpstreamProfilesCard().padding(Theme.inset) }.environmentObject(library).environmentObject(chain) } }
-        .fullScreenCover(item: $buildScreenItem) { it in BuildScreen(item: it) }
-        .onChange(of: chain.running) { _, running in
-            if running { GPUNotice.showOnce() }
-        }
-        .task { resume.load(library: library) }
-        .task {
-            let args = ProcessInfo.processInfo.arguments
-            if args.contains("-runChain") {
-                // the library scan runs off the main thread: wait for its first result (15 s at most) instead of reading an empty list
-                for _ in 0..<30 where !library.hasLoaded {
-                    try? await Task.sleep(nanoseconds: 500_000_000)
-                }
-                if !chain.running, let e = library.imports.first {
-                    chain.start(game: nil, container: URL(fileURLWithPath: e.id))
-                }
-            }
-            if let i = args.firstIndex(of: "-demoBuild"), i + 1 < args.count {
-                if library.imports.isEmpty {
-                    library.refresh()
-                    try? await Task.sleep(nanoseconds: 500_000_000)
-                }
-                if let e = library.imports.first {
-                    chain.applyDemo(args[i + 1], container: URL(fileURLWithPath: e.id).lastPathComponent)
-                    if args.contains("-demoBuildScreen"),
-                       let match = items.first(where: { $0.state == .building || $0.state == .paused }) ?? items.first {
-                        buildScreenItem = match
+                    if activeTab == .builds {
+                        buildsContent(all: all, ready: ready, downloading: downloading, current: current)
+                    } else {
+                        transfersContent(downloading: downloading, cloudOnly: cloudOnly)
                     }
                 }
+                .padding(.horizontal, Theme.inset).padding(.top, 8).padding(.bottom, 24)
+                .frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
-        }
+            .scrollIndicators(.hidden)
+        )
+        return applyBuildDialogs(to: applyBuildLifecycle(to: base))
+    }
+
+    private func applyBuildLifecycle(to view: AnyView) -> AnyView {
+        AnyView(
+            view
+                .onAppear { applyRequestedBuildTab(); remoteCovers.scanLocalImports(library.imports) }
+                .onChange(of: library.imports) { _, imports in remoteCovers.scanLocalImports(imports) }
+                .onChange(of: shelf.requestedBuildTab) { _, _ in applyRequestedBuildTab() }
+                .onChange(of: chain.runEndCount) { _, _ in confirmCancel = false }
+                .onChange(of: chain.running) { _, running in
+                    if running { GPUNotice.showOnce() }
+                }
+                .task { resume.load(library: library) }
+                .task {
+                    let args = ProcessInfo.processInfo.arguments
+                    if args.contains("-runChain") {
+                        // the library scan runs off the main thread: wait for its first result (15 s at most) instead of reading an empty list
+                        for _ in 0..<30 where !library.hasLoaded {
+                            try? await Task.sleep(nanoseconds: 500_000_000)
+                        }
+                        if !chain.running, let e = library.imports.first {
+                            chain.start(game: nil, container: URL(fileURLWithPath: e.id))
+                        }
+                    }
+                    if let i = args.firstIndex(of: "-demoBuild"), i + 1 < args.count {
+                        if library.imports.isEmpty {
+                            library.refresh()
+                            try? await Task.sleep(nanoseconds: 500_000_000)
+                        }
+                        if let e = library.imports.first {
+                            chain.applyDemo(args[i + 1], container: URL(fileURLWithPath: e.id).lastPathComponent)
+                            if args.contains("-demoBuildScreen"),
+                               let match = items.first(where: { $0.state == .building || $0.state == .paused }) ?? items.first {
+                                buildScreenItem = match
+                            }
+                        }
+                    }
+                }
+        )
+    }
+
+    private func applyBuildDialogs(to view: AnyView) -> some View {
+        view
+            .confirmationDialog("Cette installation ne permet pas l'ouverture sur place", isPresented: $copyChoice, titleVisibility: .visible) {
+                Button("Ouvrir le dossier Games (aucune copie)") { games.openInFiles() }
+                Button("Choisir un fichier (copie temporaire)") { presentPicker() }
+                Button("Annuler", role: .cancel) { }
+            } message: {
+                Text("Le sélecteur copiera le jeu dans l'app (espace libre : \(byteText(library.freeBytes))), puis le déplacera dans games. Déposer directement dans games ne copie rien.")
+            }
+            .confirmationDialog("Annuler le build ?", isPresented: $confirmCancel, titleVisibility: .visible) {
+                Button("Annuler le build", role: .destructive) { chain.stop(cancel: true) }
+                Button("Continuer", role: .cancel) {}
+            } message: {
+                Text(verbatim: BuildScreenLogic.cancelText(stage: chain.stageIndex))
+            }
+            .alert("Ajouter depuis Fichiers", isPresented: $howTo) {
+                Button("Ouvrir Fichiers") { games.openInFiles() }
+                Button("Fermer", role: .cancel) {}
+            } message: {
+                Text("Dans Fichiers, touche longuement le jeu, Partager, iBuilderNX : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble.")
+            }
+            .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result { folderSheet = FolderImportModel(folder: url) }
+            }
+            .sheet(item: $folderSheet) { model in FolderImportSheet(model: model).environmentObject(sources).environmentObject(library) }
+            .sheet(isPresented: $showLog) { BuildLogSheet().environmentObject(chain) }
+            .sheet(isPresented: $showCompatible) { CompatibleGamesView().environmentObject(library).environmentObject(chain) }
+            .sheet(isPresented: $showUpstream) { ToolsSheet { ScrollView { UpstreamProfilesCard().padding(Theme.inset) }.environmentObject(library).environmentObject(chain) } }
+            .fullScreenCover(item: $buildScreenItem) { it in BuildScreen(item: it) }
     }
 
     /// The game waits in the queue, listed just above « Prêts à construire ».  One whose build failed or is paused there stays: its button starts it again.
