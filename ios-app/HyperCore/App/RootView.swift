@@ -210,78 +210,98 @@ struct RootView: View {
     }
 
     private func applyRootObservers(to view: AnyView) -> some View {
+        let s1 = applyRootStateObservers(to: view)
+        let s2 = applyRootNotificationObservers(to: s1)
+        return applyRootLifecycleTasks(to: s2)
+    }
+
+    private func applyRootStateObservers(to view: AnyView) -> AnyView {
+        AnyView(
+            view
+                .onChange(of: shelf.playing) { _, game in
+                    GamesFolder.shared.pollingPaused = (game != nil)
+                    if game != nil { chain.forgetPlayFailure() }
+                    if let game { GameLayerRegistry.requestedMode = Engine.metalFXRequestedMode(word: game.flags, gameID: game.id) }
+                }
+                .onChange(of: optimizeRequest.pending, initial: true) { _, asked in if asked { tab = .settings } }
+                .onChange(of: shelf.requestedTab) { _, want in
+                    guard let want else { return }
+                    switch want {
+                    case "Build": tab = .build
+                    case "Réglages": tab = .settings
+                    case "Sources": tab = .settings; shelf.settingsPage = "sources"
+                    case "Bibliothèque": tab = .library
+                    default: break
+                    }
+                    shelf.requestedTab = nil
+                }
+                .onChange(of: chain.running || shelf.playing != nil) { wasBusy, busy in
+                    ShaderPrep.shared.setBusy(busy)
+                    if wasBusy, !busy, chain.lastRunWasPlay, let tid = chain.lastRunGameID { keepSave(of: tid) }
+                }
+                .onChange(of: chain.running) { _, running in
+                    if running, !chain.lastRunWasPlay { queue.startHeat() } else { queue.stopHeat() }
+                }
+                .onChange(of: queue.items) { _, _ in shelf.refreshQueueNotice(queue) }
+                .onChange(of: queue.autostart) { _, _ in shelf.refreshQueueNotice(queue) }
+                .onChange(of: chain.finishCount) { _, _ in handleChainFinish() }
+        )
+    }
+
+    private func handleChainFinish() {
+        let entry = chain.endedContainer.flatMap { cur in
+            library.imports.first { URL(fileURLWithPath: $0.id).lastPathComponent == cur }
+        }
+        let tid = entry.flatMap { Shelf.tid(of: $0) }
+            ?? chain.endedContainer.flatMap { FolderScan.titleId(in: $0) }
+        let name = tid.flatMap { id in library.games.first { $0.id.caseInsensitiveCompare(id) == .orderedSame }?.name }
+            ?? chain.endedContainer.map { Shelf.clean(($0 as NSString).deletingPathExtension) }
+            ?? String(localized: "Le jeu")
+        ResumeBuild.shared.load(library: library)
+        queue.chainEnded(rc: chain.endedRC, container: chain.endedContainer, name: name, autoResumes: chain.endedAutoResumes, library: library, chain: chain)
+        shelf.refreshQueueNotice(queue)
+        if !chain.lastRunWasPlay, tab != .build, CrashDoctor.isFailure(chain.endedRC) {
+            shelf.flashNotice(String(localized: "« \(name) » : le build s'est arrêté, la raison est dans l'onglet Build."), duration: 6)
+        }
+        library.refresh()
+    }
+
+    private func applyRootNotificationObservers(to view: AnyView) -> AnyView {
+        AnyView(
+            view
+                .onReceive(NotificationCenter.default.publisher(for: PartialBuild.discarded)) { _ in library.refresh() }
+                .onReceive(NotificationCenter.default.publisher(for: SourceStore.landed)) { _ in
+                    GamesFolder.shared.scan()
+                    library.refresh()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: Engine.prodKeysDidChange)) { _ in
+                    library.refresh()
+                    RemoteCovers.shared.handleProdKeysChanged(imports: library.imports)
+                }
+                .onReceive(AppActions.events) { event in
+                    guard shelf.playing == nil else { return }
+                    switch event {
+                    case .tab(let t): withAnimation(.snappy(duration: 0.18)) { tab = t }
+                    case .refreshSources:
+                        GamesFolder.shared.scan(); library.refresh()
+                        if !chain.running { sources.refreshAll() }
+                    case .addFile:
+                        guard !chain.running else { return }
+                        PickerPresenter.shared.present { url in
+                            library.registerPicked(url)
+                            GamesFolder.shared.scan()
+                            library.refresh()
+                        } onCancel: { }
+                    case .addFolder:
+                        guard !chain.running, ImportMode.copyModeOffersFolders else { return }
+                        pickFolder = true
+                    }
+                }
+        )
+    }
+
+    private func applyRootLifecycleTasks(to view: AnyView) -> some View {
         view
-            .onChange(of: shelf.playing) { _, game in
-                GamesFolder.shared.pollingPaused = (game != nil)
-                if game != nil { chain.forgetPlayFailure() }
-                if let game { GameLayerRegistry.requestedMode = Engine.metalFXRequestedMode(word: game.flags, gameID: game.id) }
-            }
-            .onChange(of: optimizeRequest.pending, initial: true) { _, asked in if asked { tab = .settings } }
-            .onChange(of: shelf.requestedTab) { _, want in
-                guard let want else { return }
-                switch want {
-                case "Build": tab = .build
-                case "Réglages": tab = .settings
-                case "Sources": tab = .settings; shelf.settingsPage = "sources"
-                case "Bibliothèque": tab = .library
-                default: break
-                }
-                shelf.requestedTab = nil
-            }
-            .onChange(of: chain.running || shelf.playing != nil) { wasBusy, busy in
-                ShaderPrep.shared.setBusy(busy)
-                if wasBusy, !busy, chain.lastRunWasPlay, let tid = chain.lastRunGameID { keepSave(of: tid) }
-            }
-            .onChange(of: chain.running) { _, running in
-                if running, !chain.lastRunWasPlay { queue.startHeat() } else { queue.stopHeat() }
-            }
-            .onChange(of: queue.items) { _, _ in shelf.refreshQueueNotice(queue) }
-            .onChange(of: queue.autostart) { _, _ in shelf.refreshQueueNotice(queue) }
-            .onChange(of: chain.finishCount) { _, _ in
-                let entry = chain.endedContainer.flatMap { cur in
-                    library.imports.first { URL(fileURLWithPath: $0.id).lastPathComponent == cur }
-                }
-                let tid = entry.flatMap { Shelf.tid(of: $0) }
-                    ?? chain.endedContainer.flatMap { FolderScan.titleId(in: $0) }
-                let name = tid.flatMap { id in library.games.first { $0.id.caseInsensitiveCompare(id) == .orderedSame }?.name }
-                    ?? chain.endedContainer.map { Shelf.clean(($0 as NSString).deletingPathExtension) }
-                    ?? String(localized: "Le jeu")
-                ResumeBuild.shared.load(library: library)
-                queue.chainEnded(rc: chain.endedRC, container: chain.endedContainer, name: name, autoResumes: chain.endedAutoResumes, library: library, chain: chain)
-                shelf.refreshQueueNotice(queue)
-                if !chain.lastRunWasPlay, tab != .build, CrashDoctor.isFailure(chain.endedRC) {
-                    shelf.flashNotice(String(localized: "« \(name) » : le build s'est arrêté, la raison est dans l'onglet Build."), duration: 6)
-                }
-                library.refresh()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: PartialBuild.discarded)) { _ in library.refresh() }
-            .onReceive(NotificationCenter.default.publisher(for: SourceStore.landed)) { _ in
-                GamesFolder.shared.scan()
-                library.refresh()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: Engine.prodKeysDidChange)) { _ in
-                library.refresh()
-                RemoteCovers.shared.handleProdKeysChanged(imports: library.imports)
-            }
-            .onReceive(AppActions.events) { event in
-                guard shelf.playing == nil else { return }
-                switch event {
-                case .tab(let t): withAnimation(.snappy(duration: 0.18)) { tab = t }
-                case .refreshSources:
-                    GamesFolder.shared.scan(); library.refresh()
-                    if !chain.running { sources.refreshAll() }
-                case .addFile:
-                    guard !chain.running else { return }
-                    PickerPresenter.shared.present { url in
-                        library.registerPicked(url)
-                        GamesFolder.shared.scan()
-                        library.refresh()
-                    } onCancel: { }
-                case .addFolder:
-                    guard !chain.running, ImportMode.copyModeOffersFolders else { return }
-                    pickFolder = true
-                }
-            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active, !sources.sources.isEmpty, !chain.running, Date().timeIntervalSince(lastRefreshAll) > 900 {
                     lastRefreshAll = Date()
@@ -293,43 +313,45 @@ struct RootView: View {
                     checkNasSaves()
                 }
             }
-            .task {
-                _ = NetworkGate.shared
-                if !sources.sources.isEmpty { lastRefreshAll = Date(); sources.refreshAll() }
-                if !ExportedGame.isPlayer {
-                    Task {
-                        try? await Task.sleep(nanoseconds: 3_000_000_000)
-                        guard !chain.running, shelf.playing == nil else { return }
-                        Saves.launchMaintenance(titleIDs: Saves.knownTitleIDs()) { chain.running || shelf.playing != nil }
-                    }
-                }
-                Task {
-                    try? await Task.sleep(nanoseconds: 30_000_000_000)
-                    autoRefreshUpstreamTables()
-                    AutoSaveSync.syncPendingSavesIfEnabled(library: library, chain: chain)
-                    checkNasSaves()
-                }
-                let args = ProcessInfo.processInfo.arguments
-                if let i = args.firstIndex(of: "-simulateShortcut"), i + 1 < args.count {
-                    try? await Task.sleep(nanoseconds: 1_500_000_000)
-                    switch args[i + 1] {
-                    case "library": AppActions.events.send(.tab(.library))
-                    case "build": AppActions.events.send(.tab(.build))
-                    case "settings": AppActions.events.send(.tab(.settings))
-                    case "refresh": AppActions.events.send(.refreshSources)
-                    default: break
-                    }
-                }
-                if GameScreenController.debugPlayer, shelf.playing == nil {
-                    shelf.playing = GameEntry(id: "0100DEB000000000", name: "Jeu de démonstration", icon: nil, built: true, flags: 0)
-                }
-                await consumePendingRelaunchIfReady()
-            }
+            .task { await runRootLaunchTasks() }
             .onChange(of: library.hasLoaded) { _, loaded in
                 if loaded {
                     Task { await consumePendingRelaunchIfReady() }
                 }
             }
+    }
+
+    private func runRootLaunchTasks() async {
+        _ = NetworkGate.shared
+        if !sources.sources.isEmpty { lastRefreshAll = Date(); sources.refreshAll() }
+        if !ExportedGame.isPlayer {
+            Task {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard !chain.running, shelf.playing == nil else { return }
+                Saves.launchMaintenance(titleIDs: Saves.knownTitleIDs()) { chain.running || shelf.playing != nil }
+            }
+        }
+        Task {
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            autoRefreshUpstreamTables()
+            AutoSaveSync.syncPendingSavesIfEnabled(library: library, chain: chain)
+            checkNasSaves()
+        }
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-simulateShortcut"), i + 1 < args.count {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            switch args[i + 1] {
+            case "library": AppActions.events.send(.tab(.library))
+            case "build": AppActions.events.send(.tab(.build))
+            case "settings": AppActions.events.send(.tab(.settings))
+            case "refresh": AppActions.events.send(.refreshSources)
+            default: break
+            }
+        }
+        if GameScreenController.debugPlayer, shelf.playing == nil {
+            shelf.playing = GameEntry(id: "0100DEB000000000", name: "Jeu de démonstration", icon: nil, built: true, flags: 0)
+        }
+        await consumePendingRelaunchIfReady()
     }
 
     private func cancelPlayLaunch() {
