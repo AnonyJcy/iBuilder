@@ -551,6 +551,7 @@ struct DLCSheet: View {
     }
 
     private func reload() {
+        let id = self.id
         guard !id.isEmpty else { return }
         nasOffer = item.remote == nil ? SourceStore.shared.companionChoice(forTitleId: id, title: item.name) : nil
         // the library's files that may hold DLC of this game: the game's own file (a SuperXCI), and the others the library knows
@@ -565,7 +566,7 @@ struct DLCSheet: View {
             return (file, own)
         }
         reloadCount += 1
-        let turn = reloadCount, id = id
+        let turn = reloadCount
         // every file's headers are read: off the main thread, like the row of the game's page
         Task {
             let r = await Task.detached(priority: .userInitiated) { Self.read(id, candidates: candidates) }.value
