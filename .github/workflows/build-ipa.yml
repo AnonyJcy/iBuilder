@@ -141,7 +141,7 @@ jobs:
           # Reuse engine patch manifest for this exact base release's untouched engine-patches-next/.
           {
             echo "# derived from verified Absenti/iBuilder v${VERSION} (shader_chain ${CHAIN})"
-            for p in "$PWD/engine-patches-next"/0[456]*.patch; do
+            for p in "$PWD/engine-patches-next"/0[4567]*.patch; do
               [ -f "$p" ] && printf '  engine-patches/%s  %s\n' "$(basename "$p")" "$(shasum -a 256 "$p" | awk '{print $1}')"
             done
             for p in "$PWD/engine-patches-next/host"/00[0-9][0-9]-*.patch; do
