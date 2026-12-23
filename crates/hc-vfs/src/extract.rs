@@ -7272,7 +7272,7 @@ mod tests {
         // First verify inflate_raw on a stored stream directly:
         let stored_z = deflate_stored(b"hello world");
         assert_eq!(
-            inflate_raw(&stored_z, 64).as_deref(),
+            hc_core::nacp::inflate_raw(&stored_z, 64).as_deref(),
             Some(&b"hello world"[..])
         );
 
@@ -7353,7 +7353,10 @@ mod tests {
 
         let z = compress_zero_padded(b"Super Mario Bros. Wonder", 0x6000);
         assert!(z.len() <= 0x2ffe);
-        assert_eq!(inflate_raw(&z, 0x6001).unwrap().len(), 0x6000);
+        assert_eq!(
+            hc_core::nacp::inflate_raw(&z, 0x6001).unwrap().len(),
+            0x6000
+        );
         let mut comp_nacp = vec![0u8; 0x4000];
         comp_nacp[0..2].copy_from_slice(&(z.len() as u16).to_le_bytes());
         comp_nacp[2..2 + z.len()].copy_from_slice(&z);
