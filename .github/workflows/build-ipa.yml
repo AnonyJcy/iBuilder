@@ -86,8 +86,21 @@ jobs:
 
       - name: Tools (xcodegen, ldid)
         run: |
-          brew install xcodegen ldid
-          xcodegen --version
+          set -euo pipefail
+          TOOLS_DIR="$RUNNER_TEMP/ibuilder-tools"
+          mkdir -p "$TOOLS_DIR/bin" "$TOOLS_DIR/share"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xg"
+          install -m 755 "$RUNNER_TEMP/xg/xcodegen/bin/xcodegen" "$TOOLS_DIR/bin/xcodegen"
+          cp -R "$RUNNER_TEMP/xg/xcodegen/share/xcodegen" "$TOOLS_DIR/share/xcodegen"
+          arch="$(uname -m)"
+          curl -fsSL --retry 3 -o "$TOOLS_DIR/bin/ldid" \
+            "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_${arch}"
+          chmod 755 "$TOOLS_DIR/bin/ldid"
+          echo "$TOOLS_DIR/bin" >> "$GITHUB_PATH"
+          "$TOOLS_DIR/bin/xcodegen" --version
+          ls -lh "$TOOLS_DIR/bin/ldid"
 
       - name: Install Rust ${{ env.RUST_TOOLCHAIN }} with the iOS device target
         run: |
