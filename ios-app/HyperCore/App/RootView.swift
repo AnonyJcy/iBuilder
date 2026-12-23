@@ -47,6 +47,7 @@ struct RootView: View {
     @State private var pickFolder = false
     @State private var folderSheet: FolderImportModel?
     @State private var relaunchChecked = false
+    @AppStorage(UIPrefs.consoleHomeKey) private var consoleHome = true
     @ObservedObject private var router = IncomingFileRouter.shared
 
     /// `-startTab build` (a launch argument) opens a tab directly: the simulator screenshots and
@@ -69,11 +70,13 @@ struct RootView: View {
     }
 
     private var standardBody: some View {
-        // A regular width of at least 820 pt (an iPad's full screen, a wide Stage Manager window) takes the iPad layout: the sidebar,
-        // the Library's hero, the inspector (Pad/).  Anything narrower keeps the iPhone's, rotations and Split View included.
+        // Landscape uses the minimal Switch-style console home by default on iPad and iPhone (with gamepad navigation).
+        // Turning off `console_home` restores the classic sidebar layout (`PadShell`) on wide iPad screens.
         GeometryReader { geo in
-            let pad = PadLayout.applies(regularWidth: sizeClass == .regular, width: geo.size.width, player: false, isPadIdiom: UIDevice.current.userInterfaceIdiom == .pad)
-            let landscapeConsole = !pad && geo.size.width > geo.size.height
+            let isPad = PadLayout.applies(regularWidth: sizeClass == .regular, width: geo.size.width, player: false, isPadIdiom: UIDevice.current.userInterfaceIdiom == .pad)
+            let isLandscape = geo.size.width > geo.size.height
+            let landscapeConsole = isLandscape && (consoleHome || !isPad)
+            let pad = isPad && !landscapeConsole
             content(pad: pad, landscapeConsole: landscapeConsole)
         }
     }

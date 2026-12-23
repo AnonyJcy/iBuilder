@@ -104,6 +104,12 @@ enum UIPrefs {
         get { d.bool(forKey: "quit_closes_app") }
         set { d.set(newValue, forKey: "quit_closes_app") }
     }
+    /// Switch-style minimal home screen in landscape (on by default, including iPad).
+    static let consoleHomeKey = "console_home"
+    static var consoleHome: Bool {
+        get { d.object(forKey: consoleHomeKey) == nil ? true : d.bool(forKey: consoleHomeKey) }
+        set { d.set(newValue, forKey: consoleHomeKey) }
+    }
     static var lastPlayedID: String? {
         d.string(forKey: "library_last_played_id")
     }
