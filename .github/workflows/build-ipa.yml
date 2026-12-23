@@ -167,6 +167,17 @@ jobs:
       - name: scripts/package-ipa.sh device
         run: scripts/package-ipa.sh device
 
+      - name: Upload xcodebuild log on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xcodebuild-failure-logs
+          path: |
+            build/xcodebuild-device.log
+            build/ffi.log
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: iBuilder-${{ env.VERSION }}.ipa
         run: |
           set -euo pipefail
