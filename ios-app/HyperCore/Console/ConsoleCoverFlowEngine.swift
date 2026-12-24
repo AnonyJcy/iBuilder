@@ -128,10 +128,10 @@ struct ConsoleDeckCardTransform: ViewModifier, Animatable {
         let far = place > 1 ? place - 1 : place < -1 ? place + 1 : 0
         let edgeOpacity = min(1, max(0, (2.8 - Double(abs(place))) / 0.8))
         content
-            .rotation3DEffect(.degrees(reduceMotion ? 0 : -tilt * 30), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
-            .scaleEffect(1 - abs(near) * 0.22)
-            .brightness(-abs(near) * 0.25 - min(abs(far), 1) * 0.1)
-            .position(x: width / 2 + place * stride - near * cover * 0.28 - far * cover * 0.55, y: areaH / 2)
+            .rotation3DEffect(.degrees(reduceMotion ? 0 : -tilt * 28), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+            .scaleEffect(1 - abs(near) * 0.20)
+            .brightness(-abs(near) * 0.28 - min(abs(far), 1) * 0.12)
+            .position(x: width / 2 + place * stride - near * cover * 0.22 - far * cover * 0.46, y: areaH / 2)
             .zIndex(-Double(abs(place)))
             .opacity(edgeOpacity)
             .allowsHitTesting(edgeOpacity > 0.05)
@@ -318,7 +318,6 @@ struct ConsoleCoverCard: View {
     let radius: CGFloat
     var showsState = true
     @State private var fullImg: (key: String, image: UIImage)?
-    @State private var thumbImg: (key: String, image: UIImage)?
 
     private var iconKey: String? { item.icon.map { CoverImageCache.key($0) } }
     private var isCloud: Bool { item.state == .cloudOnly }
@@ -327,37 +326,25 @@ struct ConsoleCoverCard: View {
     var body: some View {
         let key = iconKey
         let full = key.flatMap { k in (fullImg?.key == k ? fullImg?.image : nil) ?? CoverImageCache.cached(key: k) }
-        let thumb = key.flatMap { k in (thumbImg?.key == k ? thumbImg?.image : nil) ?? CoverImageCache.cachedThumbnail(key: k) }
+        let displayTitle = ChineseGameTitleDB.displayName(for: item)
 
         GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let side = min(w * 0.74, h * 0.74)
-            let dotSize = max(8, min(14, w * 0.034))
+            let side = min(geo.size.width, geo.size.height)
+            let badgePad = max(10, side * 0.045)
+            let dotSize = max(8, min(12, side * 0.034))
 
             ZStack {
                 if let full {
-                    // S2Arm `IconCard`: square art sharp & centered over a blurred darkened copy of itself
-                    Image(uiImage: thumb ?? full)
-                        .resizable()
-                        .interpolation(.medium)
-                        .scaledToFill()
-                        .frame(width: w, height: h)
-                        .blur(radius: max(8, h * 0.14), opaque: true)
-                        .saturation(isCloud ? 0.25 : 1.15)
-                        .overlay(Color.black.opacity(0.30))
-
+                    // Full-bleed edge-to-edge 1:1 Switch game art: zero wasted blurred inner margin.
                     Image(uiImage: full)
                         .resizable()
                         .interpolation(.high)
-                        .scaledToFit()
+                        .scaledToFill()
                         .frame(width: side, height: side)
                         .saturation(isCloud ? 0.15 : 1.0)
                         .brightness(isCloud ? -0.06 : 0)
-                        .clipShape(RoundedRectangle(cornerRadius: side * 0.10, style: .continuous))
-                        .shadow(color: .black.opacity(0.35), radius: side * 0.06, y: side * 0.03)
                 } else {
-                    ConsolePlaceholderArt(title: item.name, seed: item.favoriteKey)
+                    ConsolePlaceholderArt(title: displayTitle, seed: item.favoriteKey)
                 }
 
                 // Active build or download clockwise radial veil (S2Arm InstallMask)
@@ -368,48 +355,43 @@ struct ConsoleCoverCard: View {
                     )
                 }
             }
-            .frame(width: w, height: h)
+            .frame(width: side, height: side)
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.11), lineWidth: 1)
+                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
             )
             .overlay(alignment: .topLeading) {
-                if showsState {
-                    HStack(spacing: dotSize * 0.55) {
-                        ConsoleStateDot(state: item.state, stale: item.staleReason != nil, size: dotSize)
-                        if isFav {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: max(9, dotSize * 0.9), weight: .bold))
-                                .foregroundStyle(Theme.warn)
-                                .padding(dotSize * 0.28)
-                                .background(Circle().fill(Color.black.opacity(0.55)))
-                        }
-                    }
-                    .padding(dotSize * 0.9)
+                if showsState && isFav {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: max(10, dotSize * 1.05), weight: .bold))
+                        .foregroundStyle(Theme.warn)
+                        .padding(6)
+                        .background(Circle().fill(Color.black.opacity(0.52)))
+                        .padding(badgePad)
                 }
             }
             .overlay(alignment: .topTrailing) {
                 if item.state == .cloudOnly || item.state == .downloading {
                     Image(systemName: "icloud")
-                        .font(.system(size: max(11, dotSize * 1.0), weight: .semibold))
+                        .font(.system(size: max(11, dotSize * 1.1), weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.92))
-                        .padding(dotSize * 0.45)
-                        .background(Circle().fill(Color.black.opacity(0.55)))
-                        .padding(dotSize * 0.85)
+                        .padding(6)
+                        .background(Circle().fill(Color.black.opacity(0.52)))
+                        .padding(badgePad)
                 } else if item.updateAvailable || item.staleReason != nil {
                     Image(systemName: item.staleReason != nil ? "arrow.triangle.2.circlepath" : "arrow.up.circle.fill")
-                        .font(.system(size: max(11, dotSize * 1.0), weight: .semibold))
+                        .font(.system(size: max(11, dotSize * 1.1), weight: .semibold))
                         .foregroundStyle(ConsolePalette.attention)
-                        .padding(dotSize * 0.42)
-                        .background(Circle().fill(Color.black.opacity(0.58)))
-                        .padding(dotSize * 0.85)
+                        .padding(6)
+                        .background(Circle().fill(Color.black.opacity(0.55)))
+                        .padding(badgePad)
                 }
             }
         }
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .shadow(color: .black.opacity(0.5), radius: radius * 1.6, y: radius * 0.9)
+        .aspectRatio(1, contentMode: .fit)
+        .shadow(color: .black.opacity(0.52), radius: radius * 0.72, y: radius * 0.40)
         .task(id: key) {
             guard let key, let data = item.icon else { return }
             if CoverImageCache.cached(key: key) == nil {
@@ -417,12 +399,6 @@ struct ConsoleCoverCard: View {
                     CoverImageCache.decodeAndStore(data, key: key)
                 }.value
                 if let decoded, !Task.isCancelled { fullImg = (key, decoded) }
-            }
-            if CoverImageCache.cachedThumbnail(key: key) == nil {
-                let th = await Task.detached(priority: .utility) {
-                    CoverImageCache.thumbnail(for: data, key: key)
-                }.value
-                if let th, !Task.isCancelled { thumbImg = (key, th) }
             }
         }
         .accessibilityHidden(true)
@@ -594,8 +570,8 @@ struct ConsoleCoverFlowDeck: View {
         items.firstIndex { $0.id == selectedID } ?? 0
     }
 
-    private var stride: CGFloat { cover * 1.04 }
-    private var areaH: CGFloat { cover * 9 / 16 * 1.06 }
+    private var stride: CGFloat { cover * 1.06 }
+    private var areaH: CGFloat { cover * 1.04 }
 
     var body: some View {
         let visible = ConsoleCoverFlowWindow.indices(count: items.count, offset: deckOffset, width: width, cover: cover)
@@ -637,12 +613,13 @@ struct ConsoleCoverFlowDeck: View {
 
     private func cardButton(item: ShelfItem, index: Int) -> some View {
         let chosen = index == selectedIndex
-        let radius = cover * 0.03
+        let radius = cover * 0.13
+        let displayTitle = ChineseGameTitleDB.displayName(for: item)
         return Button {
             deckTapCard(index: index)
         } label: {
             ConsoleCoverCard(item: item, radius: radius, showsState: true)
-                .frame(width: cover, height: cover * 9 / 16)
+                .frame(width: cover, height: cover)
         }
         .buttonStyle(.plain)
         .overlay {
@@ -689,7 +666,7 @@ struct ConsoleCoverFlowDeck: View {
         .contextMenu {
             ItemMenu(item: item)
         }
-        .accessibilityLabel(item.name)
+        .accessibilityLabel(displayTitle)
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 

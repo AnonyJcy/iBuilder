@@ -725,7 +725,7 @@ struct CoverFlowStage: View {
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { geometry in
-                let cover = min(max(220, geometry.size.width * 0.72), 360)
+                let cover = min(max(196, geometry.size.width * 0.56), 240)
                 ConsoleCoverFlowDeck(
                     items: items,
                     selectedID: $scrolledID,
@@ -737,7 +737,7 @@ struct CoverFlowStage: View {
                 )
                 .frame(maxHeight: .infinity)
             }
-            .frame(height: 256)
+            .frame(height: 262)
             .padding(.horizontal, -Theme.inset)
             .onAppear {
                 syncFocus()
@@ -839,7 +839,7 @@ struct CoverFlowStage: View {
     private func stage(_ item: ShelfItem) -> some View {
         let palette = CoverPalette.forItem(name: item.name, iconData: item.icon)
         return VStack(spacing: 6) {
-            Text(item.name)
+            Text(verbatim: ChineseGameTitleDB.displayName(for: item))
                 .font(Theme.display(30, .bold))
                 .foregroundStyle(Theme.text)
                 .multilineTextAlignment(.center)
@@ -1134,7 +1134,7 @@ struct GridView: View {
             }
             .shadow(color: .black.opacity(0.4), radius: 10, y: 5)
 
-            Text(item.name)
+            Text(verbatim: ChineseGameTitleDB.displayName(for: item))
                 .font(Theme.display(14, .bold))
                 .foregroundStyle(Theme.text)
                 .lineLimit(2)

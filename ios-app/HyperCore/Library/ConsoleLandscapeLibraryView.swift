@@ -1,21 +1,16 @@
 import SwiftUI
 import UIKit
 
-/// S2Arm-inspired 3D Cover Flow landscape home screen (default on iPad and iPhone in landscape).
+/// Refined, console-grade 3D Cover Flow landscape home screen.
 ///
-/// Design (exact spatial & animation formulas ported from S2Arm `CoverFlowView.swift`):
-/// - Edge-to-edge blurred ambient backdrop generated from a cached 48 px thumbnail with radial vignette.
-/// - Unified 3D rigid-body deck train (`ConsoleCoverFlowDeck`): perspective `0.45`, tilt `±1.5 × 30°`,
-///   scale `1 − |near| × 0.22`, pull-in/retreat offsets, brightness attenuation, zIndex ordering,
-///   rubber-band drag (`×0.35`), 120 ms tail velocity sampling, analytical friction decay (`λ = 2.6`),
-///   and 120Hz ProMotion `CADisplayLink`.
-/// - Clean top bar (`YOUR GAMES` + `i / N`, Quick Menu/Sort, Build, Controllers count chip, Settings gear,
-///   classic sidebar toggle on iPad).
-/// - Fixed-height reserved title & state/action block underneath the center cover so switching games
-///   never shifts the deck vertically.
-/// - Dynamic gamepad/keyboard button hints at the bottom (auto-switches Xbox / PlayStation / Switch / Keyboard,
-///   hides silently during touch mode without shifting layout).
-/// - Native focus navigation driven by the app-wide `ConsoleFocusCoordinator` (zero stick-as-mouse).
+/// Visual hierarchy:
+/// - Edge-to-edge ambient cover backdrop (48 px cached thumbnail + radial vignette).
+/// - Minimal 2-end top bar: eyebrow + `i / N` on the left; ONLY 3 Liquid Glass icons on the right
+///   (Quick Menu with filter/sort/build/layout, Controllers with live count, Settings).
+/// - Full-bleed `1:1` 3D Cover Flow deck (`ConsoleCoverFlowDeck`) with S2Arm momentum physics and 120Hz ProMotion.
+/// - Clean, tightly-coupled bottom info area showing ONLY the localized game title, single-line playable
+///   status, and proportionally scaled launch button. Version, file size, and Title ID live in `GameSheet`.
+/// - Dynamic gamepad/keyboard button hints that fade silently away in touch mode.
 struct ConsoleLandscapeLibraryView: View {
     let items: [ShelfItem]
     @Binding var tab: RootView.Tab
@@ -30,8 +25,10 @@ struct ConsoleLandscapeLibraryView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("libraryFocusID") private var persistedFocusID = ""
     @State private var selectedID: String?
-    @State private var activeFilter: LibraryView.LibraryFilter = .all
-    @Namespace private var filterGlassNS
+
+    private var activeFilter: LibraryView.LibraryFilter {
+        LibraryView.LibraryFilter(rawValue: coordinator.libraryFilterRaw) ?? .all
+    }
 
     private var sortMode: LibrarySort {
         LibrarySort(rawValue: UIPrefs.librarySort) ?? .recent
@@ -71,26 +68,26 @@ struct ConsoleLandscapeLibraryView: View {
         let cur = current
 
         GeometryReader { geo in
-            let insets = geo.safeAreaInsets
             let width = geo.size.width
             let height = geo.size.height
             let short = height < 520
-            let barTop: CGFloat = short ? 10 : 16
-            let barHeight: CGFloat = 44
-            let middle = (height + insets.top + insets.bottom) / 2 - insets.top
-            let gap: CGFloat = short ? 10 : 22
-            let infoH = Self.infoHeight(short: short)
-            let below: CGFloat = short ? 8 : 54
-            let byBottom = 2 * (height - middle - gap - infoH - below)
-            let byTop = 2 * (middle - barTop - barHeight - (short ? 8 : 16))
-            let cardHeight = max(96, min(byBottom, byTop, width * 0.54 * 9 / 16) / 1.06)
-            let cover = cardHeight * 16 / 9
+            let barTop: CGFloat = short ? 10 : 18
+            let barHeight: CGFloat = 42
+            let gap: CGFloat = short ? 12 : 20
+            let infoReserve: CGFloat = short ? 104 : 136
+            let bottomHintReserve: CGFloat = short ? 12 : 44
+            let availableForDeck = max(140, height - barTop - barHeight - gap - infoReserve - bottomHintReserve)
+            let maxSideByWidth = width * (isPadIdiom ? 0.34 : 0.30)
+            let maxSideAbsolute: CGFloat = isPadIdiom ? 380 : 220
+            let cover = max(136, min(availableForDeck * 0.90, maxSideByWidth, maxSideAbsolute))
 
             ZStack(alignment: .top) {
                 ConsoleCoverFlowBackdrop(item: cur)
 
                 if let cur, !list.isEmpty {
                     VStack(spacing: 0) {
+                        Spacer(minLength: barTop + barHeight + (short ? 6 : 16))
+
                         ConsoleCoverFlowDeck(
                             items: list,
                             selectedID: $selectedID,
@@ -100,26 +97,27 @@ struct ConsoleLandscapeLibraryView: View {
                             onContextMenuOpen: { shelf.sheet = $0 },
                             onRequestStep: nil
                         )
-                        .frame(height: cardHeight * 1.06)
+                        .frame(height: cover * 1.04)
 
                         infoBlock(item: cur, short: short, width: width)
                             .padding(.top, gap)
-                            .padding(.horizontal, 24)
+                            .padding(.horizontal, 28)
+
+                        Spacer(minLength: bottomHintReserve)
                     }
-                    .padding(.top, max(barTop + barHeight + 6, middle - cardHeight * 1.06 / 2))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     emptyState
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
                 VStack(spacing: 8) {
-                    topBar(short: short, total: list.count, position: currentIndex, current: cur)
-                        .padding(.horizontal, isPadIdiom ? 28 : 20)
+                    topBar(short: short, total: list.count, position: currentIndex)
+                        .padding(.horizontal, isPadIdiom ? 30 : 20)
                         .padding(.top, barTop)
 
                     ResumeBanner()
-                        .padding(.horizontal, isPadIdiom ? 28 : 20)
+                        .padding(.horizontal, isPadIdiom ? 30 : 20)
 
                     if let notice = shelf.notice {
                         Text(notice)
@@ -137,7 +135,7 @@ struct ConsoleLandscapeLibraryView: View {
                 if !short {
                     hintBar(current: cur)
                         .opacity(coordinator.showsHints ? 1 : 0)
-                        .padding(.bottom, 18)
+                        .padding(.bottom, 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .animation(.easeInOut(duration: 0.18), value: coordinator.showsHints)
                 }
@@ -184,54 +182,67 @@ struct ConsoleLandscapeLibraryView: View {
         }
     }
 
-    static func infoHeight(short: Bool) -> CGFloat {
-        let titleSize: CGFloat = short ? 19 : 28
-        return titleSize * 1.28 * 2 + 8 + 46
-    }
+    // MARK: - Minimal Top Toolbar (3 calm Liquid Glass actions only)
 
-    // MARK: - Top Bar (S2Arm CoverFlowView layout)
-
-    private func topBar(short: Bool, total: Int, position: Int, current cur: ShelfItem?) -> some View {
+    private func topBar(short: Bool, total: Int, position: Int) -> some View {
         HStack(alignment: .center, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: ConsoleStrings.yourGames.uppercased())
                     .font(Theme.display(short ? 11 : 12, .bold))
                     .tracking(1.6)
-                    .foregroundStyle(ConsolePalette.cream.opacity(0.80))
+                    .foregroundStyle(ConsolePalette.cream.opacity(0.78))
                 if total > 0 {
                     Text(verbatim: ConsoleStrings.positionOf(position, total))
                         .font(Theme.body(12, .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(Color.white.opacity(0.50))
+                        .foregroundStyle(Color.white.opacity(0.46))
                 }
             }
             .fixedSize()
 
-            if !short {
-                TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                    Text(verbatim: ctx.date.formatted(date: .omitted, time: .shortened))
-                        .font(Theme.body(12, .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.white.opacity(0.42))
+            if activeFilter != .all {
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                        coordinator.libraryFilterRaw = LibraryView.LibraryFilter.all.rawValue
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(verbatim: filterLabel(activeFilter))
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .font(Theme.body(11.5, .semibold))
+                    .foregroundStyle(ConsolePalette.cream)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(Capsule().fill(Color.white.opacity(0.12)))
                 }
-                .padding(.leading, 4)
+                .buttonStyle(.plain)
+                .consoleTarget("lib.clearFilter", layer: .library, radius: 13) {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                        coordinator.libraryFilterRaw = LibraryView.LibraryFilter.all.rawValue
+                    }
+                }
             }
 
-            Spacer(minLength: 8)
-
-            // Quick filter pills on regular iPad landscape (clean, compact)
-            if isPadIdiom && !short && !items.isEmpty {
-                filterStrip
-            }
+            Spacer(minLength: 12)
 
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
-                    // Quick Menu / Sort
+                    // 1. Secondary actions menu (Filter, Sort, Build, Game options, Add, Refresh, Classic layout)
                     Button {
                         coordinator.openQuickMenu()
                     } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .frame(minWidth: 16)
+                        HStack(spacing: 5) {
+                            Image(systemName: "line.3.horizontal")
+                                .font(.system(size: 14, weight: .semibold))
+                            if chain.running || queue.queuedCount > 0 {
+                                Circle()
+                                    .fill(ConsolePalette.attention)
+                                    .frame(width: 6, height: 6)
+                            }
+                        }
+                        .frame(minWidth: 18)
                     }
                     .buttonStyle(ConsoleChipButtonStyle())
                     .accessibilityLabel(ConsoleStrings.quickMenu)
@@ -239,43 +250,11 @@ struct ConsoleLandscapeLibraryView: View {
                         coordinator.openQuickMenu()
                     }
 
-                    // Build tab chip with active progress dot
-                    Button {
-                        withAnimation(.snappy(duration: 0.18)) { tab = .build }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "hammer.fill")
-                            if chain.running || queue.queuedCount > 0 {
-                                Circle().fill(ConsolePalette.attention).frame(width: 6, height: 6)
-                            }
-                        }
-                    }
-                    .buttonStyle(ConsoleChipButtonStyle())
-                    .accessibilityLabel(ConsoleStrings.build)
-                    .consoleTarget("lib.build", layer: .library, radius: 20) {
-                        withAnimation(.snappy(duration: 0.18)) { tab = .build }
-                    }
-
-                    // Game settings for focused game
-                    if let cur {
-                        Button {
-                            shelf.sheet = cur
-                        } label: {
-                            Image(systemName: "slider.horizontal.3")
-                                .frame(minWidth: 16)
-                        }
-                        .buttonStyle(ConsoleChipButtonStyle())
-                        .accessibilityLabel(ConsoleStrings.gameOptions)
-                        .consoleTarget("lib.settings", layer: .library, radius: 20) {
-                            shelf.sheet = cur
-                        }
-                    }
-
-                    // Controllers chip (exact S2Arm icon + count pill)
+                    // 2. Controllers status & live tester
                     Button {
                         coordinator.openControllers()
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Image(systemName: coordinator.controllers.isEmpty ? "gamecontroller" : "gamecontroller.fill")
                             Text(verbatim: "\(coordinator.controllers.count)")
                                 .monospacedDigit()
@@ -287,22 +266,7 @@ struct ConsoleLandscapeLibraryView: View {
                         coordinator.openControllers()
                     }
 
-                    // Classic sidebar toggle (iPad only)
-                    if isPadIdiom {
-                        Button {
-                            withAnimation(.snappy(duration: 0.22)) { UIPrefs.consoleHome = false }
-                        } label: {
-                            Image(systemName: "sidebar.left")
-                                .frame(minWidth: 16)
-                        }
-                        .buttonStyle(ConsoleChipButtonStyle())
-                        .accessibilityLabel(ConsoleStrings.classicLayout)
-                        .consoleTarget("lib.layout", layer: .library, radius: 20) {
-                            withAnimation(.snappy(duration: 0.22)) { UIPrefs.consoleHome = false }
-                        }
-                    }
-
-                    // App Settings gear
+                    // 3. System Settings
                     Button {
                         withAnimation(.snappy(duration: 0.18)) { tab = .settings }
                     } label: {
@@ -317,40 +281,7 @@ struct ConsoleLandscapeLibraryView: View {
                 }
             }
         }
-        .frame(height: 44)
-    }
-
-    private var filterStrip: some View {
-        GlassEffectContainer(spacing: 4) {
-            HStack(spacing: 4) {
-                ForEach(LibraryView.LibraryFilter.allCases) { f in
-                    let on = activeFilter == f
-                    Button {
-                        withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) { activeFilter = f }
-                    } label: {
-                        Text(verbatim: filterLabel(f))
-                            .font(Theme.body(11.5, .semibold))
-                            .padding(.horizontal, 11)
-                            .frame(minHeight: 32)
-                            .foregroundStyle(on ? Color.black : Color.white.opacity(0.84))
-                            .background {
-                                if on {
-                                    Capsule()
-                                        .fill(.clear)
-                                        .glassEffect(.regular.tint(ConsolePalette.cream).interactive(), in: Capsule())
-                                        .glassEffectID("activeFilter", in: filterGlassNS)
-                                }
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .consoleTarget("lib.flt.\(f.rawValue)", layer: .library, radius: 16) {
-                        withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) { activeFilter = f }
-                    }
-                }
-            }
-            .padding(3)
-            .glassEffect(.regular, in: Capsule())
-        }
+        .frame(height: 42)
     }
 
     private func filterLabel(_ f: LibraryView.LibraryFilter) -> String {
@@ -362,73 +293,45 @@ struct ConsoleLandscapeLibraryView: View {
         }
     }
 
-    // MARK: - Reserved Info Block Under Center Card (no vertical jitter)
+    // MARK: - Minimal Cohesive Bottom Info (Title + Playable Status + Launch Button only)
 
     private func infoBlock(item: ShelfItem, short: Bool, width: CGFloat) -> some View {
-        let titleSize: CGFloat = short ? 19 : 28
-        return VStack(spacing: short ? 6 : 10) {
-            ZStack(alignment: .top) {
-                Text(verbatim: "M\nM")
-                    .font(Theme.display(titleSize, .bold))
-                    .lineLimit(2)
-                    .hidden()
-                    .accessibilityHidden(true)
+        let displayTitle = ChineseGameTitleDB.displayName(for: item)
+        let titleSize: CGFloat = short ? 19 : (isPadIdiom ? 26 : 22)
 
-                VStack(spacing: 4) {
-                    HStack(spacing: 8) {
-                        if UIPrefs.isFavorite(item.favoriteKey) {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: short ? 12 : 15, weight: .bold))
-                                .foregroundStyle(Theme.warn)
-                        }
-                        Text(verbatim: item.name)
-                            .font(Theme.display(titleSize, .bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                            .shadow(color: .black.opacity(0.4), radius: 10)
-                            .accessibilityAddTraits(.isHeader)
-                    }
+        return VStack(spacing: short ? 6 : 8) {
+            Text(verbatim: displayTitle)
+                .font(Theme.display(titleSize, .bold))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .multilineTextAlignment(.center)
+                .shadow(color: .black.opacity(0.45), radius: 12)
+                .accessibilityAddTraits(.isHeader)
 
-                    HStack(spacing: 6) {
-                        ConsoleStateDot(state: item.state, stale: item.staleReason != nil, size: 7)
-                        Text(verbatim: statusText(for: item))
-                            .font(Theme.body(short ? 11.5 : 12.5, .semibold))
-                            .foregroundStyle(statusColor(for: item))
-                        if let version = item.version, !version.isEmpty {
-                            Text(verbatim: "· \(version)")
-                                .font(Theme.body(short ? 11.5 : 12.5))
-                                .foregroundStyle(Color.white.opacity(0.52))
-                        }
-                        if item.size > 0 {
-                            Text(verbatim: "· \(byteText(item.size))")
-                                .font(Theme.body(short ? 11.5 : 12.5))
-                                .foregroundStyle(Color.white.opacity(0.45))
-                        }
-                    }
-                    .lineLimit(1)
-                }
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(statusColor(for: item))
+                    .frame(width: 7, height: 7)
+                Text(verbatim: statusText(for: item))
+                    .font(Theme.body(short ? 12 : 13, .semibold))
+                    .foregroundStyle(statusColor(for: item).opacity(0.95))
             }
+            .lineLimit(1)
 
-            primaryCTA(item: item)
-                .frame(minWidth: short ? 160 : 196, maxWidth: short ? 210 : 250)
-
-            if let blocked = buildBlockedReason(item) {
-                Text(verbatim: blocked)
-                    .font(Theme.body(11))
-                    .foregroundStyle(ConsolePalette.attention)
-                    .lineLimit(1)
-            }
+            primaryCTA(item: item, short: short)
+                .frame(minWidth: short ? 156 : 186, maxWidth: short ? 200 : 228)
+                .padding(.top, short ? 4 : 8)
         }
-        .frame(maxWidth: min(620, width - 48))
+        .frame(maxWidth: min(560, width - 56))
         .animation(.easeOut(duration: 0.18), value: item.id)
     }
 
     private var emptyState: some View {
         VStack(spacing: 16) {
             Image(systemName: "square.grid.2x2")
-                .font(.system(size: isPadIdiom ? 48 : 36, weight: .light))
-                .foregroundStyle(Color.white.opacity(0.35))
+                .font(.system(size: isPadIdiom ? 44 : 34, weight: .light))
+                .foregroundStyle(Color.white.opacity(0.32))
             Text(verbatim: ConsoleStrings.emptyTitle)
                 .font(Theme.display(isPadIdiom ? 20 : 17, .semibold))
                 .foregroundStyle(Color.white.opacity(0.75))
@@ -444,7 +347,7 @@ struct ConsoleLandscapeLibraryView: View {
         }
     }
 
-    // MARK: - Dynamic Hint Row
+    // MARK: - Dynamic Hint Row (hidden silently in touch mode)
 
     private func hintBar(current cur: ShelfItem?) -> some View {
         HStack(spacing: 22) {
@@ -453,10 +356,9 @@ struct ConsoleLandscapeLibraryView: View {
                 ConsoleGlyphHint(role: .settings, label: ConsoleStrings.gameOptions)
             }
             ConsoleGlyphHint(role: .controllers, label: ConsoleStrings.controllers)
-            ConsoleGlyphHint(role: .tabs, label: ConsoleStrings.tabs)
-            ConsoleGlyphHint(role: .menu, label: ConsoleStrings.quickMenu)
+            ConsoleGlyphHint(role: .menu, label: ConsoleStrings.menu)
         }
-        .frame(minHeight: 24)
+        .frame(minHeight: 22)
         .accessibilityHidden(true)
     }
 
@@ -467,7 +369,7 @@ struct ConsoleLandscapeLibraryView: View {
         switch item.state {
         case .built: return ConsolePalette.ready
         case .building, .paused, .downloading: return ConsolePalette.attention
-        case .notBuilt, .cloudOnly: return Color.white.opacity(0.65)
+        case .notBuilt, .cloudOnly: return Color.white.opacity(0.68)
         }
     }
 
@@ -512,7 +414,7 @@ struct ConsoleLandscapeLibraryView: View {
     }
 
     @ViewBuilder
-    private func primaryCTA(item: ShelfItem) -> some View {
+    private func primaryCTA(item: ShelfItem, short: Bool) -> some View {
         switch item.state {
         case .built:
             let canPlay = !chain.running && DeviceCompat.canRun
@@ -521,10 +423,11 @@ struct ConsoleLandscapeLibraryView: View {
                 triggerPrimary(for: item)
             } label: {
                 Label(ConsoleStrings.play, systemImage: "play.fill")
+                    .font(Theme.display(short ? 14 : 15.5, .bold))
             }
             .buttonStyle(ConsolePrimaryPillStyle(
                 expands: true,
-                tint: canPlay ? ConsolePalette.cream : Color.white.opacity(0.12),
+                tint: canPlay ? ConsolePalette.cream : Color.white.opacity(0.14),
                 ink: canPlay ? .black : Color.white.opacity(0.45)
             ))
             .disabled(!canPlay)
@@ -539,10 +442,11 @@ struct ConsoleLandscapeLibraryView: View {
                 triggerPrimary(for: item)
             } label: {
                 Label(chain.running ? ConsoleStrings.queueBuild : ConsoleStrings.buildNow, systemImage: "hammer.fill")
+                    .font(Theme.display(short ? 14 : 15.5, .bold))
             }
             .buttonStyle(ConsolePrimaryPillStyle(
                 expands: true,
-                tint: ok ? ConsolePalette.cream : Color.white.opacity(0.12),
+                tint: ok ? ConsolePalette.cream : Color.white.opacity(0.14),
                 ink: ok ? .black : Color.white.opacity(0.45)
             ))
             .disabled(!ok)
@@ -557,10 +461,11 @@ struct ConsoleLandscapeLibraryView: View {
                 triggerPrimary(for: item)
             } label: {
                 Label(ConsoleStrings.resume, systemImage: "play.fill")
+                    .font(Theme.display(short ? 14 : 15.5, .bold))
             }
             .buttonStyle(ConsolePrimaryPillStyle(
                 expands: true,
-                tint: canResume ? ConsolePalette.attention : Color.white.opacity(0.12),
+                tint: canResume ? ConsolePalette.attention : Color.white.opacity(0.14),
                 ink: canResume ? .black : Color.white.opacity(0.45)
             ))
             .disabled(!canResume)
@@ -575,6 +480,7 @@ struct ConsoleLandscapeLibraryView: View {
                 tab = .build
             } label: {
                 Text(verbatim: "\(ConsoleStrings.viewBuild) · \(Int(item.progress * 100))%")
+                    .font(Theme.display(short ? 14 : 15, .bold))
             }
             .buttonStyle(ConsolePrimaryPillStyle(expands: true, tint: Color.white.opacity(0.14), ink: .white))
             .consoleTarget("lib.primary", layer: .library, radius: 24) {
@@ -589,6 +495,7 @@ struct ConsoleLandscapeLibraryView: View {
                 if let r = item.remote { sources.download(r) }
             } label: {
                 Label(isPaused ? ConsoleStrings.resume : ConsoleStrings.download, systemImage: isPaused ? "play.fill" : "icloud.and.arrow.down")
+                    .font(Theme.display(short ? 14 : 15.5, .bold))
             }
             .buttonStyle(ConsolePrimaryPillStyle(expands: true))
             .consoleTarget("lib.primary", layer: .library, radius: 24) {

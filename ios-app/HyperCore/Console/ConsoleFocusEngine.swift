@@ -231,6 +231,8 @@ final class ConsoleFocusCoordinator: ObservableObject {
     @Published var buttonTestOpen = false
     @Published var quickMenuOpen = false
     @Published var choiceRequest: ConsoleChoiceRequest?
+    /// Shared library filter state so the Quick Menu & Home stay in sync without cluttering the top bar.
+    @Published var libraryFilterRaw = "Tous"
 
     /// Non-observed target buffer for 120Hz zero-churn geometry registration.
     let buffer = ConsoleFocusTargetBuffer()

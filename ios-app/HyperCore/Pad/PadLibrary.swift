@@ -209,7 +209,7 @@ struct PadLibrary: View {
                     .background(Capsule().fill(Theme.raised))
                 }
             }
-            Text(item.name).font(Theme.display(34, .bold)).foregroundStyle(Theme.text)
+            Text(verbatim: ChineseGameTitleDB.displayName(for: item)).font(Theme.display(34, .bold)).foregroundStyle(Theme.text)
                 .lineLimit(2).minimumScaleFactor(0.7).padding(.top, 12).accessibilityAddTraits(.isHeader)
             Text(item.meta).font(Theme.body(14)).foregroundStyle(Color.white.opacity(0.66)).lineLimit(2).padding(.top, 6)
             StateButtons(item: item, height: 52, font: 16).frame(maxWidth: 440).padding(.top, 20)
@@ -279,7 +279,7 @@ struct PadLibrary: View {
                         .frame(width: 28, height: 28).background(Circle().fill(Theme.ground.opacity(0.72))).padding(6)
                 }
             }
-            Text(item.name).font(Theme.body(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+            Text(verbatim: ChineseGameTitleDB.displayName(for: item)).font(Theme.body(14, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
             Text(item.pill.text).font(Theme.body(12)).foregroundStyle(item.pill.tone).lineLimit(1)
             if item.state == .building || item.state == .downloading { ProgressBar(value: item.progress, height: 3) }
         }

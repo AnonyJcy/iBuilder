@@ -42,7 +42,7 @@ struct ControllersPanelView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .semibold))
                     .frame(width: 44, height: 44)
-                    .glassEffect(.regular.interactive(), in: Circle())
+                    .background(Circle().fill(Color.white.opacity(0.10)))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(ConsoleStrings.close)
@@ -362,8 +362,11 @@ struct ConsoleQuickMenuView: View {
     let currentItem: ShelfItem?
     @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
     @EnvironmentObject private var shelf: Shelf
+    @EnvironmentObject private var chain: ChainRunner
+    @EnvironmentObject private var queue: BuildQueue
     @AppStorage(UIPrefs.consoleHomeKey) private var consoleHome = true
     @Namespace private var sortGlassNS
+    @Namespace private var filterGlassNS
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -377,7 +380,7 @@ struct ConsoleQuickMenuView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 14, weight: .semibold))
                         .frame(width: 40, height: 40)
-                        .glassEffect(.regular.interactive(), in: Circle())
+                        .background(Circle().fill(Color.white.opacity(0.10)))
                 }
                 .buttonStyle(.plain)
                 .consoleTarget("qmn.close", layer: .quickMenu, radius: 20) {
@@ -385,44 +388,74 @@ struct ConsoleQuickMenuView: View {
                 }
             }
 
-            // Sort selector
+            // Filter selector (moved cleanly out of the top toolbar)
             VStack(alignment: .leading, spacing: 8) {
-                sectionTitle(ConsoleStrings.sort)
-                GlassEffectContainer(spacing: 6) {
-                    HStack(spacing: 6) {
-                        ForEach(LibrarySort.allCases) { mode in
-                            let active = (LibrarySort(rawValue: UIPrefs.librarySort) ?? .recent) == mode
-                            Button {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                                    UIPrefs.librarySort = mode.rawValue
-                                    shelf.prefsVersion &+= 1
-                                }
-                            } label: {
-                                Text(verbatim: sortLabel(mode))
-                                    .font(Theme.body(13, .semibold))
-                                    .foregroundStyle(active ? Color.black : Color.white.opacity(0.86))
-                                    .frame(maxWidth: .infinity, minHeight: 38)
-                                    .background {
-                                        if active {
-                                            Capsule()
-                                                .fill(.clear)
-                                                .glassEffect(.regular.tint(ConsolePalette.cream).interactive(), in: Capsule())
-                                                .glassEffectID("quickSortLens", in: sortGlassNS)
-                                        }
-                                    }
+                sectionTitle(ConsoleStrings.filter)
+                HStack(spacing: 6) {
+                    ForEach(LibraryView.LibraryFilter.allCases) { f in
+                        let active = coordinator.libraryFilterRaw == f.rawValue
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                                coordinator.libraryFilterRaw = f.rawValue
                             }
-                            .buttonStyle(.plain)
-                            .consoleTarget("qmn.sort.\(mode.rawValue)", layer: .quickMenu, radius: 19) {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                                    UIPrefs.librarySort = mode.rawValue
-                                    shelf.prefsVersion &+= 1
+                        } label: {
+                            Text(verbatim: filterLabel(f))
+                                .font(Theme.body(12.5, .semibold))
+                                .foregroundStyle(active ? Color.black : Color.white.opacity(0.84))
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .background {
+                                    if active {
+                                        Capsule().fill(ConsolePalette.cream)
+                                            .matchedGeometryEffect(id: "quickFilterActive", in: filterGlassNS)
+                                    }
                                 }
+                        }
+                        .buttonStyle(.plain)
+                        .consoleTarget("qmn.flt.\(f.rawValue)", layer: .quickMenu, radius: 17) {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                                coordinator.libraryFilterRaw = f.rawValue
                             }
                         }
                     }
-                    .padding(4)
-                    .glassEffect(.regular, in: Capsule())
                 }
+                .padding(3)
+                .background(Capsule().fill(Color.white.opacity(0.08)))
+            }
+
+            // Sort selector
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle(ConsoleStrings.sort)
+                HStack(spacing: 6) {
+                    ForEach(LibrarySort.allCases) { mode in
+                        let active = (LibrarySort(rawValue: UIPrefs.librarySort) ?? .recent) == mode
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                                UIPrefs.librarySort = mode.rawValue
+                                shelf.prefsVersion &+= 1
+                            }
+                        } label: {
+                            Text(verbatim: sortLabel(mode))
+                                .font(Theme.body(12.5, .semibold))
+                                .foregroundStyle(active ? Color.black : Color.white.opacity(0.84))
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .background {
+                                    if active {
+                                        Capsule().fill(ConsolePalette.cream)
+                                            .matchedGeometryEffect(id: "quickSortActive", in: sortGlassNS)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .consoleTarget("qmn.sort.\(mode.rawValue)", layer: .quickMenu, radius: 17) {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                                UIPrefs.librarySort = mode.rawValue
+                                shelf.prefsVersion &+= 1
+                            }
+                        }
+                    }
+                }
+                .padding(3)
+                .background(Capsule().fill(Color.white.opacity(0.08)))
             }
 
             // Quick actions
@@ -446,9 +479,10 @@ struct ConsoleQuickMenuView: View {
                         shelf.sheet = item
                     }
                 }
-                menuRow(id: "qmn.controllers", icon: "gamecontroller.fill", title: ConsoleStrings.controllers) {
+                let buildBadge = chain.running ? "\(ConsoleStrings.building)" : (queue.queuedCount > 0 ? "\(queue.queuedCount)" : nil)
+                menuRow(id: "qmn.build", icon: "hammer.fill", title: ConsoleStrings.build, trailing: buildBadge) {
                     coordinator.closeQuickMenu()
-                    coordinator.openControllers()
+                    AppActions.events.send(.tab(.build))
                 }
                 menuRow(id: "qmn.refresh", icon: "arrow.clockwise", title: ConsoleStrings.refreshSources) {
                     coordinator.closeQuickMenu()
@@ -478,6 +512,15 @@ struct ConsoleQuickMenuView: View {
         .foregroundStyle(.white)
     }
 
+    private func filterLabel(_ f: LibraryView.LibraryFilter) -> String {
+        switch f {
+        case .all: return ConsoleStrings.filterAll
+        case .ready: return ConsoleStrings.filterReady
+        case .switch2: return ConsoleStrings.filterSwitch2
+        case .unbuilt: return ConsoleStrings.filterUnbuilt
+        }
+    }
+
     private func sortLabel(_ mode: LibrarySort) -> String {
         switch mode {
         case .recent: return ConsoleStrings.sortRecent
@@ -494,7 +537,7 @@ struct ConsoleQuickMenuView: View {
             .foregroundStyle(ConsolePalette.cream.opacity(0.72))
     }
 
-    private func menuRow(id: String, icon: String, title: String, action: @escaping () -> Void) -> some View {
+    private func menuRow(id: String, icon: String, title: String, trailing: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
@@ -504,14 +547,21 @@ struct ConsoleQuickMenuView: View {
                 Text(verbatim: title)
                     .font(Theme.body(14.5, .semibold))
                 Spacer()
+                if let trailing {
+                    Text(verbatim: trailing)
+                        .font(Theme.body(11.5, .semibold))
+                        .foregroundStyle(ConsolePalette.attention)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(ConsolePalette.attention.opacity(0.16)))
+                }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.white.opacity(0.35))
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ConsolePalette.surface))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ConsolePalette.hairline))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
         }
         .buttonStyle(.plain)
         .consoleTarget(id, layer: .quickMenu, radius: 12, action: action)
@@ -544,7 +594,7 @@ struct ConsoleChoicePickerView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 14, weight: .semibold))
                         .frame(width: 40, height: 40)
-                        .glassEffect(.regular.interactive(), in: Circle())
+                        .background(Circle().fill(Color.white.opacity(0.10)))
                 }
                 .buttonStyle(.plain)
                 .consoleTarget("pck.close", layer: .choicePicker, radius: 20, action: onClose)

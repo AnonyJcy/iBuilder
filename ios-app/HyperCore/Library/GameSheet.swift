@@ -457,7 +457,7 @@ struct GameSheet: View {
             )
             .frame(height: 196)
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.name).font(Theme.display(24, .bold)).foregroundStyle(.white).lineLimit(2)
+                Text(verbatim: ChineseGameTitleDB.displayName(for: item)).font(Theme.display(24, .bold)).foregroundStyle(.white).lineLimit(2)
                 HStack(spacing: 8) {
                     Text([item.titleId, item.meta.isEmpty ? nil : item.meta].compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.78)).lineLimit(2)
