@@ -54,6 +54,10 @@ struct BuildView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header(local: all.count - downloading.count - cloudOnly.count, cloud: downloading.count + cloudOnly.count)
+                        .id("build.top")
+                    if consoleFocus.showsHints {
+                        ConsoleFormHints(shortcut: consoleFocus.focusedID?.hasPrefix("bld.ready.") == true ? Text(verbatim: ConsoleStrings.gameOptions) : Text("Ajouter un jeu"))
+                    }
                     segmentedSwitcher(cloudCount: cloudOnly.count)
                     if let receipt = sources.folderReceipt {
                         VStack(alignment: .leading, spacing: 8) {
@@ -74,9 +78,10 @@ struct BuildView: View {
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
             .onChange(of: consoleFocus.focusedID) { _, id in
-                guard let id, id.hasPrefix("bld.") else { return }
+                guard consoleFocus.focusVisible, let id, id.hasPrefix("bld.") else { return }
                 withAnimation(.easeOut(duration: 0.16)) {
-                    proxy.scrollTo(id, anchor: .center)
+                    if id.hasPrefix("bld.seg.") || id == "bld.add" { proxy.scrollTo("build.top", anchor: .top) }
+                    else { proxy.scrollTo(id) }
                 }
             }
             }
@@ -87,7 +92,12 @@ struct BuildView: View {
     private func applyBuildLifecycle(to view: AnyView) -> AnyView {
         AnyView(
             view
-                .onAppear { applyRequestedBuildTab(); remoteCovers.scanLocalImports(library.imports) }
+                .onAppear {
+                    applyRequestedBuildTab()
+                    remoteCovers.scanLocalImports(library.imports)
+                    consoleFocus.onBuildOptions = openBuildOptions
+                }
+                .onDisappear { consoleFocus.onBuildOptions = nil }
                 .onChange(of: library.imports) { _, imports in remoteCovers.scanLocalImports(imports) }
                 .onChange(of: shelf.requestedBuildTab) { _, _ in applyRequestedBuildTab() }
                 .onChange(of: chain.runEndCount) { _, _ in confirmCancel = false }
@@ -151,9 +161,12 @@ struct BuildView: View {
                 }
             }
             .sheet(item: $folderSheet) { model in FolderImportSheet(model: model).environmentObject(sources).environmentObject(library) }
-            .sheet(isPresented: $showLog) { BuildLogSheet().environmentObject(chain) }
-            .sheet(isPresented: $showCompatible) { CompatibleGamesView().environmentObject(library).environmentObject(chain) }
-            .sheet(isPresented: $showUpstream) { ToolsSheet { ScrollView { UpstreamProfilesCard().padding(Theme.inset) }.environmentObject(library).environmentObject(chain) } }
+            .sheet(isPresented: $showLog) { BuildLogSheet().environmentObject(chain).consoleSheetHost(layer: .utilitySheet) { showLog = false } }
+            .sheet(isPresented: $showCompatible) { CompatibleGamesView().environmentObject(library).environmentObject(chain).consoleSheetHost(layer: .utilitySheet) { showCompatible = false } }
+            .sheet(isPresented: $showUpstream) {
+                ToolsSheet { ScrollView { UpstreamProfilesCard().padding(Theme.inset) }.environmentObject(library).environmentObject(chain) }
+                    .consoleSheetHost(layer: .utilitySheet) { showUpstream = false }
+            }
             .fullScreenCover(item: $buildScreenItem) { it in BuildScreen(item: it) }
     }
 
@@ -235,7 +248,7 @@ struct BuildView: View {
                     .frame(width: 42, height: 42).background(Circle().fill(Theme.deepAccent))
             }
             .accessibilityLabel("Ajouter un jeu")
-            .consoleTarget("bld.add", layer: .build, radius: 21) { addFile() }
+            .consoleTarget("bld.add", layer: .build, radius: 21) { openBuildOptions(nil) }
         }
     }
 
@@ -369,7 +382,12 @@ struct BuildView: View {
                     readySquareCard(item)
                         .contextMenu { ItemMenu(item: item) }
                         .consoleTarget("bld.ready.\(item.id)", layer: .build, radius: 18) {
-                            shelf.build(item, library: library, chain: chain, queue: queue)
+                            guard let current = items.first(where: { $0.id == item.id }) else { return }
+                            guard (library.keysPresent || !current.needsProdKeys) && DeviceCompat.canRun else {
+                                shelf.sheet = current
+                                return
+                            }
+                            shelf.build(current, library: library, chain: chain, queue: queue)
                         }
                 }
             }
@@ -637,6 +655,9 @@ struct BuildView: View {
                     ) {
                         if let r = item.remote { sources.pause(r) }
                     }
+                    .consoleTarget("bld.pause.\(item.id)", layer: .build, enabled: canPause && !isPausing) {
+                        if let r = item.remote { sources.pause(r) }
+                    }
                 }
                 CapsuleButton(
                     title: "Annuler",
@@ -707,6 +728,7 @@ struct BuildView: View {
                 ) {
                     sources.resume(paused.file)
                 }
+                .consoleTarget("bld.resume.\(paused.file.id)", layer: .build) { sources.resume(paused.file) }
                 CapsuleButton(
                     title: "Annuler",
                     symbol: "xmark",
@@ -809,6 +831,9 @@ struct BuildView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Télécharger \(item.name)")
+            .consoleTarget("bld.cloud.\(item.id)", layer: .build, enabled: item.remote != nil) {
+                if let r = item.remote { sources.download(r) }
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -816,6 +841,28 @@ struct BuildView: View {
     }
 
     // MARK: Actions & Existing Build Cards
+
+    private func openBuildOptions(_ target: String?) {
+        guard AppActions.keysAreFree else { return }
+        if let target, target.hasPrefix("bld.ready."), let item = items.first(where: { "bld.ready.\($0.id)" == target }) {
+            shelf.sheet = item
+            return
+        }
+        var options = [ConsoleChoiceOption(id: "file", label: String(localized: "Ajouter un fichier de jeu"))]
+        if !ImportMode.copyOnly {
+            options.append(ConsoleChoiceOption(id: "folder", label: String(localized: "Ajouter depuis un dossier sans copier")))
+        }
+        options.append(ConsoleChoiceOption(id: "cloud", label: String(localized: "Depuis iCloud ou un NAS")))
+        options.append(ConsoleChoiceOption(id: "help", label: String(localized: "Comment ajouter depuis Fichiers")))
+        consoleFocus.openChoice(ConsoleChoiceRequest(title: String(localized: "Ajouter un jeu"), note: nil, selectedID: "file", options: options) { choice in
+            switch choice {
+            case "file": addFile()
+            case "folder": pickFolder = true
+            case "cloud": shelf.requestedTab = "Sources"
+            default: howTo = true
+            }
+        })
+    }
 
     private func addFile() {
         let signing = SigningInspector.current
@@ -914,10 +961,12 @@ struct BuildView: View {
                         if !chain.lastRunWasReassembly {
                             smallButton(Text("Pause"), "pause.fill", Theme.text) { chain.stop(cancel: false) }
                                 .disabled(chain.stopRequest != 0)
+                                .consoleTarget("bld.run.pause", layer: .build, enabled: chain.stopRequest == 0) { chain.stop(cancel: false) }
                         }
                         smallButton(Text("Annuler"), "xmark", Theme.error) { confirmCancel = true }.disabled(chain.stopRequest == 2)
                     } else {
                         smallButton(Text("Reprendre"), "play.fill", Theme.accent) { shelf.resume(item, library: library, chain: chain, queue: queue) }
+                            .consoleTarget("bld.run.resume.\(item.id)", layer: .build) { shelf.resume(item, library: library, chain: chain, queue: queue) }
                     }
                 }
                 CapsuleButton(title: "Écran de build", symbol: "circle.dashed", kind: .secondary, height: 44, font: 14) { buildScreenItem = item }
@@ -1067,11 +1116,15 @@ struct BuildView: View {
                 }
                 Text(queueStatus).font(Theme.body(12)).foregroundStyle(Theme.muted)
                 CapsuleButton(title: queue.autostart ? "Arrêter la file" : "Démarrer la file", symbol: queue.autostart ? "stop.fill" : "play.fill",
-                              height: 52, enabled: queue.queuedCount > 0 || queue.autostart) {
-                    if queue.autostart { queue.stop() } else { shelf.notice = nil; queue.notice = nil; queue.start(library: library, chain: chain); queue.startHeat() }
-                }
+                              height: 52, enabled: queue.queuedCount > 0 || queue.autostart, action: toggleQueue)
+                    .consoleTarget("bld.queue", layer: .build, enabled: queue.queuedCount > 0 || queue.autostart, action: toggleQueue)
             })
         }
+    }
+
+    private func toggleQueue() {
+        if queue.autostart { queue.stop() }
+        else { shelf.notice = nil; queue.notice = nil; queue.start(library: library, chain: chain); queue.startHeat() }
     }
 
     private func queueLine(_ q: BuildQueue.Item) -> String {
@@ -1141,15 +1194,18 @@ struct BuildView: View {
                 Button { showCompatible = true } label: {
                     ListRow(title: "Jeux compatibles", value: "liste & fiches", symbol: "checkmark.seal")
                 }.buttonStyle(.plain)
+                    .consoleTarget("bld.compatible", layer: .build) { showCompatible = true }
                 Hairline()
                 Button { showUpstream = true } label: {
                     ListRow(title: "Profils en ligne", value: upstreamEnabled ? String(localized: "actif") : String(localized: "désactivé"),
                             valueTint: upstreamEnabled ? Theme.ok : Theme.dim, symbol: "arrow.triangle.2.circlepath.circle")
                 }.buttonStyle(.plain)
+                    .consoleTarget("bld.upstream", layer: .build) { showUpstream = true }
                 Hairline()
                 Button { showLog = true } label: {
                     ListRow(title: "Log de build", value: chain.lines.isEmpty ? "" : (chain.lines.count == 1 ? String(localized: "1 ligne") : String(localized: "\(chain.lines.count) lignes")), symbol: "doc.text")
                 }.buttonStyle(.plain)
+                    .consoleTarget("bld.log", layer: .build) { showLog = true }
             }
         }
     }
@@ -1268,6 +1324,7 @@ final class FolderImportModel: ObservableObject, Identifiable {
 struct FolderImportSheet: View {
     @ObservedObject var model: FolderImportModel
     @EnvironmentObject private var sources: SourceStore
+    @EnvironmentObject private var consoleFocus: ConsoleFocusCoordinator
     @Environment(\.dismiss) private var dismiss
 
     private var chosenFiles: [RemoteFile] { model.files.filter { model.chosen.contains($0.id) } }
@@ -1279,6 +1336,30 @@ struct FolderImportSheet: View {
         .background(Theme.sheet.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(model.submitted && model.result == nil)
+        .consoleSheetHost(layer: .utilitySheet, onClose: close)
+        .onChange(of: model.loading, initial: true) { _, loading in
+            guard !loading, !model.submitted else { return }
+            consoleFocus.focusedID = model.chosen.isEmpty ? "util.all" : "util.add"
+        }
+        .onChange(of: model.submitted) { _, _ in consoleFocus.focusedID = "util.close" }
+    }
+
+    private func close() {
+        model.backgrounded = model.submitted && model.result == nil
+        dismiss()
+    }
+
+    private func submit() {
+        guard !model.submitted, sources.importState == nil, !model.chosen.isEmpty else { return }
+        model.submitted = true
+        sources.importFiles(chosenFiles, from: model.folder) { [model, sources] msg in
+            if model.backgrounded { sources.folderReceipt = msg }
+            model.result = msg
+        }
+    }
+
+    private func toggleAll() {
+        model.chosen = model.chosen.count == model.files.count ? [] : Set(model.files.map(\.id))
     }
 
     private var importStatus: some View {
@@ -1288,7 +1369,8 @@ struct FolderImportSheet: View {
                 ScrollView {
                     Text(verbatim: result).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                 }
-                Button("Fermer") { dismiss() }.buttonStyle(.glassProminent)
+                Button("Fermer", action: close).buttonStyle(.glassProminent)
+                    .consoleTarget("util.close", layer: .utilitySheet, action: close)
             } else {
                 Spacer()
                 if let state = sources.importState {
@@ -1301,7 +1383,8 @@ struct FolderImportSheet: View {
                     model.cancelling = true
                     sources.cancelImport()
                 }.disabled(model.cancelling)
-                Button("Fermer") { model.backgrounded = true; dismiss() }
+                Button("Fermer", action: close)
+                    .consoleTarget("util.close", layer: .utilitySheet, action: close)
             }
         }
         .padding(24).foregroundStyle(Theme.text).tint(Theme.accent)
@@ -1311,10 +1394,12 @@ struct FolderImportSheet: View {
         VStack(spacing: 0) {
             HStack {
                 Button("Annuler") { dismiss() }.foregroundStyle(Theme.muted)
+                    .consoleTarget("util.back", layer: .utilitySheet, action: close)
                 Spacer()
                 Button(model.chosen.count == model.files.count ? "Tout décocher" : "Tout cocher") {
-                    model.chosen = model.chosen.count == model.files.count ? [] : Set(model.files.map(\.id))
+                    toggleAll()
                 }.foregroundStyle(Theme.accent)
+                    .consoleTarget("util.all", layer: .utilitySheet, action: toggleAll)
             }
             .padding(16)
             VStack(alignment: .leading, spacing: 4) {
@@ -1330,6 +1415,7 @@ struct FolderImportSheet: View {
                 Text("Aucun fichier de jeu : ce dossier ne contient ni .nsp, .xci, .nsz ou .nup, ni à sa racine ni un dossier plus bas.")
                     .font(Theme.body(14)).foregroundStyle(Theme.muted).padding(20).frame(maxHeight: .infinity, alignment: .top)
             } else {
+                ScrollViewReader { proxy in
                 List {
                     ForEach(model.files) { f in
                         Button { toggle(f) } label: {
@@ -1343,9 +1429,15 @@ struct FolderImportSheet: View {
                             }
                         }
                         .buttonStyle(.plain).listRowBackground(Theme.surface)
+                        .consoleTarget("util.file.\(f.id)", layer: .utilitySheet, radius: 5) { toggle(f) }
                     }
                 }
                 .scrollContentBackground(.hidden)
+                .onChange(of: consoleFocus.focusedID) { _, id in
+                    guard consoleFocus.focusVisible, let id, id.hasPrefix("util.file.") else { return }
+                    proxy.scrollTo(id)
+                }
+                }
             }
             VStack(spacing: 10) {
                 Text(summary).font(Theme.body(12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
@@ -1354,15 +1446,7 @@ struct FolderImportSheet: View {
                     Text(verbatim: active.phase).font(Theme.body(13)).foregroundStyle(Theme.warn)
                     ProgressView(value: active.fraction)
                 }
-                Button {
-                    guard !model.submitted, sources.importState == nil, !model.chosen.isEmpty else { return }
-                    model.submitted = true
-                    // SourceStore.landed refreshes the library even if the view is remounted.
-                    sources.importFiles(chosenFiles, from: model.folder) { [model, sources] msg in
-                        if model.backgrounded { sources.folderReceipt = msg }
-                        model.result = msg
-                    }
-                } label: {
+                Button(action: submit) {
                     Label {
                         if model.chosen.isEmpty { Text("Ajouter") } else { Text("Ajouter \(model.chosen.count)") }
                     } icon: { Image(systemName: "plus") }
@@ -1371,6 +1455,7 @@ struct FolderImportSheet: View {
                 }
                 .buttonStyle(.glassProminent).tint(Theme.deepAccent)
                 .disabled(model.chosen.isEmpty || sources.importState != nil || model.submitted)
+                .consoleTarget("util.add", layer: .utilitySheet, enabled: !model.chosen.isEmpty && sources.importState == nil, radius: 24, action: submit)
             }
             .padding(16)
         }

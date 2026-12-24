@@ -11,6 +11,9 @@ final class GameScreenModel: ObservableObject {
     @Published var padUp = false
     /// The picture is on an external display and this screen is the controller.
     @Published var onDisplay = false
+    /// Only suppress the standalone drawer when a reachable gear actually carries its action.
+    @Published var drawerInMenu = false
+    @Published var drawerRequest = 0
 }
 
 /// The game on screen: the CAMetalLayer the engine draws into, the engine's touch gamepad over it, and the way to an
@@ -264,6 +267,36 @@ final class GameScreenController: UIViewController {
     /// SwiftUI's Overlay C renders the unified `Off | FPS | HUD` counter, so hide the host's legacy UILabel("fps") subview.
     private func hideNativeFpsLabel() {
         pad?.subviews.first { $0.accessibilityIdentifier == "fps" }?.isHidden = true
+    }
+
+    /// Preserve the host's live menu (including Quit, cheats and touch layout) and add
+    /// the app's game bar to it, rather than showing a second button over the game.
+    func syncDrawerMenu() {
+        guard !tornDown, !guideUp, let model else { return }
+        func visibleMenu(in root: UIView) -> UIButton? {
+            guard !root.isHidden, root.alpha > 0.01, root.isUserInteractionEnabled else { return nil }
+            if let button = root as? UIButton, button.isEnabled, button.showsMenuAsPrimaryAction,
+               button.menu != nil, view.bounds.intersects(button.convert(button.bounds, to: view)) {
+                return button
+            }
+            for child in root.subviews {
+                if let found = visibleMenu(in: child) { return found }
+            }
+            return nil
+        }
+        let root = tvCover?.superview === view ? tvMenu : pad
+        let button = root.flatMap { visibleMenu(in: $0) }
+        if let button, let menu = button.menu {
+            let id = UIAction.Identifier("player-drawer-trigger")
+            if !menu.children.contains(where: { ($0 as? UIAction)?.identifier == id }) {
+                let action = UIAction(title: String(localized: "Réglages"), image: UIImage(systemName: "slider.horizontal.3"), identifier: id) { [weak model] _ in
+                    model?.drawerRequest &+= 1
+                }
+                button.menu = menu.replacingChildren([action] + menu.children)
+            }
+        }
+        let available = button != nil
+        if model.drawerInMenu != available { model.drawerInMenu = available }
     }
 
     // MARK: Layout

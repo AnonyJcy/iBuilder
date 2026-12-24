@@ -237,6 +237,7 @@ struct GameSheet: View {
                                 AnyView(perfTab(palette: palette))
                             case .settings:
                                 GameSettingsCard(id: id, refresh: $tick)
+                                    .environment(\.consoleGameOptions, true)
                             case .files:
                                 AnyView(tiles)
                                 PreFlightCard(item: item)
@@ -253,9 +254,9 @@ struct GameSheet: View {
                 .scrollDismissesKeyboard(.immediately)
                 .scrollEdgeEffectStyle(.soft, for: .vertical)
                 .onChange(of: consoleFocus.focusedID) { _, id in
-                    guard let id, id.hasPrefix("gsh.") else { return }
+                    guard consoleFocus.focusVisible, let id, id.hasPrefix("gsh.") else { return }
                     withAnimation(.easeOut(duration: 0.16)) {
-                        proxy.scrollTo(id, anchor: .center)
+                        proxy.scrollTo(id.hasPrefix("gsh.preset.") ? "gsh.presets" : id, anchor: .center)
                     }
                 }
                 }
@@ -270,6 +271,18 @@ struct GameSheet: View {
             .preferredColorScheme(.dark)
             .environment(\.gameAccent, palette.bright)
             .environment(\.gameOnAccent, palette.onAccent)
+            // A different game can have different presets and supported options.
+            .onAppear {
+                consoleFocus.onGameTabDelta = { delta in
+                    let tabs = SheetTab.allCases
+                    guard let i = tabs.firstIndex(of: sheetTab) else { return }
+                    sheetTab = tabs[(i + delta + tabs.count) % tabs.count]
+                }
+                let tab = "gsh.tab.\(sheetTab.rawValue)"
+                consoleFocus.rememberFocus(tab, in: .gameSheet)
+                if consoleFocus.topOverlayLayer == .gameSheet { consoleFocus.focusedID = tab }
+            }
+            .onDisappear { consoleFocus.onGameTabDelta = nil }
             .consoleSheetHost(layer: .gameSheet, onClose: { dismiss() })
         )
         return applySheetAlerts(to: applySheetModals(to: applySheetObservers(to: root), palette: palette))
@@ -298,6 +311,9 @@ struct GameSheet: View {
                     refreshNasOffer()
                 }
                 .onChange(of: sheetTab) { _, newTab in
+                    if consoleFocus.topOverlayLayer == .gameSheet {
+                        consoleFocus.focusedID = "gsh.tab.\(newTab.rawValue)"
+                    }
                     if newTab == .perf {
                         customProfiles = CustomProfilesStore.load(from: GameSettingsFile.customProfilesURL)
                     }
@@ -532,6 +548,19 @@ struct GameSheet: View {
         }
     }
 
+    private func presetStrip<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        let pills = content()
+        return ScrollViewReader { horizontal in
+            ScrollView(.horizontal) { pills.padding(5) }
+                .scrollIndicators(.hidden)
+                .onChange(of: consoleFocus.focusedID) { _, target in
+                    guard let target, target.hasPrefix("gsh.preset.") else { return }
+                    withAnimation(.easeOut(duration: 0.16)) { horizontal.scrollTo(target) }
+                }
+        }
+        .id("gsh.presets")
+    }
+
     @ViewBuilder
     private func perfTab(palette: CoverPalette) -> some View {
         let _ = tick
@@ -579,7 +608,7 @@ struct GameSheet: View {
 
         if !id.isEmpty {
             // Quick profile pills (with long-press delete on custom profiles)
-            ScrollView(.horizontal) {
+            presetStrip {
                 HStack(spacing: 8) {
                     ForEach([
                         ("standard", String(localized: "Standard")),
@@ -589,10 +618,11 @@ struct GameSheet: View {
                         ("turbo_fps", "Turbo FPS"),
                     ] + (GameSettingsFile.supports40(id) ? [("quality_40", String(localized: "Fluide 40"))] : []), id: \.0) { key, title in
                         let on = matchedCustomID == nil && activePreset == key
-                        Button {
+                        let apply: () -> Void = {
                             GameSettingsFile.applyBuiltInPreset(key, to: id)
                             tick += 1
-                        } label: {
+                        }
+                        Button(action: apply) {
                             Text(title)
                                 .font(Theme.body(12, .semibold))
                                 .foregroundStyle(on ? palette.onPrimary : Theme.text)
@@ -600,13 +630,15 @@ struct GameSheet: View {
                                 .background(Capsule().fill(on ? palette.primary : Theme.surface))
                         }
                         .buttonStyle(.plain)
+                        .consoleTarget("gsh.preset.builtin.\(key)", layer: .gameSheet, radius: 15, action: apply)
                     }
                     ForEach(customProfiles) { cp in
                         let on = matchedCustomID == cp.id
-                        Button {
+                        let apply: () -> Void = {
                             GameSettingsFile.applyCustomProfile(cp, to: id)
                             tick += 1
-                        } label: {
+                        }
+                        Button(action: apply) {
                             Text(cp.name)
                                 .font(Theme.body(12, .semibold))
                                 .foregroundStyle(on ? palette.onPrimary : Theme.text)
@@ -614,6 +646,7 @@ struct GameSheet: View {
                                 .background(Capsule().fill(on ? palette.primary : Theme.raised))
                         }
                         .buttonStyle(.plain)
+                        .consoleTarget("gsh.preset.custom.\(cp.id)", layer: .gameSheet, radius: 15, action: apply)
                         .contextMenu {
                             Button(role: .destructive) {
                                 _ = CustomProfilesStore.delete(id: cp.id, in: GameSettingsFile.customProfilesURL)
@@ -623,7 +656,6 @@ struct GameSheet: View {
                     }
                 }
             }
-            .scrollIndicators(.hidden)
 
             // Live impact estimation badges
             if !id.isEmpty, upstream.status.refreshedIds.contains(id.uppercased()) {
@@ -660,13 +692,14 @@ struct GameSheet: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 if gfxFeatures.shadows || shVal != "0" {
                     tactileTile(
+                        key: "skip_shadows",
                         title: "Ombres",
                         state: shVal == "0" ? String(localized: "Auto") : shVal == "rate2" ? "1/2" : shVal == "rate3" ? "1/3" : String(localized: "Off"),
                         impact: String(localized: "GPU −25 %"),
                         symbol: "shadow",
                         active: shVal != "0",
                         tint: palette.primary
-                    ) {
+                    ) { shVal in
                         let next = shVal == "0" ? "rate2" : shVal == "rate2" ? "1" : "0"
                         GameSettingsFile.set(id, "skip_shadows", next)
                         tick += 1
@@ -674,26 +707,28 @@ struct GameSheet: View {
                 }
                 if gfxFeatures.trilinear || biOn {
                     tactileTile(
+                        key: "no_trilinear",
                         title: "Bilinéaire",
                         state: biOn ? String(localized: "Activé") : String(localized: "Non"),
                         impact: String(localized: "BP −50 %"),
                         symbol: "square.grid.3x3.topleft.filled",
                         active: biOn,
                         tint: palette.primary
-                    ) {
-                        GameSettingsFile.set(id, "no_trilinear", biOn ? "0" : "1")
+                    ) { value in
+                        GameSettingsFile.set(id, "no_trilinear", value == "1" ? "0" : "1")
                         tick += 1
                     }
                 }
                 if gfxFeatures.aniso || acVal != "auto" {
                     tactileTile(
+                        key: "aniso_cap", fallback: "auto",
                         title: "Anisotropie",
                         state: acVal == "auto" ? String(localized: "Jeu") : "≤ \(acVal)×",
                         impact: String(localized: "Mémoire −"),
                         symbol: "lines.measurement.horizontal",
                         active: acVal != "auto",
                         tint: palette.primary
-                    ) {
+                    ) { acVal in
                         let next = acVal == "auto" ? "2" : acVal == "2" ? "1" : "auto"
                         GameSettingsFile.set(id, "aniso_cap", next)
                         if next != "auto" { GameSettingsFile.remove(id, keys: ["aniso"]) }
@@ -701,13 +736,14 @@ struct GameSheet: View {
                     }
                 }
                 tactileTile(
+                    key: "coolboost", fallback: "off",
                     title: "CoolBoost",
                     state: (cbVal == "off" || cbVal == "0") ? String(localized: "Non") : cbVal == "max" ? String(localized: "Max") : String(localized: "Équilibré"),
                     impact: String(localized: "Chauffe −15 %"),
                     symbol: "snowflake",
                     active: cbVal != "off" && cbVal != "0",
                     tint: Theme.ok
-                ) {
+                ) { cbVal in
                     let next = (cbVal == "off" || cbVal == "0") ? "balanced" : cbVal == "balanced" ? "max" : "off"
                     GameSettingsFile.set(id, "coolboost", next)
                     tick += 1
@@ -764,15 +800,19 @@ struct GameSheet: View {
     }
 
     private func tactileTile(
+        key: String,
+        fallback: String = "0",
         title: LocalizedStringKey,
         state: String,
         impact: String,
         symbol: String,
         active: Bool,
         tint: Color,
-        action: @escaping () -> Void
+        change: @escaping (String) -> Void
     ) -> some View {
-        Button(action: action) {
+        // Console targets can retain an action until geometry changes; read the live value on every press.
+        let action = { change(GameSettingsFile.allEffectiveRows(id)[key] ?? fallback) }
+        return Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Image(systemName: symbol)
@@ -808,6 +848,7 @@ struct GameSheet: View {
             )
         }
         .buttonStyle(.plain)
+        .consoleTarget("gsh.tune.\(key)", layer: .gameSheet, radius: 16, action: action)
     }
 
     /// Only for a game on this device (a game still on a source gets them with its download).
@@ -938,11 +979,13 @@ struct GameSheet: View {
             if !id.isEmpty {
                 Button { showControls = true } label: { ListRow(title: "Commandes", value: controlsLine, symbol: "gamecontroller") }
                     .buttonStyle(.plain).accessibilityIdentifier("game-controls")
+                    .consoleTarget("gsh.controls", layer: .gameSheet) { showControls = true }
                 Hairline()
             }
             if Mods.valid(id) {
                 Button { showMods = true } label: { ListRow(title: "Mods et cheats", value: modsLine, symbol: "wand.and.stars") }
                     .buttonStyle(.plain).accessibilityIdentifier("game-mods")
+                    .consoleTarget("gsh.mods", layer: .gameSheet) { showMods = true }
                 Hairline()
                 // the graphics mods catalogue (Mods.graphicsCatalogue, shipped empty): a section only when an entry matches this game
                 let suggested = Mods.suggestedGraphicsMods(id)

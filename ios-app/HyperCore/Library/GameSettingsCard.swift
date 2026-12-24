@@ -541,6 +541,10 @@ enum GameSettingsFile {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var consoleGameOptions = false
+}
+
 /// A segmented choice, in the app's own look: written to the game's settings.tsv (`id`, `key`), or bound to any value (`selection`).
 struct Segmented: View {
     let label: LocalizedStringKey
@@ -554,6 +558,9 @@ struct Segmented: View {
     /// the effective value is not a row nor a profile's but something else turned it on: says so instead of showing a value that is not true
     private let implied: (() -> Bool)?
     private let binding: Binding<String>?
+    @Environment(\.consoleGameOptions) private var gameOptions
+    @State private var rowID = UUID()
+    private var consoleID: String?
     @State private var value = ""
     @State private var isImplied = false
     /// the shown value comes from the game's profile, not from a row the player set
@@ -562,7 +569,8 @@ struct Segmented: View {
     @Environment(\.gameOnAccent) private var gameOnAccent
 
     init(label: LocalizedStringKey, caption: LocalizedStringKey? = nil, options: [(String, LocalizedStringKey)], id: String, key: String, fallback: String,
-         implied: (() -> Bool)? = nil, after: (() -> Void)? = nil) {
+         implied: (() -> Bool)? = nil, after: (() -> Void)? = nil, consoleID: String? = nil) {
+        self.consoleID = consoleID
         self.label = label
         self.caption = caption
         self.options = options
@@ -577,7 +585,8 @@ struct Segmented: View {
         self.write = { GameSettingsFile.set(id, key, $0) }
     }
 
-    init(label: LocalizedStringKey, caption: LocalizedStringKey? = nil, options: [(String, LocalizedStringKey)], selection: Binding<String>) {
+    init(label: LocalizedStringKey, caption: LocalizedStringKey? = nil, options: [(String, LocalizedStringKey)], selection: Binding<String>, consoleID: String? = nil) {
+        self.consoleID = consoleID
         self.label = label
         self.caption = caption
         self.options = options
@@ -609,13 +618,14 @@ struct Segmented: View {
             }
             HStack(spacing: 0) {
                 ForEach(options, id: \.0) { opt in
-                    Button {
+                    let select: () -> Void = {
                         value = opt.0
                         fromProfile = false
                         isImplied = false
                         write(opt.0)
                         after?()
-                    } label: {
+                    }
+                    let button = Button(action: select) {
                         Text(opt.1).font(Theme.body(12, .semibold))
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(active == opt.0 ? gameOnAccent : Color.white.opacity(0.75))
@@ -624,6 +634,10 @@ struct Segmented: View {
                             .background(active == opt.0 ? gameAccent : Color.clear)
                     }
                     .buttonStyle(.plain)
+                    if let prefix = consoleID ?? (gameOptions ? "gsh.option.\(rowID)" : nil) {
+                        let layer: ConsoleFocusLayer = prefix.hasPrefix("ctr.") ? .controlsSheet : (prefix.hasPrefix("set.") ? .settings : .gameSheet)
+                        button.consoleTarget("\(prefix).\(opt.0)", layer: layer, enabled: opt.0 != "custom" || prefix != "ctr.layout", radius: 5, action: select)
+                    } else { button }
                 }
             }
             .background(Theme.ground)

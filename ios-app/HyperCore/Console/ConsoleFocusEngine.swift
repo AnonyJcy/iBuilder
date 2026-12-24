@@ -88,6 +88,7 @@ enum ConsoleFocusLayer: String, CaseIterable, Hashable {
     case modsSheet
     case exportSheet
     case choicePicker
+    case utilitySheet
 
     /// Prefix used by targets owned by this layer so D-pad queries isolate cleanly.
     var prefix: String {
@@ -105,6 +106,7 @@ enum ConsoleFocusLayer: String, CaseIterable, Hashable {
         case .modsSheet: return "mod."
         case .exportSheet: return "exp."
         case .choicePicker: return "pck."
+        case .utilitySheet: return "util."
         }
     }
 
@@ -154,7 +156,11 @@ final class ConsoleFocusTargetBuffer {
 
     func targets(for layer: ConsoleFocusLayer) -> [ConsoleFocusTarget] {
         guard let dict = byLayer[layer] else { return [] }
-        return dict.values.filter { $0.frame.width > 1 && $0.frame.height > 1 }
+        return dict.values.filter { $0.frame.width > 1 && $0.frame.height > 1 }.sorted {
+            if $0.frame.minY != $1.frame.minY { return $0.frame.minY < $1.frame.minY }
+            if $0.frame.minX != $1.frame.minX { return $0.frame.minX < $1.frame.minX }
+            return $0.id < $1.id
+        }
     }
 
     func targets(for layers: [ConsoleFocusLayer]) -> [ConsoleFocusTarget] {
@@ -183,6 +189,22 @@ enum ConsoleFocusNavigation {
             case .down: return dy > 8
             default: return false
             }
+        }
+        // On forms a wide row must not be skipped just because its centre is far
+        // from the edge of the selected tile. Keep horizontal moves in the row.
+        if origin.id.hasPrefix("set.") || origin.id.hasPrefix("bld.") || origin.id.hasPrefix("gsh.") || origin.id.hasPrefix("ctr.") {
+            if action == .left || action == .right {
+                let row = candidates.filter { $0.frame.minY < origin.frame.maxY && $0.frame.maxY > origin.frame.minY }
+                return row.min { abs($0.frame.midX - origin.frame.midX) < abs($1.frame.midX - origin.frame.midX) }?.id ?? id
+            }
+            let rows = candidates.filter {
+                action == .up ? $0.frame.maxY <= origin.frame.minY + 4 : $0.frame.minY >= origin.frame.maxY - 4
+            }
+            func gap(_ t: ConsoleFocusTarget) -> CGFloat {
+                let y = action == .up ? origin.frame.minY - t.frame.maxY : t.frame.minY - origin.frame.maxY
+                return y + abs(t.frame.midX - origin.frame.midX) * 0.05
+            }
+            return rows.min { gap($0) < gap($1) }?.id ?? id
         }
         func score(_ target: ConsoleFocusTarget) -> CGFloat {
             let dx = abs(target.frame.midX - origin.frame.midX)
@@ -245,7 +267,8 @@ final class ConsoleFocusCoordinator: ObservableObject {
             guard oldValue != activeTabLayer else { return }
             rememberCurrentFocus(in: oldValue)
             if topOverlayLayer == nil {
-                focusedID = rememberedFocus[activeTabLayer] ?? defaultTarget(for: activeTabLayer)
+                if activeTabLayer == .settings { rememberedFocus[.settings] = nil }
+                focusedID = defaultTarget(for: activeTabLayer)
             }
         }
     }
@@ -259,6 +282,9 @@ final class ConsoleFocusCoordinator: ObservableObject {
     var onGlobalTabDelta: ((Int) -> Void)?
     var onGlobalBack: (() -> Void)?
     var onGlobalSettings: (() -> Void)?
+    var onBuildOptions: ((String?) -> Void)?
+    var onGameTabDelta: ((Int) -> Void)?
+    var settingsDetailActive = false
     var onGlobalQuickMenu: (() -> Void)?
     var onLibraryHorizontal: ((Int) -> Bool)? // returns true if Cover Flow consumed left/right
     var onDismissTopSheet: (() -> Void)?
@@ -338,6 +364,8 @@ final class ConsoleFocusCoordinator: ObservableObject {
     // MARK: Layer Stack & Focus Memory
 
     func pushOverlay(_ layer: ConsoleFocusLayer, initialFocus: String? = nil) {
+        // Both the root presenter and the sheet can announce the same presentation.
+        guard overlayStack.last != layer else { return }
         if let cur = focusedID {
             let owner = topOverlayLayer ?? activeTabLayer
             rememberedFocus[owner] = cur
@@ -473,6 +501,8 @@ final class ConsoleFocusCoordinator: ObservableObject {
             }
         }
 
+        // Never run actions on the tab behind a system picker or alert.
+        if topOverlayLayer == nil && !AppActions.keysAreFree { return }
         if device != source { device = source }
         if !focusVisible { focusVisible = true }
 
@@ -482,6 +512,10 @@ final class ConsoleFocusCoordinator: ObservableObject {
             return
         }
 
+        if (action == .tabPrev || action == .tabNext), topOverlayLayer == .gameSheet {
+            onGameTabDelta?(action == .tabPrev ? -1 : 1)
+            return
+        }
         // Tab cycling via L1 / R1 when no modal overlay is active.
         if (action == .tabPrev || action == .tabNext), topOverlayLayer == nil {
             let delta = action == .tabPrev ? -1 : 1
@@ -491,13 +525,18 @@ final class ConsoleFocusCoordinator: ObservableObject {
         }
 
         // Shortcut buttons on the home/base screens
-        if action == .controllers, !controllersOpen, !buttonTestOpen, choiceRequest == nil {
+        if topOverlayLayer == nil, activeTabLayer == .settings, settingsDetailActive { return }
+        if action == .controllers, topOverlayLayer == nil {
             openControllers()
             UISelectionFeedbackGenerator().selectionChanged()
             return
         }
         if action == .quickMenu, topOverlayLayer == nil {
-            if let onGlobalQuickMenu {
+            if activeTabLayer == .build {
+                onBuildOptions?(nil)
+            } else if activeTabLayer == .settings {
+                focusedID = "set.tile.keys"
+            } else if let onGlobalQuickMenu {
                 onGlobalQuickMenu()
             } else {
                 openQuickMenu()
@@ -506,7 +545,11 @@ final class ConsoleFocusCoordinator: ObservableObject {
             return
         }
         if action == .settings, topOverlayLayer == nil {
-            onGlobalSettings?()
+            switch activeTabLayer {
+            case .build: onBuildOptions?(focusedID)
+            case .settings: focusedID = "set.pace.balanced"
+            default: onGlobalSettings?()
+            }
             UISelectionFeedbackGenerator().selectionChanged()
             return
         }
@@ -527,7 +570,8 @@ final class ConsoleFocusCoordinator: ObservableObject {
 
         if focusedID == nil || !live.contains(where: { $0.id == focusedID }) {
             focusedID = defaultTarget(for: topOverlayLayer ?? activeTabLayer) ?? live.first?.id
-            if action != .activate { return }
+            // A disappearing transfer or disabled control must not activate its replacement.
+            return
         }
 
         switch action {
@@ -588,7 +632,9 @@ final class ConsoleFocusCoordinator: ObservableObject {
             return buffer.targets(for: .build).first { $0.id == "bld.seg.builds" }?.id
                 ?? buffer.targets(for: .build).first?.id
         case .settings:
-            return buffer.targets(for: .settings).first?.id
+            let rows = buffer.targets(for: .settings)
+            return rows.first { $0.id == "set.tile.keys" }?.id ?? rows.first?.id
+        case .controlsSheet: return "ctr.close"
         case .controllers:
             return "ctl.close"
         case .buttonTest:
@@ -630,13 +676,13 @@ private struct ConsoleTargetModifier: ViewModifier {
     @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
 
     func body(content: Content) -> some View {
-        let isFocused = coordinator.focusVisible && coordinator.focusedID == id && coordinator.activeLayers.contains(layer)
+        let isFocused = enabled && coordinator.focusVisible && coordinator.focusedID == id && coordinator.activeLayers.contains(layer)
         content
             .overlay {
                 if isFocused {
                     RoundedRectangle(cornerRadius: radius + 5, style: .continuous)
                         .strokeBorder(ConsolePalette.cream, lineWidth: 3)
-                        .padding(-5)
+                        .padding(radius <= 5 ? 1 : -5)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                         .transition(.identity)
@@ -821,5 +867,23 @@ struct ConsoleGlyphHint: View {
                 .lineLimit(1)
         }
         .foregroundStyle(Color.white.opacity(0.68))
+    }
+}
+
+struct ConsoleFormHints: View {
+    let shortcut: Text
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ConsoleGlyphHint(role: .activate, label: ConsoleStrings.select)
+            ConsoleGlyphHint(role: .back, label: ConsoleStrings.back)
+            HStack(spacing: 6) {
+                ConsoleButtonGlyph(role: .settings)
+                shortcut.font(Theme.body(12.5, .medium)).lineLimit(1)
+            }
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                ConsoleGlyphHint(role: .tabs, label: ConsoleStrings.tabs)
+            }
+        }.foregroundStyle(Theme.muted).minimumScaleFactor(0.75)
     }
 }

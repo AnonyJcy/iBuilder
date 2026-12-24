@@ -14,6 +14,7 @@ struct ControlsSheet: View {
     let titleId: String
 
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var consoleFocus: ConsoleFocusCoordinator
     @Environment(\.gameAccent) private var gameAccent
     @State private var map = ControllerMapLogic.Map.identity
     @State private var models: [String] = []
@@ -40,6 +41,7 @@ struct ControlsSheet: View {
     var body: some View {
         ZStack {
             Theme.sheet.ignoresSafeArea()
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header
@@ -53,6 +55,11 @@ struct ControlsSheet: View {
             }
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .onChange(of: consoleFocus.focusedID) { _, id in
+                guard consoleFocus.focusVisible, let id, id.hasPrefix("ctr.") else { return }
+                withAnimation(.easeOut(duration: 0.16)) { proxy.scrollTo(id) }
+            }
+            }
         }
         .preferredColorScheme(.dark)
         .consoleSheetHost(layer: .controlsSheet, onClose: { dismiss() })
@@ -106,7 +113,7 @@ struct ControlsSheet: View {
                         selection: Binding(
                             get: { L.preset(of: map)?.rawValue ?? "custom" },
                             set: { if let p = L.Preset(rawValue: $0) { save(p.map) } }
-                        )
+                        ), consoleID: "ctr.layout"
                     )
                     if let error {
                         Text(error).font(Theme.body(12, .medium)).foregroundStyle(Theme.warn)
@@ -167,25 +174,25 @@ struct ControlsSheet: View {
                         label: "Taille",
                         caption: "La taille des boutons à l'écran. Une taille qui ne tient pas sur l'écran revient vers « Moyenne ».",
                         options: [("auto", "Auto"), ("small", "Petite"), ("medium", "Moyenne"), ("large", "Grande")],
-                        id: titleId, key: L.touchSizeKey, fallback: "auto"
+                        id: titleId, key: L.touchSizeKey, fallback: "auto", consoleID: "ctr.size"
                     )
                     Segmented(
                         label: "Stick gauche",
                         caption: "Où se place le stick gauche : dans le coin, plus haut, ou plus vers le centre de l'écran.",
                         options: [("auto", "Auto"), ("corner", "Coin"), ("higher", "Plus haut"), ("inward", "Vers le centre")],
-                        id: titleId, key: L.touchStickKey, fallback: "auto"
+                        id: titleId, key: L.touchStickKey, fallback: "auto", consoleID: "ctr.stick"
                     )
                     Segmented(
                         label: "Taille (portrait)",
                         caption: "Taille des boutons tactiles en mode portrait seulement. « Auto » reprend le réglage général.",
                         options: [("auto", "Auto"), ("small", "Petite"), ("medium", "Moyenne"), ("large", "Grande")],
-                        id: titleId, key: L.touchSizePortraitKey, fallback: "auto"
+                        id: titleId, key: L.touchSizePortraitKey, fallback: "auto", consoleID: "ctr.portraitSize"
                     )
                     Segmented(
                         label: "Stick gauche (portrait)",
                         caption: "Position du stick gauche en mode portrait seulement. « Auto » reprend le réglage général.",
                         options: [("auto", "Auto"), ("corner", "Coin"), ("higher", "Plus haut"), ("inward", "Vers le centre")],
-                        id: titleId, key: L.touchStickPortraitKey, fallback: "auto"
+                        id: titleId, key: L.touchStickPortraitKey, fallback: "auto", consoleID: "ctr.portraitStick"
                     )
                 }
                 .padding(16)

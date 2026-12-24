@@ -74,6 +74,10 @@ struct SettingsHome: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Réglages").font(Theme.display(28, .bold)).foregroundStyle(Theme.text)
+                        .id("settings.top")
+                    if consoleFocus.showsHints {
+                        AnyView(ConsoleFormHints(shortcut: Text("Cadence de build")))
+                    }
                     if SigningInspector.current.hasMismatch || SigningInspector.current.isWildcard {
                         Banner(text: "Profil décalé : le sélecteur copie au lieu d'ouvrir sur place", level: .warn, symbol: "exclamationmark.triangle.fill") {
                             GamesFolder.shared.openInFiles()
@@ -103,10 +107,16 @@ struct SettingsHome: View {
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .onChange(of: isActive, initial: true) { _, active in
+                guard active, page == nil, !searching else { return }
+                proxy.scrollTo("settings.top", anchor: .top)
+            }
             .onChange(of: consoleFocus.focusedID) { _, id in
-                guard let id, id.hasPrefix("set.") else { return }
+                guard isActive, page == nil, consoleFocus.focusVisible, let id, id.hasPrefix("set.") else { return }
                 withAnimation(.easeOut(duration: 0.16)) {
-                    proxy.scrollTo(id, anchor: .center)
+                    if id == "set.tile.keys" || id == "set.tile.cert" {
+                        proxy.scrollTo("settings.top", anchor: .top)
+                    } else { proxy.scrollTo(id) }
                 }
             }
             }
@@ -131,18 +141,8 @@ struct SettingsHome: View {
                 .accessibilityHidden(!isActive) // a pushed page too (same reason as above)
             }
         }
-        .onAppear {
-            if isActive {
-                consoleFocus.onGlobalBack = {
-                    if page != nil {
-                        page = nil
-                    } else {
-                        AppActions.events.send(.tab(.library))
-                    }
-                }
-            }
-        }
-        .onChange(of: isActive) { _, active in
+        .onChange(of: isActive, initial: true) { _, active in
+            consoleFocus.settingsDetailActive = active && page != nil
             if active {
                 consoleFocus.onGlobalBack = {
                     if page != nil {
@@ -152,6 +152,9 @@ struct SettingsHome: View {
                     }
                 }
             }
+        }
+        .onChange(of: page) { _, next in
+            if isActive { consoleFocus.settingsDetailActive = next != nil }
         }
         .onAppear { if isActive { reload() } }
         .onReceive(NotificationCenter.default.publisher(for: .identityDidChange)) { _ in
@@ -166,8 +169,11 @@ struct SettingsHome: View {
         .onChange(of: sources.sources) { _, _ in validateAutoSaveTarget() }
         .onChange(of: shelf.settingsPage) { _, p in if let p { page = p; shelf.settingsPage = nil } }
         .task { if let p = shelf.settingsPage { page = p; shelf.settingsPage = nil } }
-        .sheet(isPresented: $showAdvanced) { ToolsSheet { SettingsView(openAt: advancedSection).environmentObject(library) } }
-        .sheet(isPresented: $showLog) { BuildLogSheet().environmentObject(chain) }
+        .sheet(isPresented: $showAdvanced) {
+            ToolsSheet { SettingsView(openAt: advancedSection).environmentObject(library) }
+                .consoleSheetHost(layer: .utilitySheet) { showAdvanced = false }
+        }
+        .sheet(isPresented: $showLog) { BuildLogSheet().environmentObject(chain).consoleSheetHost(layer: .utilitySheet) { showLog = false } }
         .sheet(isPresented: $showCompatible) { CompatibleGamesView().environmentObject(library).environmentObject(chain) }
         .sheet(item: $shareURL) { ShareSheet(url: $0) }
         .sheet(item: $airMailPayload) { MailComposerSheet(payload: $0) }
@@ -411,6 +417,7 @@ struct SettingsHome: View {
                 ListRow(title: "Appliquer les réglages recommandés", symbol: "wand.and.stars", chevron: false,
                         caption: "Cadence équilibrée, cache conservé et gouverneur thermique activés ; options expérimentales coupées.")
             }.buttonStyle(.plain)
+                .consoleTarget("set.recommended", layer: .settings) { applyRecommendedBuildSettings() }
         }
         separator
         found("Cadence de build", "Doux : une tâche sur les cœurs éco, continue en arrière-plan. Équilibré : tous les cœurs (recommandé). Rapide : priorité haute (plus chaud).") {
@@ -457,6 +464,7 @@ struct SettingsHome: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .consoleTarget("set.pace.\(key)", layer: .settings) { buildPaceSelection.wrappedValue = key }
                     }
                 }
             }
@@ -474,7 +482,7 @@ struct SettingsHome: View {
                 Segmented(label: "Shaders construits avant le premier lancement",
                           caption: "« Tous » prépare tout le jeu : le build est plus long et prend plus de place. « Essentiels » va plus vite : les autres shaders sont traduits pendant la partie, avec de courtes pauses, et le build d'après complète la bibliothèque. S'applique au prochain build.",
                           options: [("off", "Tous"), ("seen", "Essentiels"), ("no_effects", "Sans effets")],
-                          selection: Binding(get: { fastBootMode }, set: { fastBootMode = $0; AppSettings.set("fast_boot_shaders", string: $0) }))
+                          selection: Binding(get: { fastBootMode }, set: { fastBootMode = $0; AppSettings.set("fast_boot_shaders", string: $0) }), consoleID: "set.shaders")
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
@@ -521,6 +529,7 @@ struct SettingsHome: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("settings-build-advanced")
+            .consoleTarget("set.advanced", layer: .settings) { buildAdvancedOpen.toggle() }
         }
         if buildAdvancedOpen || searching {
             separator
@@ -552,6 +561,7 @@ struct SettingsHome: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("settings-build-experimental")
+            .consoleTarget("set.experimental", layer: .settings) { buildExperimentalOpen.toggle() }
         }
         if buildExperimentalOpen || searching {
             separator
@@ -643,7 +653,7 @@ struct SettingsHome: View {
         .padding(16)
     }
 
-    private func switchRow(_ title: LocalizedStringKey, _ caption: LocalizedStringKey, _ value: Binding<Bool>, _ onChange: @escaping (Bool) -> Void) -> some View {
+    private func switchRow(_ title: LocalizedStringKey, _ caption: LocalizedStringKey, _ value: Binding<Bool>, line: Int = #line, _ onChange: @escaping (Bool) -> Void) -> some View {
         found(title, caption) {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
@@ -658,6 +668,11 @@ struct SettingsHome: View {
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
             }
             .padding(.horizontal, 16).padding(.vertical, 11)
+            .consoleTarget("set.switch.\(line)", layer: .settings) {
+                let next = !value.wrappedValue
+                value.wrappedValue = next
+                onChange(next)
+            }
         }
     }
 
@@ -758,6 +773,7 @@ struct SettingsHome: View {
             Button { page = "sources" } label: {
                 ListRow(title: "Ajouter une source", value: sources.sources.isEmpty ? "iCloud, NAS (SFTP), dossier" : nil, symbol: "plus")
             }.buttonStyle(.plain)
+                .consoleTarget("set.sources", layer: .settings) { page = "sources" }
         }
         // shown while a source is chosen even when none is usable now: its « (indisponible) » line is reachable and « Désactivé » can be picked
         if !UploadStore.shared.targets.isEmpty || !autoSaveSourceId.isEmpty {
@@ -852,6 +868,7 @@ struct SettingsHome: View {
         separator
         found("Logs") {
             Button { showLog = true } label: { ListRow(title: "Logs", value: chain.lines.isEmpty ? nil : (chain.lines.count == 1 ? String(localized: "1 ligne") : String(localized: "\(chain.lines.count) lignes")), symbol: "doc.text") }.buttonStyle(.plain)
+                .consoleTarget("set.log", layer: .settings) { showLog = true }
         }
         separator
         found("Partager les logs") {
@@ -877,10 +894,12 @@ struct SettingsHome: View {
         separator
         found("Pourquoi ?", "moteur choisi, lancements, fins de partie") {
             Button { page = "pourquoi" } label: { ListRow(title: "Pourquoi ?", value: "moteur choisi, lancements, fins de partie", symbol: "questionmark.bubble") }.buttonStyle(.plain)
+                .consoleTarget("set.why", layer: .settings) { page = "pourquoi" }
         }
         separator
         found("Labo moteur", "fonctions exportées, réglages en jeu") {
             Button { page = "labo" } label: { ListRow(title: "Labo moteur", value: "fonctions exportées, réglages en jeu", symbol: "cpu") }.buttonStyle(.plain)
+                .consoleTarget("set.lab", layer: .settings) { page = "labo" }
         }
         separator
         found("Diagnostics cachés") { ListRow(title: "Diagnostics cachés", value: "dossier .diag de l'app", chevron: false) }

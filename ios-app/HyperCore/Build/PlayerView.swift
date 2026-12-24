@@ -104,53 +104,24 @@ struct PlayerView: View {
                 PerfHudPill()
             }
 
-            if failure == nil && !quitting && screen.onDisplay {
-                VStack {
-                    HStack {
-                        Button {
-                            refreshAmiiboState()
-                            amiiboSheet = true
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "wave.3.right.circle.fill")
-                                if let activeAmiibo {
-                                    Text(activeAmiibo)
-                                        .lineLimit(1)
-                                }
-                            }
-                            .font(.hyper(11, .semibold))
-                            .foregroundStyle(activeAmiibo != nil ? Theme.accent : Theme.text.opacity(0.85))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .glassEffect(activeAmiibo != nil ? .regular.tint(Theme.accent.opacity(0.24)).interactive() : .regular.interactive(), in: Capsule())
-                        }
-                        .accessibilityIdentifier("player-amiibo-btn")
-                        .padding(.top, counterMode == .hud ? 48 : (counterMode == .fps ? 36 : 12))
-                        .padding(.leading, 12)
-                        Spacer()
-                    }
-                    Spacer()
-                }
-            }
-
-            if !controls && failure == nil && !quitting {
+            // The bar also includes Amiibo under Controller, including during TV play.
+            if !screen.drawerInMenu && !controls && failure == nil && !quitting {
                 GeometryReader { geo in
                     VStack {
                         HStack {
                             Spacer()
-                            Button {
-                                refreshAmiiboState()
-                                withAnimation(overlayAnimation) { controls = true }
-                                gamepad.state.isOpen = true
-                            } label: {
+                            Button(action: openDrawer) {
                                 Image(systemName: "slider.horizontal.3")
                                     .font(.system(size: 12, weight: .bold))
                                     .foregroundStyle(Theme.text.opacity(0.9))
                                     .frame(width: TouchLayoutLogic.barButton.width, height: TouchLayoutLogic.barButton.height)
                                     .glassEffect(.regular.interactive(), in: Capsule())
                                     .opacity(0.62)
+                                    .frame(minHeight: 44, alignment: .top)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(Text("Réglages"))
                             .accessibilityIdentifier("player-drawer-trigger")
                             .padding(.top, max(6, geo.safeAreaInsets.top))
                             .offset(barButtonShift(geo))
@@ -302,7 +273,14 @@ struct PlayerView: View {
             refreshAmiiboState()
             amiiboSheet = true
         }
-        .onReceive(heatLook) { _ in lookAtHeat() }
+        .onChange(of: screen.drawerRequest) { _, _ in openDrawer() }
+        .onChange(of: screen.padUp) { _, _ in GameScreenController.current?.syncDrawerMenu() }
+        .onChange(of: screen.onDisplay) { _, _ in GameScreenController.current?.syncDrawerMenu() }
+        .onReceive(heatLook) { _ in
+            // A controller connection or layout change can replace/hide the host gear.
+            GameScreenController.current?.syncDrawerMenu()
+            lookAtHeat()
+        }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("GameAppHudToggleRequested"))) { _ in
             let next: ScreenCounterMode = (counterMode == .hud) ? .off : .hud
             counterMode = next
@@ -320,6 +298,14 @@ struct PlayerView: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .all)   // as the engine's own screen (front_ios.m): a control near an edge is played, not taken for a swipe out of the game
+    }
+
+    private func openDrawer() {
+        guard failure == nil, !quitting, !guideOpen, !amiiboSheet, !askQuit,
+              GameScreenController.current?.asksToQuit != true else { return }
+        refreshAmiiboState()
+        withAnimation(overlayAnimation) { controls = true }
+        gamepad.state.isOpen = true
     }
 
     private func openGuide() {
