@@ -25,7 +25,7 @@ enum ShaderPackTransfer {
     static func isPackFileName(_ name: String) -> Bool { ShaderPackNames.isPackFileName(name) }
 
     static var unfinishedText: String {
-        String(localized: "Ce fichier est incomplet : son export a été interrompu. Refais l'export dans iBuilderNX et garde l'app ouverte jusqu'au bout.")
+        String(localized: "Ce fichier est incomplet : son export a été interrompu. Refais l'export dans Switch Play et garde l'app ouverte jusqu'au bout.")
     }
 
     /// What the optional HTTPS mirror may send. A file the player brings has the wider limit of the NAS sync (`ShaderPackSyncLogic.maxPackBytes`): Pokopia's pack is 10 GB.

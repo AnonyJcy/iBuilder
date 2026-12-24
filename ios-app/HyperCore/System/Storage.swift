@@ -1496,7 +1496,7 @@ enum Saves {
         RunJournal.app("export zip sauvegarde : \(resolvedName) → \(zipURL.lastPathComponent) (\(said))")
         return ArchiveExport(
             url: zipURL,
-            message: String(localized: "Exportée : \(zipURL.lastPathComponent) (Fichiers › iBuilderNX › Exports)")
+            message: String(localized: "Exportée : \(zipURL.lastPathComponent) (Fichiers › Switch Play › Exports)")
         )
     }
 

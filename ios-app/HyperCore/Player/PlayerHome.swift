@@ -193,7 +193,7 @@ struct PlayerHome: View {
                             if let why = DeviceCompat.blockReason {
                                 Text(why).font(Theme.body(13, .medium)).foregroundStyle(Theme.error).multilineTextAlignment(.center)
                             } else if !game.built {
-                                Text("Le jeu n'est pas dans cette app : réexporte-le depuis iBuilderNX.")
+                                Text("Le jeu n'est pas dans cette app : réexporte-le depuis Switch Play.")
                                     .font(Theme.body(13, .medium)).foregroundStyle(Theme.error).multilineTextAlignment(.center)
                             }
                         }
@@ -250,7 +250,7 @@ struct PlayerHome: View {
                         if let logsMessage {
                             Text(logsMessage).font(Theme.body(12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         }
-                        Text("Fait avec iBuilderNX").font(Theme.body(12)).foregroundStyle(Theme.dim).padding(.top, 4)
+                        Text("Fait avec Switch Play").font(Theme.body(12)).foregroundStyle(Theme.dim).padding(.top, 4)
                     }
                     .padding(.horizontal, Theme.inset)
                     .padding(.bottom, 28)
@@ -668,7 +668,7 @@ struct PlayerHome: View {
         var steps: [(name: String, done: Bool)] = []
         if ExportedGame.romfsAbsent { steps.append(("RomFS.img", romfsReady)) }
         if ExportedGame.shadersAbsent { steps.append(("\(id).shaders.tar", !shaderPack.wanted)) }
-        let whereText = String(localized: "Dans l'app Fichiers › Sur mon \(DeviceCompat.deviceWord) › iBuilderNX › Exports › \(folder). iBuilderNX les y écrit à l'export de cet IPA.")
+        let whereText = String(localized: "Dans l'app Fichiers › Sur mon \(DeviceCompat.deviceWord) › Switch Play › Exports › \(folder). Switch Play les y écrit à l'export de cet IPA.")
         let howText = String(localized: "Touche « Importer » ci-dessous et choisis le fichier dans ce dossier. Depuis un autre appareil : AirDrop puis « Enregistrer dans Fichiers », et « Importer » ici.")
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -704,7 +704,7 @@ struct PlayerHome: View {
                         .foregroundStyle(step.done ? Theme.ok : Theme.warn)
                 }
             }
-            Text("Dans Fichiers › iBuilderNX › Exports › \(folder).")
+            Text("Dans Fichiers › Switch Play › Exports › \(folder).")
                 .font(Theme.body(12))
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)

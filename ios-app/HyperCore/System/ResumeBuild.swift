@@ -168,7 +168,7 @@ final class ResumeBuild: ObservableObject {
             ? [.init(title: String(localized: "Reprendre")) { [weak self] in self?.resume(note, library: library, chain: chain, queue: queue) }] : []
         // said only once the library has been read: before that, a file still there would be announced as gone
         let missing = library.hasLoaded
-            ? "\n" + String(localized: "Le fichier du jeu (\(note.game)) n'est plus dans iBuilderNX. Ajoute-le à nouveau, puis touche ce bandeau pour reprendre ; ou écarte ce build.") : ""
+            ? "\n" + String(localized: "Le fichier du jeu (\(note.game)) n'est plus dans Switch Play. Ajoute-le à nouveau, puis touche ce bandeau pour reprendre ; ou écarte ce build.") : ""
         TopPresenter.alert(
             title: String(localized: "Reprendre \(note.display) ?"),
             message: String(localized: "iOS a mis fin au build, faute de mémoire, à \(note.stageText).") + (resumable ? "\n" + from : missing),

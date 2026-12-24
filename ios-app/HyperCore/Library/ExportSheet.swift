@@ -563,7 +563,7 @@ struct ExportSheet: View {
                                 .foregroundStyle(Theme.text)
                             badge("+\(byteText(plan.systemBytes))", tint: Theme.muted)
                         }
-                        Text("Ceux que tu as importés dans iBuilderNX : utiles aux jeux qui montrent des Mii ou lisent les polices de la console.")
+                        Text("Ceux que tu as importés dans Switch Play : utiles aux jeux qui montrent des Mii ou lisent les polices de la console.")
                             .font(Theme.body(11))
                             .foregroundStyle(Theme.dim)
                             .fixedSize(horizontal: false, vertical: true)
@@ -583,7 +583,7 @@ struct ExportSheet: View {
                             .foregroundStyle(Theme.text)
                         InfoHintButton(
                             title: "Exporter sans les shaders",
-                            message: "Exclut la bibliothèque de shaders précompilés de l'IPA pour passer sous la limite des 4 Go. Le pack « \(game.id.uppercased()).shaders.tar » est écrit à côté de l'IPA, dans Fichiers › iBuilderNX › Exports › \(ExportedGame.companionFolderName(name: game.name, titleId: game.id)) : importe-le dans l'app exportée avant de jouer."
+                            message: "Exclut la bibliothèque de shaders précompilés de l'IPA pour passer sous la limite des 4 Go. Le pack « \(game.id.uppercased()).shaders.tar » est écrit à côté de l'IPA, dans Fichiers › Switch Play › Exports › \(ExportedGame.companionFolderName(name: game.name, titleId: game.id)) : importe-le dans l'app exportée avant de jouer."
                         )
                         if plan.shadersSaved > 0 {
                             badge("−\(byteText(plan.shadersSaved))", tint: Theme.ok)
@@ -683,7 +683,7 @@ struct ExportSheet: View {
                 }
                 if let folder = export.resultFolder {
                     InfoRow(label: "Dossier", value: "Exports/\(folder.lastPathComponent)/", mono: true)
-                    Text("À importer dans l'app exportée (Fichiers › Sur mon \(DeviceCompat.deviceWord) › iBuilderNX › Exports › \(folder.lastPathComponent)) : avec ses boutons d'import.")
+                    Text("À importer dans l'app exportée (Fichiers › Sur mon \(DeviceCompat.deviceWord) › Switch Play › Exports › \(folder.lastPathComponent)) : avec ses boutons d'import.")
                         .font(.hyper(11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 if export.resultOmittedRomfs, let romfsURL = export.resultRomfs, FileManager.default.fileExists(atPath: romfsURL.path) {

@@ -45,7 +45,7 @@ struct PlayerSavesSheet: View {
                     CapsuleButton(title: "Importer une sauvegarde…", symbol: "square.and.arrow.down", kind: .secondary, height: 46, font: 14) { picking = true }
                         .disabled(busy || id.isEmpty)
                         .accessibilityIdentifier("player-saves-import")
-                    Text("Pour continuer ta partie d'iBuilderNX : partage sa sauvegarde depuis la fiche du jeu, puis choisis ici ce fichier .zip. La sauvegarde actuelle est d'abord gardée en copie.")
+                    Text("Pour continuer ta partie de Switch Play : partage sa sauvegarde depuis la fiche du jeu, puis choisis ici ce fichier .zip. La sauvegarde actuelle est d'abord gardée en copie.")
                         .font(Theme.body(11)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
                 if busy { ProgressView().controlSize(.small) }
@@ -582,7 +582,7 @@ struct PlayerNASSheet: View {
                         .disabled(sending || restoring)
                     }
                 } else {
-                    Text("Aucune NAS dans cette app. Dans iBuilderNX, ouvre « Exporter en IPA », choisis ta NAS dans « Sauvegarde NAS », puis réexporte le jeu.")
+                    Text("Aucune NAS dans cette app. Dans Switch Play, ouvre « Exporter en IPA », choisis ta NAS dans « Sauvegarde NAS », puis réexporte le jeu.")
                         .font(Theme.body(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 if let message {

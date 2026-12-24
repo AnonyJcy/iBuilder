@@ -330,7 +330,10 @@ SLOTS
   echo "  $SLOT_COUNT jeu(x) sous $APP/SlotGames" >&2
 fi
 
-# ---- 4d-bis. strip local/debug symbols from Mach-O binaries ---------------------------------
+# ---- 4d-bis. remove loose .icon source bundle & strip local/debug symbols --------------------
+# XcodeGen lists AppIcon.icon in Copy Bundle Resources; actool compiles it into Assets.car, so any
+# loose AppIcon.icon inside the .app must be removed before signing (otherwise iOS can show a blank grid).
+rm -rf "$APP/AppIcon.icon"
 # `strip -x` drops local/static symbols (~26 MB raw / ~3.5 MB zipped) while keeping every global
 # export (`ibuilder_*`, `gameapp_*`, `dm_*`, `mtl_*`) required by verify-ipa.sh and runtime dlsym.
 say "4d-bis. strip -x (local Mach-O symbols)"

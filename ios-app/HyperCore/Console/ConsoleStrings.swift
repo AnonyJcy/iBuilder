@@ -32,6 +32,16 @@ enum ConsoleStrings {
         }
     }
 
+    static var brandName: String { "Switch Play" }
+    static var upstreamCredit: String {
+        pick(
+            zh: "基于开源项目 iBuilder (Absenti/iBuilder) · 保留原项目版权与许可证",
+            hant: "基於開源專案 iBuilder (Absenti/iBuilder) · 保留原專案版權與授權",
+            fr: "Basé sur iBuilder (Absenti/iBuilder) · Open Source",
+            en: "Based on iBuilder (Absenti/iBuilder) · Open Source"
+        )
+    }
+
     // Library & Cover Flow header
     static var yourGames: String { pick(zh: "你的游戏", hant: "你的遊戲", fr: "Vos jeux", en: "Your games") }
     static func positionOf(_ index: Int, _ total: Int) -> String { "\(index) / \(total)" }

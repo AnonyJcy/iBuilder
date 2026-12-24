@@ -71,23 +71,28 @@ struct ConsoleLandscapeLibraryView: View {
             let width = geo.size.width
             let height = geo.size.height
             let short = height < 520
-            let barTop: CGFloat = short ? 10 : 18
+            let barTop: CGFloat = short ? 8 : 16
             let barHeight: CGFloat = 42
-            let gap: CGFloat = short ? 12 : 20
-            let infoReserve: CGFloat = short ? 104 : 136
-            let bottomHintReserve: CGFloat = short ? 12 : 44
-            let availableForDeck = max(140, height - barTop - barHeight - gap - infoReserve - bottomHintReserve)
+            let topChromeClearance = barTop + barHeight + (short ? 8 : 14)
+            let bottomChromeClearance: CGFloat = short ? 10 : 18
+            let gap: CGFloat = short ? 12 : 22
+            let infoReserve: CGFloat = short ? 100 : 138
+            let usableHeight = max(200, height - topChromeClearance - bottomChromeClearance)
+            let maxSideByHeight = max(124, (usableHeight - gap - infoReserve) / 1.04)
             let maxSideByWidth = width * (isPadIdiom ? 0.34 : 0.30)
-            let maxSideAbsolute: CGFloat = isPadIdiom ? 380 : 220
-            let cover = max(136, min(availableForDeck * 0.90, maxSideByWidth, maxSideAbsolute))
+            let maxSideAbsolute: CGFloat = isPadIdiom ? 380 : 224
+            let cover = max(124, min(maxSideByHeight, maxSideByWidth, maxSideAbsolute))
+            let estimatedGroupHeight = cover * 1.04 + gap + infoReserve
+            let centeredTop = (height - estimatedGroupHeight) / 2
+            // Center the entire (Cover Flow + title + status + CTA) group within the safe area;
+            // only nudge downward on very short phone landscape viewports so it never touches the top bar.
+            let extraTopNudge = max(0, topChromeClearance - centeredTop)
 
-            ZStack(alignment: .top) {
+            ZStack(alignment: .center) {
                 ConsoleCoverFlowBackdrop(item: cur)
 
                 if let cur, !list.isEmpty {
                     VStack(spacing: 0) {
-                        Spacer(minLength: barTop + barHeight + (short ? 6 : 16))
-
                         ConsoleCoverFlowDeck(
                             items: list,
                             selectedID: $selectedID,
@@ -102,13 +107,13 @@ struct ConsoleLandscapeLibraryView: View {
                         infoBlock(item: cur, short: short, width: width)
                             .padding(.top, gap)
                             .padding(.horizontal, 28)
-
-                        Spacer(minLength: bottomHintReserve)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.top, extraTopNudge)
+                    .padding(.bottom, extraTopNudge > 0 ? bottomChromeClearance : 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else {
                     emptyState
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 }
 
                 VStack(spacing: 8) {
@@ -131,11 +136,12 @@ struct ConsoleLandscapeLibraryView: View {
                             .transition(.opacity.combined(with: .scale(scale: 0.94)))
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
                 if !short {
                     hintBar(current: cur)
                         .opacity(coordinator.showsHints ? 1 : 0)
-                        .padding(.bottom, 16)
+                        .padding(.bottom, 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .animation(.easeInOut(duration: 0.18), value: coordinator.showsHints)
                 }

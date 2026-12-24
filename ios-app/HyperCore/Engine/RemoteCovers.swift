@@ -71,8 +71,53 @@ final class RemoteCovers: ObservableObject {
         return d
     }
 
-    /// A cover file larger than this is re-encoded at the size `CoverView` decodes (`CoverImageCache.maxPixels`) the first time it is read.
-    nonisolated static let shrinkAbove = 400 << 10
+    /// Cache schema version: v2 stops destructively re-encoding covers above 400 KB down to 900 px JPEG 0.85.
+    nonisolated static let cacheVersion = 2
+    /// Only re-encode exceptionally large files (> 2 MB) to keep crisp 1024px+ originals untouched bit-for-bit.
+    nonisolated static let shrinkAbove = 2 << 20
+    /// Target max pixel size when re-encoding genuinely oversized covers (> 2 MB).
+    nonisolated static let maxStoragePixels = 1536
+    nonisolated private static var cacheVersionURL: URL { dir.appendingPathComponent("cache-version.txt") }
+    nonisolated private static var upgradedV2URL: URL { dir.appendingPathComponent("upgraded-v2.txt") }
+    private var didCheckCacheVersion = false
+    private var upgradedV2Keys: Set<String> = []
+
+    /// Upgrades legacy v1 `.covers/` entries once without discarding `outcomes.tsv` arch/build/fileId metadata.
+    private func ensureCacheVersion() {
+        guard !didCheckCacheVersion else { return }
+        didCheckCacheVersion = true
+        let current = (try? String(contentsOf: Self.cacheVersionURL, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if current == String(Self.cacheVersion) {
+            if let text = try? String(contentsOf: Self.upgradedV2URL, encoding: .utf8) {
+                upgradedV2Keys = Set(text.split(separator: "\n").map(String.init))
+            }
+            return
+        }
+        try? FileManager.default.createDirectory(at: Self.dir, withIntermediateDirectories: true)
+        try? String(Self.cacheVersion).write(to: Self.cacheVersionURL, atomically: true, encoding: .utf8)
+        upgradedV2Keys = []
+    }
+
+    private func markUpgradedV2(_ keys: [String]) {
+        guard !keys.isEmpty else { return }
+        for k in keys { upgradedV2Keys.insert(k) }
+        let snapshot = upgradedV2Keys.sorted().joined(separator: "\n")
+        Task.detached(priority: .utility) {
+            try? FileManager.default.createDirectory(at: Self.dir, withIntermediateDirectories: true)
+            try? snapshot.write(to: Self.upgradedV2URL, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// True if a cached cover file on disk looks like a legacy pre-shrunk copy (dimensions under 1024px) that has not been re-checked under v2.
+    nonisolated private static func isLegacyLowRes(_ url: URL) -> Bool {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let h = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue else {
+            return false
+        }
+        return max(w, h) < 1024
+    }
 
     /// The keys whose shrink runs (`loadDisk`): a render while it runs does not start a second one.
     private var shrinking = Set<String>()
@@ -111,18 +156,19 @@ final class RemoteCovers: ObservableObject {
         return [size, Int64((date.timeIntervalSince1970 * 1_000_000).rounded())]
     }
 
-    /// The picture re-encoded as a JPEG whose longest side is `CoverImageCache.maxPixels`; nil when it cannot be read or would not be smaller.
+    /// Re-encodes exceptionally large covers (> 2 MB) to JPEG 0.92 capped at `maxStoragePixels` (1536 px);
+    /// returns nil when already compact, unreadable, or when re-encoding would not save space.
     nonisolated static func shrunk(_ data: Data) -> Data? {
         guard let src = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
         let opts: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: CoverImageCache.maxPixels,
+            kCGImageSourceThumbnailMaxPixelSize: maxStoragePixels,
         ]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
         let out = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
         guard CGImageDestinationFinalize(dest), out.length > 0, out.length < data.count else { return nil }
         return out as Data
     }
@@ -182,6 +228,7 @@ final class RemoteCovers: ObservableObject {
             return
         }
         let fm = FileManager.default
+        ensureCacheVersion()
         var todo: [(fileName: String, path: String, size: Int64, ext: String, cacheKey: String, triedKey: String)] = []
         for e in imports where e.icon == nil {
             let url = URL(fileURLWithPath: e.id)
@@ -192,7 +239,10 @@ final class RemoteCovers: ObservableObject {
             if case .base = ContentKind.of(meta: e.meta, titleId: tid) {} else { continue }
             let k = Self.localKey(forFileName: fileName)
             let tk = "\(k)|\(e.size)"
-            if memory[k] != nil || fm.fileExists(atPath: Self.dir.appendingPathComponent(k + ".jpg").path) { continue }
+            let diskURL = Self.dir.appendingPathComponent(k + ".jpg")
+            let diskExists = fm.fileExists(atPath: diskURL.path)
+            let needsV2Refresh = diskExists && !upgradedV2Keys.contains(k) && Self.isLegacyLowRes(diskURL)
+            if !needsV2Refresh, (memory[k] != nil || diskExists) { continue }
             if triedLocal.contains(tk) { continue }
             if fileName.contains("\t") || fileName.contains("\n") || e.id.contains("\t") || e.id.contains("\n") { continue }
             todo.append((fileName, e.id, e.size, ext, k, tk))
@@ -200,6 +250,7 @@ final class RemoteCovers: ObservableObject {
         guard !todo.isEmpty else { return }
         scanningLocal = true
         for item in todo { triedLocal.insert(item.triedKey) }
+        markUpgradedV2(todo.map(\.cacheKey))
         let keysPath = Engine.keysURL.path
         let outDir = Self.dir.path
         let itemsSpec = todo.map { "\($0.cacheKey)\t\($0.path)\t\($0.size)\t\($0.ext)\n" }.joined()
@@ -407,6 +458,7 @@ final class RemoteCovers: ObservableObject {
         guard !running else { again.insert(sourceId); return }
         guard let src = SourceStore.shared.source(sourceId), src.error == nil else { return }
         let fm = FileManager.default
+        ensureCacheVersion()
         let outcomes = Self.loadOutcomes()
         let haveKeys = Engine.keysPresent
         let localNames: Set<String> = {
@@ -427,10 +479,13 @@ final class RemoteCovers: ObservableObject {
             // C2-C-1.18 / C2-G-1.8: rows written before the ticket-offset / rights-id fix with "none" (or .nsp missing arch/fileId) are re-probed once when prod.keys is present
             let old = outcomes[k].flatMap { $0.size == r.size ? $0 : nil }
             let legacyTicketRetry = old.map { !$0.ticketV2 && ($0.status == "none" || (ext == "nsp" && ($0.arch.isEmpty || $0.fileId.isEmpty))) } == true
-            let reprobe = ext != "nup" && (old.map { !$0.probed } == true && Self.mayBeBaseGame(r)
+            let diskURL = Self.dir.appendingPathComponent(k + ".jpg")
+            let diskExists = fm.fileExists(atPath: diskURL.path)
+            let needsV2Refresh = diskExists && !upgradedV2Keys.contains(k) && Self.isLegacyLowRes(diskURL) && !triedThisLaunch.contains(k)
+            let reprobe = needsV2Refresh || (ext != "nup" && (old.map { !$0.probed } == true && Self.mayBeBaseGame(r)
                 || old.map { !$0.idAsked } == true && haveKeys && Self.nameLeavesDoubt(r) && !triedThisLaunch.contains(k)
-                || legacyTicketRetry && haveKeys && !triedThisLaunch.contains(k))
-            if !reprobe, fm.fileExists(atPath: Self.dir.appendingPathComponent(k + ".jpg").path), outcomes[k]?.size == r.size { continue }
+                || legacyTicketRetry && haveKeys && !triedThisLaunch.contains(k)))
+            if !reprobe, diskExists, outcomes[k]?.size == r.size { continue }
             if !reprobe, let o = outcomes[k], o.size == r.size {
                 switch o.status {
                 case "none", "budget": continue
@@ -448,7 +503,9 @@ final class RemoteCovers: ObservableObject {
         let cancel = CancelFlag()
         runningCancel = cancel
         runningSourceId = sourceId
-        for (r, _) in todo { triedThisLaunch.insert(Self.key(r)) }
+        let todoKeys = todo.map { Self.key($0.0) }
+        for k in todoKeys { triedThisLaunch.insert(k) }
+        markUpgradedV2(todoKeys)
         let keysPath = haveKeys ? Engine.keysURL.path : ""
         let secret = src.kind == .sftp ? SFTPSecrets.get(source: sourceId, field: "secret") : nil
         let passphrase = src.kind == .sftp ? SFTPSecrets.get(source: sourceId, field: "passphrase") : nil

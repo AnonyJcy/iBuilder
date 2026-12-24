@@ -114,6 +114,8 @@ struct ConsoleDeckCardTransform: ViewModifier, Animatable {
     let stride: CGFloat
     let cover: CGFloat
     let areaH: CGFloat
+    let radius: CGFloat
+    let displayScale: CGFloat
     let reduceMotion: Bool
 
     var animatableData: CGFloat {
@@ -127,11 +129,28 @@ struct ConsoleDeckCardTransform: ViewModifier, Animatable {
         let tilt = max(-1.5, min(1.5, place))
         let far = place > 1 ? place - 1 : place < -1 ? place + 1 : 0
         let edgeOpacity = min(1, max(0, (2.8 - Double(abs(place))) / 0.8))
+        let isSettledCenter = abs(place) < 0.001
+        let angle = (reduceMotion || isSettledCenter) ? 0 : -tilt * 28
+        let dimOpacity = isSettledCenter ? 0 : (Double(abs(near)) * 0.28 + Double(min(abs(far), 1)) * 0.12)
+        let rawX = width / 2 + place * stride - near * cover * 0.22 - far * cover * 0.46
+        let rawY = areaH / 2
+        let scale = max(1, displayScale)
+        let posX = isSettledCenter ? (rawX * scale).rounded() / scale : rawX
+        let posY = isSettledCenter ? (rawY * scale).rounded() / scale : rawY
         content
-            .rotation3DEffect(.degrees(reduceMotion ? 0 : -tilt * 28), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
-            .scaleEffect(1 - abs(near) * 0.20)
-            .brightness(-abs(near) * 0.28 - min(abs(far), 1) * 0.12)
-            .position(x: width / 2 + place * stride - near * cover * 0.22 - far * cover * 0.46, y: areaH / 2)
+            // Use a pure scrim overlay instead of `.brightness(...)` so SwiftUI never runs an
+            // offscreen CoreImage filter pass that softens foreground artwork on Retina displays.
+            .overlay {
+                if dimOpacity > 0.001 {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(Color.black.opacity(dimOpacity))
+                        .allowsHitTesting(false)
+                }
+            }
+            // Drop perspective warping when settled at center so the active cover stays 1:1 pixel sharp.
+            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: isSettledCenter ? 0 : 0.45)
+            .scaleEffect(isSettledCenter ? 1.0 : (1 - abs(near) * 0.20))
+            .position(x: posX, y: posY)
             .zIndex(-Double(abs(place)))
             .opacity(edgeOpacity)
             .allowsHitTesting(edgeOpacity > 0.05)
@@ -335,10 +354,11 @@ struct ConsoleCoverCard: View {
 
             ZStack {
                 if let full {
-                    // Full-bleed edge-to-edge 1:1 Switch game art: zero wasted blurred inner margin.
+                    // Full-bleed edge-to-edge 1:1 Switch game art: zero wasted blurred inner margin, zero blur filter on foreground.
                     Image(uiImage: full)
                         .resizable()
                         .interpolation(.high)
+                        .antialiased(true)
                         .scaledToFill()
                         .frame(width: side, height: side)
                         .saturation(isCloud ? 0.15 : 1.0)
@@ -358,6 +378,12 @@ struct ConsoleCoverCard: View {
             .frame(width: side, height: side)
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .background {
+                // Separate drop-shadow shape behind the artwork so CoreAnimation never rasterizes the cover image offscreen.
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(Color.black.opacity(0.95))
+                    .shadow(color: .black.opacity(0.52), radius: radius * 0.72, y: radius * 0.40)
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
@@ -391,7 +417,6 @@ struct ConsoleCoverCard: View {
             }
         }
         .aspectRatio(1, contentMode: .fit)
-        .shadow(color: .black.opacity(0.52), radius: radius * 0.72, y: radius * 0.40)
         .task(id: key) {
             guard let key, let data = item.icon else { return }
             if CoverImageCache.cached(key: key) == nil {
@@ -552,6 +577,7 @@ struct ConsoleCoverFlowDeck: View {
     let onRequestStep: (() -> Int?)? // optional external trigger hook
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
     @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
 
     @State private var deckOffset: CGFloat = 0
@@ -597,6 +623,8 @@ struct ConsoleCoverFlowDeck: View {
                             stride: stride,
                             cover: cover,
                             areaH: areaH,
+                            radius: cover * 0.13,
+                            displayScale: displayScale,
                             reduceMotion: reduceMotion
                         ))
                 }

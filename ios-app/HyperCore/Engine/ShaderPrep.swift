@@ -892,7 +892,7 @@ final class ShaderPrep: ObservableObject {
                                                             : String(localized: "Le jeu est préparé : il démarrera sans saccades de compilation."))
                 case "failed":
                     BuildQueue.post(title: String(localized: "Préparation arrêtée"),
-                                    body: String(localized: "La préparation des shaders s'est arrêtée : ouvre iBuilderNX pour voir pourquoi."))
+                                    body: String(localized: "La préparation des shaders s'est arrêtée : ouvre Switch Play pour voir pourquoi."))
                 default: break
                 }
             }

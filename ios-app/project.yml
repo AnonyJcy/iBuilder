@@ -6,6 +6,9 @@ options:
   developmentLanguage: en
   createIntermediateGroups: true
   groupSortPosition: top
+  fileTypes:
+    icon:
+      file: true
 
 settings:
   base:

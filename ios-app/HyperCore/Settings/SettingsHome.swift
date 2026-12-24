@@ -94,6 +94,7 @@ struct SettingsHome: View {
                     }
                     Text("Tes propres jeux et clés uniquement. Rien n'est inclus ni envoyé, sauf les sources NAS/iCloud que tu actives.")
                         .font(Theme.body(12)).foregroundStyle(Theme.dim)
+                    AnyView(aboutBrandCard)
                     if !note.isEmpty { Text(note).font(Theme.body(12)).foregroundStyle(Theme.ok) }
                 }
                 .padding(.horizontal, Theme.inset).padding(.top, 8).padding(.bottom, 24)
@@ -221,7 +222,7 @@ struct SettingsHome: View {
                 if let exp = SigningInspector.current.expirationSummary, profileWarn {
                     return String(localized: "Profil : \(exp)")
                 }
-                return identity == 1 ? String(localized: "Pour jouer dans iBuilderNX") : String(localized: "Utile seulement pour jouer dans iBuilderNX : sans lui, un build s'exporte")
+                return identity == 1 ? String(localized: "Pour jouer dans Switch Play") : String(localized: "Utile seulement pour jouer dans Switch Play : sans lui, un build s'exporte")
             }()
             tile(String(localized: "Certificat"), "checkmark.seal.fill", certValue, certTone,
                  certNote) { showAdvanced = true }
@@ -236,6 +237,44 @@ struct SettingsHome: View {
             tile(String(localized: "Adressage étendu"), "gauge.with.dots.needle.67percent", haveInfo ? byteText(Int64(info.largest)) : "—", extVA == true ? Theme.ok : Theme.accent,
                  haveInfo ? (extVA == true ? String(localized: "Plus grand trou : EVA oui") : String(localized: "Plus grand trou : EVA non")) : String(localized: "Indisponible ici")) { page = "cles" }
                 .consoleTarget("set.tile.eva", layer: .settings, radius: 16) { page = "cles" }
+        }
+    }
+
+    private var aboutBrandCard: some View {
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.7"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        return GroupCard {
+            HStack(spacing: 14) {
+                if let img = UIImage(named: "BrandMark") {
+                    Image(uiImage: img)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: 46, height: 46)
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "gamecontroller.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 46, height: 46)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: ConsoleStrings.brandName)
+                        .font(Theme.display(17, .bold))
+                        .foregroundStyle(Theme.text)
+                    Text(verbatim: "v\(short) (\(build))")
+                        .font(Theme.body(12, .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.muted)
+                    Text(verbatim: ConsoleStrings.upstreamCredit)
+                        .font(Theme.body(11))
+                        .foregroundStyle(Theme.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
         }
     }
 
@@ -456,7 +495,7 @@ struct SettingsHome: View {
         separator
         switchRow("Estimations d'impact des réglages", "Sur la fiche d'un jeu, trois pastilles (images par seconde, chauffe, mémoire) estiment l'effet de ses réglages. Ce sont des ordres de grandeur, pas des mesures.", $impactBadges) { AppSettings.set("perf_impact_badges", bool: $0) }
         separator
-        switchRow("Fermer l'app en quittant un jeu", "Désactivé : Quitter arrête le jeu et te ramène dans iBuilderNX (rouvrir l'app pour lancer un autre jeu). Activé : Quitter ferme l'app, comme avant.", $quitClosesApp) { UIPrefs.quitClosesApp = $0 }
+        switchRow("Fermer l'app en quittant un jeu", "Désactivé : Quitter arrête le jeu et te ramène dans Switch Play (rouvrir l'app pour lancer un autre jeu). Activé : Quitter ferme l'app, comme avant.", $quitClosesApp) { UIPrefs.quitClosesApp = $0 }
         separator
         found("Cache de shaders : \(byteText(shaderCache))") {
             HStack {
@@ -1081,7 +1120,7 @@ struct KeysPage: View {
                     let certDot: Mark = certEval.health.isHealthy ? .good : (certEval.health.isProblem ? .bad : .none)
                     check(certDot, Text("Certificat de signature"), certEval.label)
                     let play = CertTeamCheck.playInApp(health: identity < 0 ? .presentUnknown : certEval.health, relaxedEnv: String(cString: gameapp_relaxed_signing_env()))
-                    check(play.can == true ? .good : (play.can == false ? .bad : .warn), Text("Jouer dans iBuilderNX"), play.label)
+                    check(play.can == true ? .good : (play.can == false ? .bad : .warn), Text("Jouer dans Switch Play"), play.label)
                     if let exp = SigningInspector.current.expirationSummary {
                         check((SigningInspector.current.isExpired || SigningInspector.current.isExpiringSoon) ? .bad : .good,
                               Text("Expiration du profil"), exp)
@@ -1247,7 +1286,7 @@ struct SourcesPage: View {
                     SectionLabel(title: "Dossiers : iCloud, NAS, Fichiers")
                     InfoHintButton(
                         title: "Dossiers locaux & iCloud",
-                        message: "Choisis un dossier dans l'app Fichiers (iCloud Drive, Drive, Dropbox ou partage SMB). iBuilderNX garde un signet, lit le dossier et deux niveaux de sous-dossiers, et copie un jeu à la demande."
+                        message: "Choisis un dossier dans l'app Fichiers (iCloud Drive, Drive, Dropbox ou partage SMB). Switch Play garde un signet, lit le dossier et deux niveaux de sous-dossiers, et copie un jeu à la demande."
                     )
                 }
                 GroupCard {
@@ -1255,7 +1294,7 @@ struct SourcesPage: View {
                     ForEach(folders) { s in sourceRow(s); Hairline() }
                     if ImportMode.copyOnly {
                         ListRow(title: "Ajouter un dossier", value: "indisponible", symbol: "folder.badge.plus")
-                        Text("Avec cette signature (FlareStore), iOS refuse d'ouvrir un dossier sur place. Dépose les jeux dans Fichiers › iBuilderNX › games, ou utilise le NAS SFTP.")
+                        Text("Avec cette signature (FlareStore), iOS refuse d'ouvrir un dossier sur place. Dépose les jeux dans Fichiers › Switch Play › games, ou utilise le NAS SFTP.")
                             .font(Theme.body(12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
                     } else {
                         Button { addFolder = true } label: { ListRow(title: "Ajouter un dossier", value: nil, symbol: "folder.badge.plus") }.buttonStyle(.plain)

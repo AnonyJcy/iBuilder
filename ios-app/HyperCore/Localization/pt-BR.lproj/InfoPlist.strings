@@ -1,6 +1,6 @@
 /* Info.plist strings (docs/LOCALIZATION.md). The brand name is the same in every language. */
-"CFBundleDisplayName" = "iBuilderNX";
-"CFBundleName" = "iBuilderNX";
-"NSLocalNetworkUsageDescription" = "O iBuilderNX usa a rede local para o multijogador local (encontrar outros jogadores no mesmo Wi-Fi) e para acessar o servidor de jogo HyperForge cujo endereço você digitar.";
-"NSPhotoLibraryAddUsageDescription" = "O iBuilderNX salva no Fotos as capturas de tela e os vídeos que você faz pelo menu do jogo. Ele não lê a sua fototeca.";
-"NSBluetoothAlwaysUsageDescription" = "iBuilderNX usa Bluetooth para conectar controles do Nintendo Switch 2 (Joy-Con 2 e Pro Controller 2).";
+"CFBundleDisplayName" = "Switch Play";
+"CFBundleName" = "Switch Play";
+"NSLocalNetworkUsageDescription" = "O Switch Play usa a rede local para o multijogador local (encontrar outros jogadores no mesmo Wi-Fi) e para acessar o servidor de jogo HyperForge cujo endereço você digitar.";
+"NSPhotoLibraryAddUsageDescription" = "O Switch Play salva no Fotos as capturas de tela e os vídeos que você faz pelo menu do jogo. Ele não lê a sua fototeca.";
+"NSBluetoothAlwaysUsageDescription" = "Switch Play usa Bluetooth para conectar controles do Nintendo Switch 2 (Joy-Con 2 e Pro Controller 2).";

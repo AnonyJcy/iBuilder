@@ -1512,14 +1512,14 @@ final class ChainRunner: ObservableObject {
     nonisolated static var reopenToPlayText: String {
         ExportedGame.isPlayer
             ? String(localized: "Ferme cette app puis rouvre-la pour lancer le jeu : après une partie, il a besoin d'une app qui vient d'être ouverte.")
-            : String(localized: "Ferme iBuilderNX puis rouvre-le pour lancer le jeu : après un build ou une partie, il a besoin d'une app qui vient d'être ouverte.")
+            : String(localized: "Ferme Switch Play puis rouvre-le pour lancer le jeu : après un build ou une partie, il a besoin d'une app qui vient d'être ouverte.")
     }
 
     /// What the player is told when a multi-program collection asked to switch to another program (`Documents/program.bin`).
     nonisolated static var programSwitchReopenText: String {
         ExportedGame.isPlayer
             ? String(localized: "Changement de programme dans la collection : ferme cette app puis rouvre-la pour lancer le jeu choisi.")
-            : String(localized: "Changement de programme dans la collection : ferme iBuilderNX puis rouvre-le pour lancer le jeu choisi.")
+            : String(localized: "Changement de programme dans la collection : ferme Switch Play puis rouvre-le pour lancer le jeu choisi.")
     }
 
     /// What the player is told when the chain's run ended without a game (`gameapp_run_chain` returned `rc`; the library's own codes, `IBUILDER_RC_*`).
@@ -1527,10 +1527,10 @@ final class ChainRunner: ObservableObject {
         if ExportedGame.isPlayer {
             switch rc {
             case 3, 5: return exportedGameMissingText
-            case 4: return String(localized: "Ce jeu n'a pas ses shaders : réexporte-le depuis iBuilderNX.")
-            case 2: return String(localized: "Le moteur n'a pas pu démarrer : relance le jeu, ou réexporte-le depuis iBuilderNX si cela continue.")
+            case 4: return String(localized: "Ce jeu n'a pas ses shaders : réexporte-le depuis Switch Play.")
+            case 2: return String(localized: "Le moteur n'a pas pu démarrer : relance le jeu, ou réexporte-le depuis Switch Play si cela continue.")
             case 0, 130, 131: break   // nothing to do with a build
-            default: return String(localized: "Le jeu n'a pas pu démarrer (code \(rc)) : réexporte-le depuis iBuilderNX si cela se répète.")
+            default: return String(localized: "Le jeu n'a pas pu démarrer (code \(rc)) : réexporte-le depuis Switch Play si cela se répète.")
             }
         }
         switch rc {
@@ -1545,7 +1545,7 @@ final class ChainRunner: ObservableObject {
     }
 
     nonisolated private static var exportedGameMissingText: String {
-        String(localized: "Le jeu de cette app est absent ou abîmé : réexporte-le depuis iBuilderNX.")
+        String(localized: "Le jeu de cette app est absent ou abîmé : réexporte-le depuis Switch Play.")
     }
 
     /// Why a launch has nothing to boot, before the chain is asked to: the player's text and the journal's. nil when the framework and the config are there.

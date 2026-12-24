@@ -2385,9 +2385,9 @@ struct CapturePreviewSheet: View {
 
 // MARK: - Cover chooser
 
-/// « Choisir une couverture… »: the Photos picker (no permission prompt) or a file; 512 × 512, JPEG 0.9, centred
-/// square crop, written as `games/<id>/cover.jpg`.  `icon.jpg` (the package's own) is what the library shows,
-/// the library prefers `cover.jpg` over it, and a build never touches `cover.jpg`.
+/// « Choisir une couverture… »: the Photos picker (no permission prompt) or a file; up to 1280 × 1280 (JPEG 0.92,
+/// centred square crop, never upscaled), written as `games/<id>/cover.jpg`.  `icon.jpg` (the package's own) is what
+/// the library shows, the library prefers `cover.jpg` over it, and a build never touches `cover.jpg`.
 struct CoverChooser: ViewModifier {
     @EnvironmentObject private var shelf: Shelf
     @EnvironmentObject private var library: LibraryStore
@@ -2453,15 +2453,21 @@ struct CoverChooser: ViewModifier {
             shelf.notice = String(localized: "Couverture non changée : ce jeu n'a pas d'identifiant de titre ou l'image est illisible.")
             return
         }
-        let side: CGFloat = 512
-        let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1
-        let crop = min(img.size.width, img.size.height)
+        // Preserve native Retina resolution up to 1280px (never downscale to 512px and never upscale smaller art).
+        let pixelW = img.cgImage.map { CGFloat($0.width) } ?? (img.size.width * img.scale)
+        let pixelH = img.cgImage.map { CGFloat($0.height) } ?? (img.size.height * img.scale)
+        let crop = max(1, min(pixelW, pixelH))
+        let side = min(1280, crop)
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = true
+        fmt.preferredRange = .standard
         let out = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt).image { _ in
-            let scale = side / crop
+            let scale = side / max(1, min(img.size.width, img.size.height))
             let w = img.size.width * scale, h = img.size.height * scale
             img.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
         }
-        guard let jpeg = out.jpegData(compressionQuality: 0.9) else {
+        guard let jpeg = out.jpegData(compressionQuality: 0.92) else {
             shelf.notice = String(localized: "Couverture non changée : ce jeu n'a pas d'identifiant de titre ou l'image est illisible.")
             return
         }

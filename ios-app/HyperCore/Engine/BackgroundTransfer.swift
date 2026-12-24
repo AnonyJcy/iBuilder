@@ -83,7 +83,7 @@ final class BackgroundTransfer {
                 if !stopped, UIPrefs.notifyOnBuildEnd, UIApplication.shared.applicationState != .active {
                     if hadFailure {
                         BuildQueue.post(title: String(localized: "Transfert interrompu"),
-                                        body: String(localized: "Un transfert ne s'est pas terminé : ouvre iBuilderNX pour le relancer."))
+                                        body: String(localized: "Un transfert ne s'est pas terminé : ouvre Switch Play pour le relancer."))
                     } else if hadSuccess && !hadPause {
                         BuildQueue.post(title: String(localized: "Transferts terminés"), body: String(localized: "Tous les fichiers sont arrivés."))
                     }
@@ -188,7 +188,7 @@ final class BackgroundTransfer {
                     UploadStore.shared.cancelAll()
                     if UIPrefs.notifyOnBuildEnd {
                         BuildQueue.post(title: String(localized: "Transfert interrompu"),
-                                        body: String(localized: "Un transfert ne s'est pas terminé : ouvre iBuilderNX pour le relancer."))
+                                        body: String(localized: "Un transfert ne s'est pas terminé : ouvre Switch Play pour le relancer."))
                     }
                     continued.setTaskCompleted(success: false)
                 }

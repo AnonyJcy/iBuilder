@@ -101,6 +101,7 @@ struct LibraryView: View {
         let allItems = items
         let shown = filteredItems(allItems)
         GeometryReader { geometry in
+            let isCenteredPortraitDeck = !allItems.isEmpty && !pad && !shown.isEmpty && !grid
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header(count: allItems.count, local: allItems.filter { $0.game != nil || $0.importEntry != nil }.count)
@@ -124,7 +125,8 @@ struct LibraryView: View {
                     } else {
                         Spacer(minLength: 0)
                         CoverFlowStage(items: shown)
-                        Spacer(minLength: 0)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                        Spacer(minLength: isCenteredPortraitDeck ? 16 : 0)
                     }
                     ExportedAppsSection()
                 }
@@ -177,7 +179,7 @@ struct LibraryView: View {
             Button("Ouvrir Fichiers") { games.openInFiles() }
             Button("Fermer", role: .cancel) {}
         } message: {
-            Text("Dans Fichiers, touche longuement le jeu, Partager, iBuilderNX : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble.")
+            Text("Dans Fichiers, touche longuement le jeu, Partager, Switch Play : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble.")
         }
         .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { folderSheet = FolderImportModel(folder: url) }
@@ -273,12 +275,12 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func appMark(size: CGFloat) -> some View {
-        if let img = UIImage(named: "AppIcon") {
+        if let img = UIImage(named: "BrandMark") {
             Image(uiImage: img)
                 .resizable()
+                .interpolation(.high)
+                .scaledToFit()
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Theme.line))
                 .accessibilityHidden(true)
         } else {
             ZStack {

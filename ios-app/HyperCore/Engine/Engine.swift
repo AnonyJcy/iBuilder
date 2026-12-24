@@ -726,7 +726,7 @@ enum Engine {
         UIPrefs.quitClosesApp
             ? String(localized: "Le jeu s'arrête et l'app se ferme : iOS ne laisse pas une app se relancer seule. Un nouveau lancement repart du build déjà fait.")
             : ExportedGame.isPlayer ? String(localized: "Le jeu s'arrête et tu reviens à l'accueil de l'app. Pour rejouer ensuite, il faudra la fermer puis la rouvrir.")
-            : String(localized: "Le jeu s'arrête et tu reviens dans iBuilderNX. Pour lancer un autre jeu ensuite, il faudra fermer puis rouvrir l'app.")
+            : String(localized: "Le jeu s'arrête et tu reviens dans Switch Play. Pour lancer un autre jeu ensuite, il faudra fermer puis rouvrir l'app.")
     }
 
     /// The in-process quit under way (its watchdog stands down when this changes).

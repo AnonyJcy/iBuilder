@@ -137,7 +137,7 @@ struct ModsSheet: View {
                         .foregroundStyle(Theme.warn)
                     // an exported app cannot rebuild: its code patches are the ones built into it, only RomFS files and cheats change here
                     Text(ExportedGame.isPlayer
-                         ? "Les patchs de code (exefs) ne s'appliquent pas dans une app exportée : seuls les fichiers RomFS et les cheats sont pris en compte. Ajoute-les dans iBuilderNX puis réexporte."
+                         ? "Les patchs de code (exefs) ne s'appliquent pas dans une app exportée : seuls les fichiers RomFS et les cheats sont pris en compte. Ajoute-les dans Switch Play puis réexporte."
                          : (built ? "Patchs de code modifiés : reconstruction requise" : "Appliqués au prochain build"))
                         .font(Theme.body(12, .medium))
                         .foregroundStyle(Theme.warn)

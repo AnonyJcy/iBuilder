@@ -6,17 +6,17 @@ import Foundation
 /// None of them deletes or builds anything by itself: a Shortcut can run with the phone locked and while a build, a paused build or a transfer is in progress, which are
 /// the cases the in-app guards exist for.  « Optimiser le stockage » therefore opens the app on its confirmation screen.
 struct OptimizeStorageIntent: AppIntent {
-    static var title: LocalizedStringResource = "Optimiser le stockage iBuilderNX"
-    static var description = IntentDescription("Ouvre iBuilderNX sur l'écran qui liste ce qui peut être libéré (dossiers de travail abandonnés, anciens snapshots automatiques) et demande confirmation.")
+    static var title: LocalizedStringResource = "Optimiser le stockage Switch Play"
+    static var description = IntentDescription("Ouvre Switch Play sur l'écran qui liste ce qui peut être libéré (dossiers de travail abandonnés, anciens snapshots automatiques) et demande confirmation.")
     static var openAppWhenRun: Bool = true
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         if ExportedGame.isPlayer {
-            return .result(dialog: "Ce lecteur exporté ne gère pas le stockage de la bibliothèque : ouvre iBuilderNX.")
+            return .result(dialog: "Ce lecteur exporté ne gère pas le stockage de la bibliothèque : ouvre Switch Play.")
         }
         StorageOptimizeRequest.shared.pending = true
-        return .result(dialog: "iBuilderNX s'ouvre sur la confirmation : rien n'est supprimé avant ton accord.")
+        return .result(dialog: "Switch Play s'ouvre sur la confirmation : rien n'est supprimé avant ton accord.")
     }
 }
 
@@ -27,7 +27,7 @@ struct ScheduleShaderWarmupIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard !ExportedGame.isPlayer else {
-            return .result(dialog: "Un lecteur exporté ne prépare pas de shaders : fais-le dans iBuilderNX.")
+            return .result(dialog: "Un lecteur exporté ne prépare pas de shaders : fais-le dans Switch Play.")
         }
         guard ShaderPrep.shared.scheduleOvernightWarmup() else {
             return .result(dialog: "iOS n'a pas accepté la planification (voir Réglages › Général › Actualiser en arrière-plan).")
@@ -40,7 +40,7 @@ struct ScheduleShaderWarmupIntent: AppIntent {
 
 struct ExportActiveGameIntent: AppIntent {
     static var title: LocalizedStringResource = "Vérifier le jeu prêt à exporter"
-    static var description = IntentDescription("Indique le nom du jeu construit dont les fichiers sont en place pour l'export IPA dans iBuilderNX.")
+    static var description = IntentDescription("Indique le nom du jeu construit dont les fichiers sont en place pour l'export IPA dans Switch Play.")
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         if ExportedGame.isPlayer {
@@ -52,7 +52,7 @@ struct ExportActiveGameIntent: AppIntent {
             return GameTitleFormatter.validCachedTitle(text) ?? id
         }.value
         if let name {
-            return .result(dialog: "« \(name) » est prêt à être exporté en IPA dans iBuilderNX.")
+            return .result(dialog: "« \(name) » est prêt à être exporté en IPA dans Switch Play.")
         }
         return .result(dialog: "Aucun jeu construit n'est en place pour l'export IPA actuellement.")
     }

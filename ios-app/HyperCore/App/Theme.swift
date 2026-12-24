@@ -458,8 +458,8 @@ struct InfoHintButton: View {
 enum CoverImageCache {
     private static let cache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
-        // a decoded 900 px cover is about 3 MB: 48 MB held a dozen, so a scrolled grid decoded its covers again and again
-        c.totalCostLimit = 160 << 20
+        // Decoded 1024 px covers are ~4 MB each; 192 MB comfortably caches a full library while flushed before game boot.
+        c.totalCostLimit = 192 << 20
         c.countLimit = 300
         return c
     }()
@@ -468,8 +468,8 @@ enum CoverImageCache {
         c.countLimit = 200
         return c
     }()
-    /// The longest side a cover is decoded at, in pixels (the largest cover on screen is about 400 points on an iPad).
-    static let maxPixels = 900
+    /// Maximum decoded pixel dimension: matches 1024px+ source art and up to 420 pt covers on 3x Retina displays (1260 px).
+    static let maxPixels = 1280
     /// Tiny blurred-backdrop thumbnail size (matches S2Arm's 48 px `Artwork.thumbnail`).
     static let thumbPixels = 48
 
@@ -524,11 +524,24 @@ enum CoverImageCache {
     nonisolated private static func decode(_ data: Data, maxPixels: Int) -> UIImage? {
         let opts: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let src = CGImageSourceCreateWithData(data as CFData, opts as CFDictionary) else { return UIImage(data: data) }
+        let props = CGImageSourceCopyPropertiesAtIndex(src, 0, opts as CFDictionary) as? [CFString: Any]
+        let srcW = (props?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
+        let srcH = (props?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
+        let orientation = (props?[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        // When the source already fits within `maxPixels` and is upright, decode directly without thumbnail resampling.
+        if srcW > 0, srcH > 0, max(srcW, srcH) <= maxPixels, orientation == 1 {
+            let directOpts: [CFString: Any] = [kCGImageSourceShouldCacheImmediately: true]
+            if let cg = CGImageSourceCreateImageAtIndex(src, 0, directOpts as CFDictionary) {
+                let img = UIImage(cgImage: cg)
+                return img.preparingForDisplay() ?? img
+            }
+        }
+        let targetMax = (srcW > 0 && srcH > 0) ? min(maxPixels, max(srcW, srcH)) : maxPixels
         let thumb: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            kCGImageSourceThumbnailMaxPixelSize: targetMax,
         ]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumb as CFDictionary) else { return UIImage(data: data) }
         let img = UIImage(cgImage: cg)
@@ -571,6 +584,8 @@ struct CoverView: View {
                 if let img {
                     Image(uiImage: img)
                         .resizable()
+                        .interpolation(.high)
+                        .antialiased(true)
                         .scaledToFill()
                         .saturation(shouldDesaturate ? 0 : 1)
                         .brightness(shouldDesaturate ? -0.08 : 0)

@@ -158,11 +158,11 @@ final class PlayerShaderPack: ObservableObject {
                 self.outdated = ExportedGame.shaderPackOutdated()
                 self.phase = why.map { Phase.failed($0) } ?? .idle
                 if why == nil, self.library != .ready {
-                    self.phase = .failed(String(localized: "Le pack de shaders est installé mais ce jeu n'y trouve pas sa bibliothèque : refais le pack avec la même version d'iBuilderNX."))
+                    self.phase = .failed(String(localized: "Le pack de shaders est installé mais ce jeu n'y trouve pas sa bibliothèque : refais le pack avec la même version de Switch Play."))
                 } else if why == nil {
                     // a library is there: this export's, or still another version's
                     switch ExportInstallLogic.packProblem(outdated: self.outdated, replaced: replaced) {
-                    case .refused: self.phase = .failed(String(localized: "Ce pack n'a pas été installé : le fichier est abîmé ou incomplet. Refais l'export dans iBuilderNX, puis importe le nouveau pack."))
+                    case .refused: self.phase = .failed(String(localized: "Ce pack n'a pas été installé : le fichier est abîmé ou incomplet. Refais l'export dans Switch Play, puis importe le nouveau pack."))
                     case .otherVersion: self.phase = .failed(String(localized: "Ce pack est celui d'une autre version du jeu : importe celui qui a été écrit avec cet export."))
                     case nil: break
                     }
@@ -331,6 +331,6 @@ struct PlayerShaderCard: View {
         let id = ExportedGame.titleId?.uppercased() ?? ""
         return pack.library == .tarWaiting
             ? String(localized: "Le pack « \(id).shaders.tar » est dans cette app : installe-le.")
-            : String(localized: "Cette app ne peut pas les traduire elle-même. Le fichier « \(id).shaders.tar » est dans iBuilderNX : Fichiers › Sur mon \(DeviceCompat.deviceWord) › iBuilderNX › Exports › \(ExportedGame.companionFolder ?? id). Importe-le ici.")
+            : String(localized: "Cette app ne peut pas les traduire elle-même. Le fichier « \(id).shaders.tar » est dans Switch Play : Fichiers › Sur mon \(DeviceCompat.deviceWord) › Switch Play › Exports › \(ExportedGame.companionFolder ?? id). Importe-le ici.")
     }
 }

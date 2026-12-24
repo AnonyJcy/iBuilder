@@ -265,7 +265,7 @@ struct SettingsView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
-                            Text("Un fichier déposé dans Sur mon \(DeviceCompat.deviceWord) › iBuilderNX › Games apparaît dans la Bibliothèque, sans sélecteur ni copie.")
+                            Text("Un fichier déposé dans Sur mon \(DeviceCompat.deviceWord) › Switch Play › Games apparaît dans la Bibliothèque, sans sélecteur ni copie.")
                                 .font(.hyper(11)).foregroundStyle(Theme.dim)
                                 .fixedSize(horizontal: false, vertical: true)
                             Toggle(isOn: $allowDamaged) {
@@ -439,7 +439,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             SectionHeader(title: "Certificat", caption: "pour jouer dans l'app")
                             InfoRow(label: "Identité", value: identityStatus, mono: true, tint: identityTint)
-                            InfoRow(label: Text("Jouer dans iBuilderNX"), value: playInApp.label, mono: true,
+                            InfoRow(label: Text("Jouer dans Switch Play"), value: playInApp.label, mono: true,
                                     tint: playInApp.can == true ? Theme.ok : Theme.warn)
                             HStack(spacing: 8) {
                                 Button {

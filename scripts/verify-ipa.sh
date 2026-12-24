@@ -24,7 +24,7 @@ KIND="${2:-device}"
 # not silently dropped.
 VARIANT="${3:-${VARIANT:-full}}"
 EXPECT_ID="dev.ibuilder.app"
-EXPECT_NAME="iBuilderNX"
+EXPECT_NAME="Switch Play"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/ibuildernx-verify.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -50,6 +50,12 @@ check "bundle id is $EXPECT_ID" \
       "[ \"\$(plutil -extract CFBundleIdentifier raw \"\$PLIST\")\" = '$EXPECT_ID' ]"
 check "display name is $EXPECT_NAME" \
       "[ \"\$(plutil -extract CFBundleDisplayName raw \"\$PLIST\")\" = '$EXPECT_NAME' ]"
+check "bundle name is $EXPECT_NAME" \
+      "[ \"\$(plutil -extract CFBundleName raw \"\$PLIST\")\" = '$EXPECT_NAME' ]"
+check "compiled asset catalog exists (Assets.car)" "[ -f \"\$APP/Assets.car\" ]"
+check "no loose AppIcon.icon source bundle" "[ ! -e \"\$APP/AppIcon.icon\" ]"
+check "primary app icon name is AppIcon" \
+      "[ \"\$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw \"\$PLIST\")\" = 'AppIcon' ]"
 check "Documents are visible in Files" \
       "[ \"\$(plutil -extract UIFileSharingEnabled raw \"\$PLIST\")\" = true ]"
 check "Documents open in place" \

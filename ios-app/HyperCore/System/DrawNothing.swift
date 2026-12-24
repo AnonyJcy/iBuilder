@@ -14,9 +14,9 @@ import UIKit
 /// The first Play asks; « Jouer quand même (son et manettes) » is remembered for that game; « Partager le journal » hands the logs to the share sheet.
 @MainActor
 enum DrawNothing {
-    static var text: String { String(localized: "Pas encore pris en charge : iBuilderNX n'a trouvé aucun shader qu'il sache lire dans ce jeu, il ne dessinera donc rien (son moteur les range dans un format pas encore géré). Les logs aident à l'ajouter.") }
+    static var text: String { String(localized: "Pas encore pris en charge : Switch Play n'a trouvé aucun shader qu'il sache lire dans ce jeu, il ne dessinera donc rien (son moteur les range dans un format pas encore géré). Les logs aident à l'ajouter.") }
     static var shortText: String { String(localized: "aucun shader trouvé, le jeu ne dessinera rien.") }
-    static var provisionalNote: String { String(localized: "Son moteur n'est pas encore connu d'iBuilderNX (profil provisoire).") }
+    static var provisionalNote: String { String(localized: "Son moteur n'est pas encore connu de Switch Play (profil provisoire).") }
     static var playTitle: String { String(localized: "Ce jeu ne dessinera rien") }
     static var playAnyway: String { String(localized: "Jouer quand même (son et manettes)") }
 

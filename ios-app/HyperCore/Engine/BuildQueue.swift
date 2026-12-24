@@ -194,12 +194,12 @@ final class BuildQueue: ObservableObject {
                                           externalUpdate: extUpd,
                                           externalDLCs: Shelf.externalDLCs(for: tid, library: library))
                 if !started {
-                    mark(item.name, .failed, note: String(localized: "le fichier du jeu n'est plus dans iBuilderNX"))
+                    mark(item.name, .failed, note: String(localized: "le fichier du jeu n'est plus dans Switch Play"))
                     return startNext(library: library, chain: chain)
                 }
                 return true
             }
-            mark(item.name, .failed, note: String(localized: "le fichier du jeu n'est plus dans iBuilderNX"))
+            mark(item.name, .failed, note: String(localized: "le fichier du jeu n'est plus dans Switch Play"))
             return startNext(library: library, chain: chain)
         }
         mark(item.name, .running)
@@ -270,7 +270,7 @@ final class BuildQueue: ObservableObject {
                      ? String(localized: "étape 2 terminée : appuie sur Reprendre pour continuer les shaders")
                      : String(localized: "en pause : reprends-le depuis l'onglet Build"))
             case .autoResuming:
-                mark(item.name, .running, note: inForeground ? "" : String(localized: "mis en pause par iOS : reprend tout seul quand tu rouvres iBuilderNX"))
+                mark(item.name, .running, note: inForeground ? "" : String(localized: "mis en pause par iOS : reprend tout seul quand tu rouvres Switch Play"))
             case .failed:
                 mark(item.name, .failed, note: String(localized: "voir le log"))
             }
@@ -285,7 +285,7 @@ final class BuildQueue: ObservableObject {
             case .none: break
             case .ended: Self.postEnded(name: name, rc: rc)
             case .autoResumeOnReturn:
-                Self.post(title: String(localized: "Build en pause"), body: String(localized: "\(name) : iOS a mis le build en pause, il reprend tout seul quand tu rouvres iBuilderNX."))
+                Self.post(title: String(localized: "Build en pause"), body: String(localized: "\(name) : iOS a mis le build en pause, il reprend tout seul quand tu rouvres Switch Play."))
             }
         }
         if autostart, rc == 0 {
@@ -338,7 +338,7 @@ final class BuildQueue: ObservableObject {
 
     /// Shown when iOS refuses the notification permission (asked once; afterwards only the iOS Settings can grant it).
     static var permissionDeniedMessage: String {
-        String(localized: "Les notifications sont désactivées pour iBuilderNX. Active-les dans les Réglages iOS pour être prévenu à la fin d'un build.")
+        String(localized: "Les notifications sont désactivées pour Switch Play. Active-les dans les Réglages iOS pour être prévenu à la fin d'un build.")
     }
 
     static func openSystemSettings() {
@@ -352,7 +352,7 @@ final class BuildQueue: ObservableObject {
         case 75: post(title: String(localized: "Build prêt à continuer"), body: String(localized: "\(name) : étape 2 terminée, appuie pour continuer les shaders."))
         case 131: post(title: String(localized: "Build en pause"), body: String(localized: "\(name) attend que tu le reprennes."))
         case 130: break
-        default: post(title: String(localized: "Build arrêté"), body: String(localized: "\(name) ne s'est pas terminé : ouvre iBuilderNX pour voir pourquoi."))
+        default: post(title: String(localized: "Build arrêté"), body: String(localized: "\(name) ne s'est pas terminé : ouvre Switch Play pour voir pourquoi."))
         }
     }
 

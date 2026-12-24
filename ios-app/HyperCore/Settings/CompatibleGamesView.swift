@@ -87,7 +87,7 @@ struct CompatibleGamesView: View {
         var title: LocalizedStringKey {
             switch self {
             case .all: "Tous"
-            case .bundled: "Intégrés iBuilderNX"
+            case .bundled: "Intégrés Switch Play"
             case .mine: "Ma bibliothèque"
             case .quickStart: "Démarrage rapide"
             case .fps60: "60 i/s"
@@ -168,7 +168,7 @@ struct CompatibleGamesView: View {
                     .font(.hyper(13, .semibold)).foregroundStyle(Theme.text)
                     .opacity(model.loading ? 0 : 1)   // not "0 games" while the list is read
                 InfoHintButton(
-                    title: "Compatibilité iBuilderNX vs NXNative",
+                    title: "Compatibilité Switch Play vs NXNative",
                     message: "Profil intégré : les réglages propres à ce jeu sont déjà dans l'app.\n\nProfil en ligne : ils existent dans le dépôt nxnative ; avec « Profils en ligne » activé, l'app les récupère au build.\n\nSans profil : le dépôt n'a qu'une liste de démarrage, pas de réglages. L'app devine un profil au build, sans garantie que le jeu marche. Pour un jeu 32 bits, c'est expérimental."
                 )
             }
@@ -277,7 +277,7 @@ struct CompatibleGamesView: View {
                 HStack(spacing: 6) {
                     if g.bundled {
                         StatusPill(
-                            text: "Intégré iBuilderNX",
+                            text: "Intégré Switch Play",
                             tint: g.quickStart ? Theme.ok : Theme.accent,
                             symbol: "checkmark.seal.fill"
                         )

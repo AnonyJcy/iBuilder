@@ -922,7 +922,7 @@ final class Shelf: ObservableObject {
             let extDLCs = Self.externalDLCs(for: tid, library: library)
             started = chain.start(game: item.game, container: nil, update: upd, external: ext, titleId: tid, externalUpdate: extUpd, externalDLCs: extDLCs, nupProgram: nupProg, nupVersion: nupVer)
             if !started {
-                if let file { queue.mark(file, .failed, note: String(localized: "le fichier du jeu n'est plus dans iBuilderNX")) }
+                if let file { queue.mark(file, .failed, note: String(localized: "le fichier du jeu n'est plus dans Switch Play")) }
                 notice = String(localized: "Le fichier externe « \(item.name) » est introuvable : réimporte-le ou sélectionne-le à nouveau.")
                 return
             }
@@ -1254,7 +1254,7 @@ final class Shelf: ObservableObject {
                     default: return sum
                     }
                 }
-                if left > 0 { notice = (notice ?? "") + " " + String(localized: "Sa mise à jour ou ses DLC restent dans Fichiers › iBuilderNX › games (\(byteText(left))).") }
+                if left > 0 { notice = (notice ?? "") + " " + String(localized: "Sa mise à jour ou ses DLC restent dans Fichiers › Switch Play › games (\(byteText(left))).") }
             }
         } else {
             notice = String(localized: "« \(item.name) » n'est pas entièrement supprimé. Impossible de supprimer : \(failed.joined(separator: " ; ")).")

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <circle cx="708" cy="383" r="25" fill="#FFFFFF"/>
+  <circle cx="708" cy="485" r="25" fill="#FFFFFF"/>
+  <circle cx="657" cy="434" r="25" fill="#FFFFFF"/>
+  <circle cx="759" cy="434" r="25" fill="#FFFFFF"/>
+  <path d="M 630 530 A 42 42 0 1 0 630 614 A 42 42 0 1 0 630 530 Z M 630 551 A 21 21 0 1 1 630 593 A 21 21 0 1 1 630 551 Z" fill="#FFFFFF" fill-rule="evenodd"/>
+</svg>

@@ -74,7 +74,7 @@
 "%@ : erreur %d (%@)" = "%@ : erreur %d (%@)";
 
 /* Engine/BuildQueue.swift */
-"%@ : iOS a mis le build en pause, il reprend tout seul quand tu rouvres iBuilderNX." = "%@ : iOS a mis le build en pause, il reprend tout seul quand tu rouvres iBuilderNX.";
+"%@ : iOS a mis le build en pause, il reprend tout seul quand tu rouvres Switch Play." = "%@ : iOS a mis le build en pause, il reprend tout seul quand tu rouvres Switch Play.";
 
 /* Engine/BuildQueue.swift */
 "%@ : prêt à jouer." = "%@ : prêt à jouer.";
@@ -144,7 +144,7 @@
 "%@ ne part jamais de l'%@ : envoi refusé." = "%@ ne part jamais de l'%@ : envoi refusé.";
 
 /* Engine/BuildQueue.swift */
-"%@ ne s'est pas terminé : ouvre iBuilderNX pour voir pourquoi." = "%@ ne s'est pas terminé : ouvre iBuilderNX pour voir pourquoi.";
+"%@ ne s'est pas terminé : ouvre Switch Play pour voir pourquoi." = "%@ ne s'est pas terminé : ouvre Switch Play pour voir pourquoi.";
 
 /* Engine/AmiiboBridge.swift */
 "%@ résultats" = "%@ résultats";
@@ -1362,7 +1362,7 @@
 "Aucune" = "Aucune";
 
 /* Player/PlayerSheets.swift */
-"Aucune NAS dans cette app. Dans iBuilderNX, ouvre « Exporter en IPA », choisis ta NAS dans « Sauvegarde NAS », puis réexporte le jeu." = "Aucune NAS dans cette app. Dans iBuilderNX, ouvre « Exporter en IPA », choisis ta NAS dans « Sauvegarde NAS », puis réexporte le jeu.";
+"Aucune NAS dans cette app. Dans Switch Play, ouvre « Exporter en IPA », choisis ta NAS dans « Sauvegarde NAS », puis réexporte le jeu." = "Aucune NAS dans cette app. Dans Switch Play, ouvre « Exporter en IPA », choisis ta NAS dans « Sauvegarde NAS », puis réexporte le jeu.";
 
 /* Engine/SourceTransfers.swift */
 "Aucune NAS prête : saisis son mot de passe d'abord." = "Aucune NAS prête : saisis son mot de passe d'abord.";
@@ -1485,7 +1485,7 @@
 "Avec DirectArchive un .nsp, .xci ou .nsz est lu en place : son fichier est le jeu, il n'est jamais remplacé par un fichier vide. Pour libérer l'extraction ou le cache, les deux boutons ci-dessus restent les tiens." = "Avec DirectArchive un .nsp, .xci ou .nsz est lu en place : son fichier est le jeu, il n'est jamais remplacé par un fichier vide. Pour libérer l'extraction ou le cache, les deux boutons ci-dessus restent les tiens.";
 
 /* Settings/SettingsHome.swift */
-"Avec cette signature (FlareStore), iOS refuse d'ouvrir un dossier sur place. Dépose les jeux dans Fichiers › iBuilderNX › games, ou utilise le NAS SFTP." = "Avec cette signature (FlareStore), iOS refuse d'ouvrir un dossier sur place. Dépose les jeux dans Fichiers › iBuilderNX › games, ou utilise le NAS SFTP.";
+"Avec cette signature (FlareStore), iOS refuse d'ouvrir un dossier sur place. Dépose les jeux dans Fichiers › Switch Play › games, ou utilise le NAS SFTP." = "Avec cette signature (FlareStore), iOS refuse d'ouvrir un dossier sur place. Dépose les jeux dans Fichiers › Switch Play › games, ou utilise le NAS SFTP.";
 
 /* Library/GameSettingsCard.swift */
 "Avec plusieurs manettes : une manette devient un joueur quand tu appuies sur un de ses boutons. « Non » : chaque manette reçoit un numéro de joueur dès sa connexion." = "Avec plusieurs manettes : une manette devient un joueur quand tu appuies sur un de ses boutons. « Non » : chaque manette reçoit un numéro de joueur dès sa connexion.";
@@ -1821,7 +1821,7 @@
 "Ce jeu tournera sans %@. Tu pourras le réactiver dans ses réglages." = "Ce jeu tournera sans %@. Tu pourras le réactiver dans ses réglages.";
 
 /* App/SiriShortcuts.swift */
-"Ce lecteur exporté ne gère pas le stockage de la bibliothèque : ouvre iBuilderNX." = "Ce lecteur exporté ne gère pas le stockage de la bibliothèque : ouvre iBuilderNX.";
+"Ce lecteur exporté ne gère pas le stockage de la bibliothèque : ouvre Switch Play." = "Ce lecteur exporté ne gère pas le stockage de la bibliothèque : ouvre Switch Play.";
 
 /* Player/PlayerShaderPack.swift */
 "Ce pack est celui d'un autre jeu : il faut « %@.shaders.tar »." = "Ce pack est celui d'un autre jeu : il faut « %@.shaders.tar ».";
@@ -1935,7 +1935,7 @@
 "Cette app est un lecteur exporté : il n'y a rien à exporter." = "Cette app est un lecteur exporté : il n'y a rien à exporter.";
 
 /* Player/PlayerShaderPack.swift */
-"Cette app ne peut pas les traduire elle-même. Le fichier « %@.shaders.tar » est dans iBuilderNX : Fichiers › Sur mon %@ › iBuilderNX › Exports › %@. Importe-le ici." = "Cette app ne peut pas les traduire elle-même. Le fichier « %@.shaders.tar » est dans iBuilderNX : Fichiers › Sur mon %@ › iBuilderNX › Exports › %@. Importe-le ici.";
+"Cette app ne peut pas les traduire elle-même. Le fichier « %@.shaders.tar » est dans Switch Play : Fichiers › Sur mon %@ › Switch Play › Exports › %@. Importe-le ici." = "Cette app ne peut pas les traduire elle-même. Le fichier « %@.shaders.tar » est dans Switch Play : Fichiers › Sur mon %@ › Switch Play › Exports › %@. Importe-le ici.";
 
 /* Settings/EnginePublishers.swift */
 "Cette empreinte commence ou finit comme celle de « %@ » sans être la même. C'est typique d'une clé fabriquée pour ressembler à une autre quand on ne regarde que les extrémités : compare l'empreinte ENTIÈRE." = "Cette empreinte commence ou finit comme celle de « %@ » sans être la même. C'est typique d'une clé fabriquée pour ressembler à une autre quand on ne regarde que les extrémités : compare l'empreinte ENTIÈRE.";
@@ -1947,7 +1947,7 @@
 "Chaleur max : %@ → %@" = "Chaleur max : %@ → %@";
 
 /* Engine/ChainRunner.swift */
-"Changement de programme dans la collection : ferme iBuilderNX puis rouvre-le pour lancer le jeu choisi." = "Changement de programme dans la collection : ferme iBuilderNX puis rouvre-le pour lancer le jeu choisi.";
+"Changement de programme dans la collection : ferme Switch Play puis rouvre-le pour lancer le jeu choisi." = "Changement de programme dans la collection : ferme Switch Play puis rouvre-le pour lancer le jeu choisi.";
 
 /* Library/FlagDoctorCard.swift */
 "Chaque essai lance le jeu avec une partie de ces réglages pendant %lld s, puis l'app se ferme d'elle-même : rouvre-la pour voir le résultat et lancer l'essai suivant (%lld essais au plus). Tes réglages d'origine sont remis après chaque essai, et tu peux arrêter à tout moment." = "Chaque essai lance le jeu avec une partie de ces réglages pendant %lld s, puis l'app se ferme d'elle-même : rouvre-la pour voir le résultat et lancer l'essai suivant (%lld essais au plus). Tes réglages d'origine sont remis après chaque essai, et tu peux arrêter à tout moment.";
@@ -2040,7 +2040,7 @@
 "Choisis la clé privée : l'identification a changé." = "Choisis la clé privée : l'identification a changé.";
 
 /* Settings/SettingsHome.swift */
-"Choisis un dossier dans l'app Fichiers (iCloud Drive, Drive, Dropbox ou partage SMB). iBuilderNX garde un signet, lit le dossier et deux niveaux de sous-dossiers, et copie un jeu à la demande." = "Choisis un dossier dans l'app Fichiers (iCloud Drive, Drive, Dropbox ou partage SMB). iBuilderNX garde un signet, lit le dossier et deux niveaux de sous-dossiers, et copie un jeu à la demande.";
+"Choisis un dossier dans l'app Fichiers (iCloud Drive, Drive, Dropbox ou partage SMB). Switch Play garde un signet, lit le dossier et deux niveaux de sous-dossiers, et copie un jeu à la demande." = "Choisis un dossier dans l'app Fichiers (iCloud Drive, Drive, Dropbox ou partage SMB). Switch Play garde un signet, lit le dossier et deux niveaux de sous-dossiers, et copie un jeu à la demande.";
 
 /* System/DecisionJournalLogic.swift */
 "Choix du moteur" = "Choix du moteur";
@@ -2148,7 +2148,7 @@
 "Compatibilité & Profils" = "Compatibilité & Profils";
 
 /* Settings/CompatibleGamesView.swift */
-"Compatibilité iBuilderNX vs NXNative" = "Compatibilité iBuilderNX vs NXNative";
+"Compatibilité Switch Play vs NXNative" = "Compatibilité Switch Play vs NXNative";
 
 /* Build/PreFlightCard.swift */
 "Compatible" = "Compatible";
@@ -2422,16 +2422,16 @@
 "DM_SYSTEM_DIR · Album · SD" = "DM_SYSTEM_DIR · Album · SD";
 
 /* Player/PlayerHome.swift */
-"Dans Fichiers › iBuilderNX › Exports › %@." = "Dans Fichiers › iBuilderNX › Exports › %@.";
+"Dans Fichiers › Switch Play › Exports › %@." = "Dans Fichiers › Switch Play › Exports › %@.";
 
 /* Build/BuildView.swift */
-"Dans Fichiers, touche longuement le jeu, Partager, iBuilderNX : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble." = "Dans Fichiers, touche longuement le jeu, Partager, iBuilderNX : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble.";
+"Dans Fichiers, touche longuement le jeu, Partager, Switch Play : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble." = "Dans Fichiers, touche longuement le jeu, Partager, Switch Play : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble.";
 
 /* Build/BuildView.swift */
 "Dans iCloud, pas encore téléchargé" = "Dans iCloud, pas encore téléchargé";
 
 /* Player/PlayerHome.swift */
-"Dans l'app Fichiers › Sur mon %@ › iBuilderNX › Exports › %@. iBuilderNX les y écrit à l'export de cet IPA." = "Dans l'app Fichiers › Sur mon %@ › iBuilderNX › Exports › %@. iBuilderNX les y écrit à l'export de cet IPA.";
+"Dans l'app Fichiers › Sur mon %@ › Switch Play › Exports › %@. Switch Play les y écrit à l'export de cet IPA." = "Dans l'app Fichiers › Sur mon %@ › Switch Play › Exports › %@. Switch Play les y écrit à l'export de cet IPA.";
 
 /* Library/ShaderPrepViews.swift */
 "Dans la file" = "Dans la file";
@@ -2681,7 +2681,7 @@
 "Désactivé (affiché sans)" = "Désactivé (affiché sans)";
 
 /* Settings/SettingsHome.swift */
-"Désactivé : Quitter arrête le jeu et te ramène dans iBuilderNX (rouvrir l'app pour lancer un autre jeu). Activé : Quitter ferme l'app, comme avant." = "Désactivé : Quitter arrête le jeu et te ramène dans iBuilderNX (rouvrir l'app pour lancer un autre jeu). Activé : Quitter ferme l'app, comme avant.";
+"Désactivé : Quitter arrête le jeu et te ramène dans Switch Play (rouvrir l'app pour lancer un autre jeu). Activé : Quitter ferme l'app, comme avant." = "Désactivé : Quitter arrête le jeu et te ramène dans Switch Play (rouvrir l'app pour lancer un autre jeu). Activé : Quitter ferme l'app, comme avant.";
 
 /* Settings/SettingsView.swift */
 "Désactivé par défaut. Envoie uniquement les clés de pipelines filtrées (prewarm-filtered-v2) si tu le déclenches." = "Désactivé par défaut. Envoie uniquement les clés de pipelines filtrées (prewarm-filtered-v2) si tu le déclenches.";
@@ -2937,7 +2937,7 @@
 "Exclut l'image RomFS.img de l'IPA pour réduire fortement sa taille (utile pour les gros jeux comme Fast Fusion). L'app exportée te proposera d'importer RomFS.img au premier lancement." = "Exclut l'image RomFS.img de l'IPA pour réduire fortement sa taille (utile pour les gros jeux comme Fast Fusion). L'app exportée te proposera d'importer RomFS.img au premier lancement.";
 
 /* Library/ExportSheet.swift */
-"Exclut la bibliothèque de shaders précompilés de l'IPA pour passer sous la limite des 4 Go. Le pack « %@.shaders.tar » est écrit à côté de l'IPA, dans Fichiers › iBuilderNX › Exports › %@ : importe-le dans l'app exportée avant de jouer." = "Exclut la bibliothèque de shaders précompilés de l'IPA pour passer sous la limite des 4 Go. Le pack « %@.shaders.tar » est écrit à côté de l'IPA, dans Fichiers › iBuilderNX › Exports › %@ : importe-le dans l'app exportée avant de jouer.";
+"Exclut la bibliothèque de shaders précompilés de l'IPA pour passer sous la limite des 4 Go. Le pack « %@.shaders.tar » est écrit à côté de l'IPA, dans Fichiers › Switch Play › Exports › %@ : importe-le dans l'app exportée avant de jouer." = "Exclut la bibliothèque de shaders précompilés de l'IPA pour passer sous la limite des 4 Go. Le pack « %@.shaders.tar » est écrit à côté de l'IPA, dans Fichiers › Switch Play › Exports › %@ : importe-le dans l'app exportée avant de jouer.";
 
 /* Player/PlayerSheets.swift */
 "Expiration du profil" = "Expiration du profil";
@@ -3006,7 +3006,7 @@
 "Exporté pour JKSV : JKSV/%@/%@ (%@). Copie le dossier JKSV d'Exports sur la carte SD." = "Exporté pour JKSV : JKSV/%@/%@ (%@). Copie le dossier JKSV d'Exports sur la carte SD.";
 
 /* System/Storage.swift */
-"Exportée : %@ (Fichiers › iBuilderNX › Exports)" = "Exportée : %@ (Fichiers › iBuilderNX › Exports)";
+"Exportée : %@ (Fichiers › Switch Play › Exports)" = "Exportée : %@ (Fichiers › Switch Play › Exports)";
 
 /* Library/GameSettingsCard.swift */
 "Expérimental" = "Expérimental";
@@ -3078,7 +3078,7 @@
 "Faire une copie" = "Faire une copie";
 
 /* Player/PlayerHome.swift */
-"Fait avec iBuilderNX" = "Fait avec iBuilderNX";
+"Fait avec Switch Play" = "Fait avec Switch Play";
 
 /* Settings/SettingsHome.swift */
 "Ferme puis rouvre l'app pour changer de langue." = "Ferme puis rouvre l'app pour changer de langue.";
@@ -3571,7 +3571,7 @@
 "Index léger seul : place le jeu et prod.keys dans l'app exportée." = "Index léger seul : place le jeu et prod.keys dans l'app exportée.";
 
 /* App/SiriShortcuts.swift */
-"Indique le nom du jeu construit dont les fichiers sont en place pour l'export IPA dans iBuilderNX." = "Indique le nom du jeu construit dont les fichiers sont en place pour l'export IPA dans iBuilderNX.";
+"Indique le nom du jeu construit dont les fichiers sont en place pour l'export IPA dans Switch Play." = "Indique le nom du jeu construit dont les fichiers sont en place pour l'export IPA dans Switch Play.";
 
 /* Engine/AmiiboBridge.swift */
 "Indisponible" = "Indisponible";
@@ -3604,10 +3604,10 @@
 "Interpolation MetalFX (expérimental)" = "Interpolation MetalFX (expérimental)";
 
 /* Settings/CompatibleGamesView.swift */
-"Intégré iBuilderNX" = "Intégré iBuilderNX";
+"Intégré Switch Play" = "Intégré Switch Play";
 
 /* Settings/CompatibleGamesView.swift */
-"Intégrés iBuilderNX" = "Intégrés iBuilderNX";
+"Intégrés Switch Play" = "Intégrés Switch Play";
 
 /* Build/BuildScreen.swift */
 "Je serai prévenu" = "Je serai prévenu";
@@ -3796,7 +3796,7 @@
 "La préparation des shaders ne s'arrête pas : ferme cet écran et réessaie dans un instant." = "La préparation des shaders ne s'arrête pas : ferme cet écran et réessaie dans un instant.";
 
 /* Engine/ShaderPrep.swift */
-"La préparation des shaders s'est arrêtée : ouvre iBuilderNX pour voir pourquoi." = "La préparation des shaders s'est arrêtée : ouvre iBuilderNX pour voir pourquoi.";
+"La préparation des shaders s'est arrêtée : ouvre Switch Play pour voir pourquoi." = "La préparation des shaders s'est arrêtée : ouvre Switch Play pour voir pourquoi.";
 
 /* Library/FlagDoctorCard.swift */
 "La recherche est terminée." = "La recherche est terminée.";
@@ -4012,7 +4012,7 @@
 "Le jeu n'a pas pu être préparé : %@" = "Le jeu n'a pas pu être préparé : %@";
 
 /* Player/PlayerHome.swift */
-"Le jeu n'est pas dans cette app : réexporte-le depuis iBuilderNX." = "Le jeu n'est pas dans cette app : réexporte-le depuis iBuilderNX.";
+"Le jeu n'est pas dans cette app : réexporte-le depuis Switch Play." = "Le jeu n'est pas dans cette app : réexporte-le depuis Switch Play.";
 
 /* Engine/MemoryFitLogic.swift */
 "Le jeu peut utiliser %@ et le moteur environ %@ de plus, pour %@ donnés à l'app : sa mémoire passera dans des fichiers sur le stockage (plus lent, jusqu'à %@ d'espace)." = "Le jeu peut utiliser %@ et le moteur environ %@ de plus, pour %@ donnés à l'app : sa mémoire passera dans des fichiers sur le stockage (plus lent, jusqu'à %@ d'espace).";
@@ -4036,7 +4036,7 @@
 "Le jeu s'arrête et l'app se ferme : iOS ne laisse pas une app se relancer seule. Un nouveau lancement repart du build déjà fait." = "Le jeu s'arrête et l'app se ferme : iOS ne laisse pas une app se relancer seule. Un nouveau lancement repart du build déjà fait.";
 
 /* Engine/Engine.swift */
-"Le jeu s'arrête et tu reviens dans iBuilderNX. Pour lancer un autre jeu ensuite, il faudra fermer puis rouvrir l'app." = "Le jeu s'arrête et tu reviens dans iBuilderNX. Pour lancer un autre jeu ensuite, il faudra fermer puis rouvrir l'app.";
+"Le jeu s'arrête et tu reviens dans Switch Play. Pour lancer un autre jeu ensuite, il faudra fermer puis rouvrir l'app." = "Le jeu s'arrête et tu reviens dans Switch Play. Pour lancer un autre jeu ensuite, il faudra fermer puis rouvrir l'app.";
 
 /* Engine/ChainRunner.swift */
 "Le jeu s'est arrêté avant d'afficher une image." = "Le jeu s'est arrêté avant d'afficher une image.";
@@ -4105,7 +4105,7 @@
 "Le moteur à installer n'est plus là : recommence." = "Le moteur à installer n'est plus là : recommence.";
 
 /* Player/PlayerShaderPack.swift */
-"Le pack de shaders est installé mais ce jeu n'y trouve pas sa bibliothèque : refais le pack avec la même version d'iBuilderNX." = "Le pack de shaders est installé mais ce jeu n'y trouve pas sa bibliothèque : refais le pack avec la même version d'iBuilderNX.";
+"Le pack de shaders est installé mais ce jeu n'y trouve pas sa bibliothèque : refais le pack avec la même version de Switch Play." = "Le pack de shaders est installé mais ce jeu n'y trouve pas sa bibliothèque : refais le pack avec la même version de Switch Play.";
 
 /* System/ExportedGame.swift */
 "Le pack de shaders n'a pas pu être installé (%d)." = "Le pack de shaders n'a pas pu être installé (%d).";
@@ -4214,10 +4214,10 @@
 "Les logs récents ne montrent aucune des causes que l'app sait reconnaître. « Logs » les exporte si le problème persiste." = "Les logs récents ne montrent aucune des causes que l'app sait reconnaître. « Logs » les exporte si le problème persiste.";
 
 /* Engine/BuildQueue.swift */
-"Les notifications sont désactivées pour iBuilderNX. Active-les dans les Réglages iOS pour être prévenu à la fin d'un build." = "Les notifications sont désactivées pour iBuilderNX. Active-les dans les Réglages iOS pour être prévenu à la fin d'un build.";
+"Les notifications sont désactivées pour Switch Play. Active-les dans les Réglages iOS pour être prévenu à la fin d'un build." = "Les notifications sont désactivées pour Switch Play. Active-les dans les Réglages iOS pour être prévenu à la fin d'un build.";
 
 /* Library/ModsSheet.swift */
-"Les patchs de code (exefs) ne s'appliquent pas dans une app exportée : seuls les fichiers RomFS et les cheats sont pris en compte. Ajoute-les dans iBuilderNX puis réexporte." = "Les patchs de code (exefs) ne s'appliquent pas dans une app exportée : seuls les fichiers RomFS et les cheats sont pris en compte. Ajoute-les dans iBuilderNX puis réexporte.";
+"Les patchs de code (exefs) ne s'appliquent pas dans une app exportée : seuls les fichiers RomFS et les cheats sont pris en compte. Ajoute-les dans Switch Play puis réexporte." = "Les patchs de code (exefs) ne s'appliquent pas dans une app exportée : seuls les fichiers RomFS et les cheats sont pris en compte. Ajoute-les dans Switch Play puis réexporte.";
 
 /* System/CrashDoctor.swift */
 "Les programmes OpenGL de ce jeu n'ont pas été capturés : il dessine sans eux. La capture OpenGL les enregistre au prochain lancement." = "Les programmes OpenGL de ce jeu n'ont pas été capturés : il dessine sans eux. La capture OpenGL les enregistre au prochain lancement.";
@@ -4281,7 +4281,7 @@
 "Libère la RAM physique avant de charger un gros jeu (garde 1,2 Go de marge) pour réduire les arrêts iOS Jetsam." = "Libère la RAM physique avant de charger un gros jeu (garde 1,2 Go de marge) pour réduire les arrêts iOS Jetsam.";
 
 "Le jeu a planté au dernier lancement — voir le log" = "Le jeu a planté au dernier lancement — voir le log";
-"Le fichier du jeu (%@) n'est plus dans iBuilderNX. Ajoute-le à nouveau, puis touche ce bandeau pour reprendre ; ou écarte ce build." = "Le fichier du jeu (%@) n'est plus dans iBuilderNX. Ajoute-le à nouveau, puis touche ce bandeau pour reprendre ; ou écarte ce build.";
+"Le fichier du jeu (%@) n'est plus dans Switch Play. Ajoute-le à nouveau, puis touche ce bandeau pour reprendre ; ou écarte ce build." = "Le fichier du jeu (%@) n'est plus dans Switch Play. Ajoute-le à nouveau, puis touche ce bandeau pour reprendre ; ou écarte ce build.";
 "fichiers de travail du build" = "fichiers de travail du build";
 "fichiers de travail (build à reprendre)" = "fichiers de travail (build à reprendre)";
 "shaders" = "shaders";
@@ -4873,7 +4873,7 @@
 "Optimiser le stockage ?" = "Optimiser le stockage ?";
 
 /* App/SiriShortcuts.swift */
-"Optimiser le stockage iBuilderNX" = "Optimiser le stockage iBuilderNX";
+"Optimiser le stockage Switch Play" = "Optimiser le stockage Switch Play";
 
 /* Settings/SettingsHome.swift */
 "Options avancées du build" = "Options avancées du build";
@@ -4903,7 +4903,7 @@
 "Ouvre et ferme le menu en jeu sans transition." = "Ouvre et ferme le menu en jeu sans transition.";
 
 /* App/SiriShortcuts.swift */
-"Ouvre iBuilderNX sur l'écran qui liste ce qui peut être libéré (dossiers de travail abandonnés, anciens snapshots automatiques) et demande confirmation." = "Ouvre iBuilderNX sur l'écran qui liste ce qui peut être libéré (dossiers de travail abandonnés, anciens snapshots automatiques) et demande confirmation.";
+"Ouvre Switch Play sur l'écran qui liste ce qui peut être libéré (dossiers de travail abandonnés, anciens snapshots automatiques) et demande confirmation." = "Ouvre Switch Play sur l'écran qui liste ce qui peut être libéré (dossiers de travail abandonnés, anciens snapshots automatiques) et demande confirmation.";
 
 /* Build/BuildScreen.swift */
 "Ouvrir" = "Ouvrir";
@@ -5061,7 +5061,7 @@
 "Pas encore pris en charge" = "Pas encore pris en charge";
 
 /* System/DrawNothing.swift */
-"Pas encore pris en charge : iBuilderNX n'a trouvé aucun shader qu'il sache lire dans ce jeu, il ne dessinera donc rien (son moteur les range dans un format pas encore géré). Les logs aident à l'ajouter." = "Pas encore pris en charge : iBuilderNX n'a trouvé aucun shader qu'il sache lire dans ce jeu, il ne dessinera donc rien (son moteur les range dans un format pas encore géré). Les logs aident à l'ajouter.";
+"Pas encore pris en charge : Switch Play n'a trouvé aucun shader qu'il sache lire dans ce jeu, il ne dessinera donc rien (son moteur les range dans un format pas encore géré). Les logs aident à l'ajouter." = "Pas encore pris en charge : Switch Play n'a trouvé aucun shader qu'il sache lire dans ce jeu, il ne dessinera donc rien (son moteur les range dans un format pas encore géré). Les logs aident à l'ajouter.";
 
 /* Engine/MemoryFitLogic.swift */
 "Pas encore testé sur iPhone d'après les notes du moteur." = "Pas encore testé sur iPhone d'après les notes du moteur.";
@@ -5260,7 +5260,7 @@
 "Pour jeux 2D/rétro : pixels nets (agrandissement entier, souvent 1× pour un jeu 720p sur iPhone), grille LCD ou écran CRT. Coupe MetalFX, le lissage et la netteté tant qu'il est actif." = "Pour jeux 2D/rétro : pixels nets (agrandissement entier, souvent 1× pour un jeu 720p sur iPhone), grille LCD ou écran CRT. Coupe MetalFX, le lissage et la netteté tant qu'il est actif.";
 
 /* Settings/SettingsHome.swift */
-"Pour jouer dans iBuilderNX" = "Pour jouer dans iBuilderNX";
+"Pour jouer dans Switch Play" = "Pour jouer dans Switch Play";
 
 /* Library/TouchLayoutEditor.swift */
 "Pour tous les jeux" = "Pour tous les jeux";
@@ -6282,7 +6282,7 @@
 "Son allocateur demande %@ d'adresses, le moteur lui en donne %@." = "Son allocateur demande %@ d'adresses, le moteur lui en donne %@.";
 
 /* System/DrawNothing.swift */
-"Son moteur n'est pas encore connu d'iBuilderNX (profil provisoire)." = "Son moteur n'est pas encore connu d'iBuilderNX (profil provisoire).";
+"Son moteur n'est pas encore connu de Switch Play (profil provisoire)." = "Son moteur n'est pas encore connu de Switch Play (profil provisoire).";
 
 /* Settings/EngineHostCard.swift */
 "Son éditeur n'est plus de confiance : ce moteur sera abandonné au prochain build ou lancement (retour au dernier moteur confirmé d'un éditeur de confiance, sinon à l'intégré)." = "Son éditeur n'est plus de confiance : ce moteur sera abandonné au prochain build ou lancement (retour au dernier moteur confirmé d'un éditeur de confiance, sinon à l'intégré).";
@@ -6795,14 +6795,14 @@
 "Un export IPA est en cours : attends sa fin avant de lancer un jeu." = "Un export IPA est en cours : attends sa fin avant de lancer un jeu.";
 
 /* Settings/SettingsView.swift */
-"Un fichier déposé dans Sur mon %@ › iBuilderNX › Games apparaît dans la Bibliothèque, sans sélecteur ni copie." = "Un fichier déposé dans Sur mon %@ › iBuilderNX › Games apparaît dans la Bibliothèque, sans sélecteur ni copie.";
+"Un fichier déposé dans Sur mon %@ › Switch Play › Games apparaît dans la Bibliothèque, sans sélecteur ni copie." = "Un fichier déposé dans Sur mon %@ › Switch Play › Games apparaît dans la Bibliothèque, sans sélecteur ni copie.";
 
 
 /* System/PartialBuild.swift */
 "Un jeu tourne : écarte ce build quand il sera fermé." = "Un jeu tourne : écarte ce build quand il sera fermé.";
 
 /* App/SiriShortcuts.swift */
-"Un lecteur exporté ne prépare pas de shaders : fais-le dans iBuilderNX." = "Un lecteur exporté ne prépare pas de shaders : fais-le dans iBuilderNX.";
+"Un lecteur exporté ne prépare pas de shaders : fais-le dans Switch Play." = "Un lecteur exporté ne prépare pas de shaders : fais-le dans Switch Play.";
 
 /* Library/GameSettingsCard.swift */
 "Un léger tap quand tu appuies sur un bouton à l'écran." = "Un léger tap quand tu appuies sur un bouton à l'écran.";
@@ -6837,7 +6837,7 @@
 "Un shader n'a pas pu être traduit" = "Un shader n'a pas pu être traduit";
 
 /* Engine/BackgroundTransfer.swift */
-"Un transfert ne s'est pas terminé : ouvre iBuilderNX pour le relancer." = "Un transfert ne s'est pas terminé : ouvre iBuilderNX pour le relancer.";
+"Un transfert ne s'est pas terminé : ouvre Switch Play pour le relancer." = "Un transfert ne s'est pas terminé : ouvre Switch Play pour le relancer.";
 
 /* Library/ExportSheet.swift */
 "Une construction est en cours : l'export attend qu'elle se termine (il lit le même dossier)." = "Une construction est en cours : l'export attend qu'elle se termine (il lit le même dossier).";
@@ -6879,7 +6879,7 @@
 "Upscaling MetalFX" = "Upscaling MetalFX";
 
 /* Settings/SettingsHome.swift */
-"Utile seulement pour jouer dans iBuilderNX : sans lui, un build s'exporte" = "Utile seulement pour jouer dans iBuilderNX : sans lui, un build s'exporte";
+"Utile seulement pour jouer dans Switch Play : sans lui, un build s'exporte" = "Utile seulement pour jouer dans Switch Play : sans lui, un build s'exporte";
 
 /* Settings/SFTPSetup.swift */
 "Utilisateur" = "Utilisateur";
@@ -7417,7 +7417,7 @@
 "i/s" = "i/s";
 
 /* App/SiriShortcuts.swift */
-"iBuilderNX s'ouvre sur la confirmation : rien n'est supprimé avant ton accord." = "iBuilderNX s'ouvre sur la confirmation : rien n'est supprimé avant ton accord.";
+"Switch Play s'ouvre sur la confirmation : rien n'est supprimé avant ton accord." = "Switch Play s'ouvre sur la confirmation : rien n'est supprimé avant ton accord.";
 
 /* Settings/SettingsHome.swift */
 "iCloud, NAS (SFTP), dossier" = "iCloud, NAS (SFTP), dossier";
@@ -7554,7 +7554,7 @@
 "le build ne tourne que si l'app reste ouverte (%lld : %@)" = "le build ne tourne que si l'app reste ouverte (%lld : %@)";
 
 /* Engine/BuildQueue.swift */
-"le fichier du jeu n'est plus dans iBuilderNX" = "le fichier du jeu n'est plus dans iBuilderNX";
+"le fichier du jeu n'est plus dans Switch Play" = "le fichier du jeu n'est plus dans Switch Play";
 
 /* Engine/SourceTransfers.swift */
 "le jeu" = "le jeu";
@@ -7668,7 +7668,7 @@
 "met en pause ou reprend le préchauffage des pipelines" = "met en pause ou reprend le préchauffage des pipelines";
 
 /* Engine/BuildQueue.swift */
-"mis en pause par iOS : reprend tout seul quand tu rouvres iBuilderNX" = "mis en pause par iOS : reprend tout seul quand tu rouvres iBuilderNX";
+"mis en pause par iOS : reprend tout seul quand tu rouvres Switch Play" = "mis en pause par iOS : reprend tout seul quand tu rouvres Switch Play";
 
 /* Library/Shelf.swift */
 "mise à jour" = "mise à jour";
@@ -8126,7 +8126,7 @@
 "« %@ » démarre tout seul quand l'%@ est tiède ou nominal (état actuel : %@)." = "« %@ » démarre tout seul quand l'%@ est tiède ou nominal (état actuel : %@).";
 
 /* App/SiriShortcuts.swift */
-"« %@ » est prêt à être exporté en IPA dans iBuilderNX." = "« %@ » est prêt à être exporté en IPA dans iBuilderNX.";
+"« %@ » est prêt à être exporté en IPA dans Switch Play." = "« %@ » est prêt à être exporté en IPA dans Switch Play.";
 
 /* Library/Shelf.swift */
 "« %@ » n'a pas pu être retiré : %@" = "« %@ » n'a pas pu être retiré : %@";
@@ -8178,7 +8178,7 @@
 "À construire" = "À construire";
 
 /* Library/ExportSheet.swift */
-"À importer dans l'app exportée (Fichiers › Sur mon %@ › iBuilderNX › Exports › %@) : avec ses boutons d'import." = "À importer dans l'app exportée (Fichiers › Sur mon %@ › iBuilderNX › Exports › %@) : avec ses boutons d'import.";
+"À importer dans l'app exportée (Fichiers › Sur mon %@ › Switch Play › Exports › %@) : avec ses boutons d'import." = "À importer dans l'app exportée (Fichiers › Sur mon %@ › Switch Play › Exports › %@) : avec ses boutons d'import.";
 
 /* Library/ShaderPrepViews.swift */
 "À préparer : %@ bibliothèques" = "À préparer : %@ bibliothèques";
@@ -8407,7 +8407,7 @@
 "Inclure le mot de passe dans l'IPA" = "Inclure le mot de passe dans l'IPA";
 "Réassemblage du moteur" = "Réassemblage du moteur";
 "Build en cours" = "Build en cours";
-"Ce fichier est incomplet : son export a été interrompu. Refais l'export dans iBuilderNX et garde l'app ouverte jusqu'au bout." = "Ce fichier est incomplet : son export a été interrompu. Refais l'export dans iBuilderNX et garde l'app ouverte jusqu'au bout.";
+"Ce fichier est incomplet : son export a été interrompu. Refais l'export dans Switch Play et garde l'app ouverte jusqu'au bout." = "Ce fichier est incomplet : son export a été interrompu. Refais l'export dans Switch Play et garde l'app ouverte jusqu'au bout.";
 "Garde l'app ouverte jusqu'au bout : l'écran reste allumé." = "Garde l'app ouverte jusqu'au bout : l'écran reste allumé.";
 "Préparation du pack de shaders… %lld %%" = "Préparation du pack de shaders… %lld %%";
 "Un autre pack de shaders est en préparation." = "Un autre pack de shaders est en préparation.";
@@ -8466,7 +8466,7 @@
 "2 Mo" = "2 Mo";
 "4 Mo" = "4 Mo";
 "met le compteur d'images du menu du jeu d'accord avec l'app" = "met le compteur d'images du menu du jeu d'accord avec l'app";
-"Ferme iBuilderNX puis rouvre-le pour lancer le jeu : après un build ou une partie, il a besoin d'une app qui vient d'être ouverte." = "Ferme iBuilderNX puis rouvre-le pour lancer le jeu : après un build ou une partie, il a besoin d'une app qui vient d'être ouverte.";
+"Ferme Switch Play puis rouvre-le pour lancer le jeu : après un build ou une partie, il a besoin d'une app qui vient d'être ouverte." = "Ferme Switch Play puis rouvre-le pour lancer le jeu : après un build ou une partie, il a besoin d'une app qui vient d'être ouverte.";
 "%@ ne peut pas démarrer : le moteur ne prend pas encore ce jeu en charge." = "%@ ne peut pas démarrer : le moteur ne prend pas encore ce jeu en charge.";
 "Ajoute une image entre deux quand le jeu tourne à 30 images/s : l'écran en montre 60. « Éco » cherche le mouvement avec le moteur vidéo ou le Neural Engine : beaucoup moins de travail pour le GPU, un peu plus de délai (expérimental)." = "Ajoute une image entre deux quand le jeu tourne à 30 images/s : l'écran en montre 60. « Éco » cherche le mouvement avec le moteur vidéo ou le Neural Engine : beaucoup moins de travail pour le GPU, un peu plus de délai (expérimental).";
 "Ajoute une image entre deux quand le jeu tourne à 30 images/s : l'écran en montre 60." = "Ajoute une image entre deux quand le jeu tourne à 30 images/s : l'écran en montre 60.";
@@ -8533,25 +8533,25 @@
 "Compte %lld" = "Compte %lld";
 "Shaders à mettre à jour" = "Shaders à mettre à jour";
 "Les shaders importés ne sont pas ceux de cette version du jeu : des objets peuvent manquer à l'écran. Importe le pack écrit avec cet export." = "Les shaders importés ne sont pas ceux de cette version du jeu : des objets peuvent manquer à l'écran. Importe le pack écrit avec cet export.";
-"Ce pack n'a pas été installé : le fichier est abîmé ou incomplet. Refais l'export dans iBuilderNX, puis importe le nouveau pack." = "Ce pack n'a pas été installé : le fichier est abîmé ou incomplet. Refais l'export dans iBuilderNX, puis importe le nouveau pack.";
+"Ce pack n'a pas été installé : le fichier est abîmé ou incomplet. Refais l'export dans Switch Play, puis importe le nouveau pack." = "Ce pack n'a pas été installé : le fichier est abîmé ou incomplet. Refais l'export dans Switch Play, puis importe le nouveau pack.";
 "Ce pack est celui d'une autre version du jeu : importe celui qui a été écrit avec cet export." = "Ce pack est celui d'une autre version du jeu : importe celui qui a été écrit avec cet export.";
 "Ce RomFS.img n'est pas celui de cette version du jeu : importe celui qui a été écrit avec cet export." = "Ce RomFS.img n'est pas celui de cette version du jeu : importe celui qui a été écrit avec cet export.";
 "Importer une sauvegarde…" = "Importer une sauvegarde…";
-"Pour continuer ta partie d'iBuilderNX : partage sa sauvegarde depuis la fiche du jeu, puis choisis ici ce fichier .zip. La sauvegarde actuelle est d'abord gardée en copie." = "Pour continuer ta partie d'iBuilderNX : partage sa sauvegarde depuis la fiche du jeu, puis choisis ici ce fichier .zip. La sauvegarde actuelle est d'abord gardée en copie.";
+"Pour continuer ta partie de Switch Play : partage sa sauvegarde depuis la fiche du jeu, puis choisis ici ce fichier .zip. La sauvegarde actuelle est d'abord gardée en copie." = "Pour continuer ta partie de Switch Play : partage sa sauvegarde depuis la fiche du jeu, puis choisis ici ce fichier .zip. La sauvegarde actuelle est d'abord gardée en copie.";
 "Bibliothèque de shaders incomplète" = "Bibliothèque de shaders incomplète";
 "Bibliothèque de shaders incomplète (%@ sur %@) : l'app exportée ne sait pas traduire les shaders qui manquent, des objets resteront invisibles en jeu. Touche d'abord « Reconstruire » sur la fiche du jeu : ce build la termine." = "Bibliothèque de shaders incomplète (%@ sur %@) : l'app exportée ne sait pas traduire les shaders qui manquent, des objets resteront invisibles en jeu. Touche d'abord « Reconstruire » sur la fiche du jeu : ce build la termine.";
 "Exporter quand même" = "Exporter quand même";
 "Mii et archives système" = "Mii et archives système";
-"Ceux que tu as importés dans iBuilderNX : utiles aux jeux qui montrent des Mii ou lisent les polices de la console." = "Ceux que tu as importés dans iBuilderNX : utiles aux jeux qui montrent des Mii ou lisent les polices de la console.";
+"Ceux que tu as importés dans Switch Play : utiles aux jeux qui montrent des Mii ou lisent les polices de la console." = "Ceux que tu as importés dans Switch Play : utiles aux jeux qui montrent des Mii ou lisent les polices de la console.";
 "La capture n'a pas pu être enregistrée." = "La capture n'a pas pu être enregistrée.";
 "Le jeu enregistre…" = "Le jeu enregistre…";
 "La file est terminée. Jeux non construits : %lld. Ouvre l'onglet Build." = "La file est terminée. Jeux non construits : %lld. Ouvre l'onglet Build.";
 "Ferme cette app puis rouvre-la pour lancer le jeu : après une partie, il a besoin d'une app qui vient d'être ouverte." = "Ferme cette app puis rouvre-la pour lancer le jeu : après une partie, il a besoin d'une app qui vient d'être ouverte.";
 "Changement de programme dans la collection : ferme cette app puis rouvre-la pour lancer le jeu choisi." = "Changement de programme dans la collection : ferme cette app puis rouvre-la pour lancer le jeu choisi.";
-"Ce jeu n'a pas ses shaders : réexporte-le depuis iBuilderNX." = "Ce jeu n'a pas ses shaders : réexporte-le depuis iBuilderNX.";
-"Le moteur n'a pas pu démarrer : relance le jeu, ou réexporte-le depuis iBuilderNX si cela continue." = "Le moteur n'a pas pu démarrer : relance le jeu, ou réexporte-le depuis iBuilderNX si cela continue.";
-"Le jeu n'a pas pu démarrer (code %d) : réexporte-le depuis iBuilderNX si cela se répète." = "Le jeu n'a pas pu démarrer (code %d) : réexporte-le depuis iBuilderNX si cela se répète.";
-"Le jeu de cette app est absent ou abîmé : réexporte-le depuis iBuilderNX." = "Le jeu de cette app est absent ou abîmé : réexporte-le depuis iBuilderNX.";
+"Ce jeu n'a pas ses shaders : réexporte-le depuis Switch Play." = "Ce jeu n'a pas ses shaders : réexporte-le depuis Switch Play.";
+"Le moteur n'a pas pu démarrer : relance le jeu, ou réexporte-le depuis Switch Play si cela continue." = "Le moteur n'a pas pu démarrer : relance le jeu, ou réexporte-le depuis Switch Play si cela continue.";
+"Le jeu n'a pas pu démarrer (code %d) : réexporte-le depuis Switch Play si cela se répète." = "Le jeu n'a pas pu démarrer (code %d) : réexporte-le depuis Switch Play si cela se répète.";
+"Le jeu de cette app est absent ou abîmé : réexporte-le depuis Switch Play." = "Le jeu de cette app est absent ou abîmé : réexporte-le depuis Switch Play.";
 "Le jeu s'arrête et tu reviens à l'accueil de l'app. Pour rejouer ensuite, il faudra la fermer puis la rouvrir." = "Le jeu s'arrête et tu reviens à l'accueil de l'app. Pour rejouer ensuite, il faudra la fermer puis la rouvrir.";
 "Archive GPU : %@ Mo" = "Archive GPU : %@ Mo";
 "refait les sorties audio quand iOS relance son service audio" = "refait les sorties audio quand iOS relance son service audio";
@@ -8589,8 +8589,8 @@
 "Les autres programmes du jeu restent liés à son fichier : importe-le aussi dans l'app exportée (avec prod.keys pour un .nsp ou un .xci)." = "Les autres programmes du jeu restent liés à son fichier : importe-le aussi dans l'app exportée (avec prod.keys pour un .nsp ou un .xci).";
 "Ce jeu est une collection : l'app exportée n'emporte que son programme principal, les autres jeux du menu n'y démarrent pas." = "Ce jeu est une collection : l'app exportée n'emporte que son programme principal, les autres jeux du menu n'y démarrent pas.";
 "Bibliothèque de shaders incomplète : l'app exportée ne sait pas traduire les shaders qui manquent, des objets resteront invisibles en jeu. Touche d'abord « Reconstruire » sur la fiche du jeu : ce build la termine." = "Bibliothèque de shaders incomplète : l'app exportée ne sait pas traduire les shaders qui manquent, des objets resteront invisibles en jeu. Touche d'abord « Reconstruire » sur la fiche du jeu : ce build la termine.";
-"Jouer dans iBuilderNX" = "Jouer dans iBuilderNX";
-"Sa mise à jour ou ses DLC restent dans Fichiers › iBuilderNX › games (%@)." = "Sa mise à jour ou ses DLC restent dans Fichiers › iBuilderNX › games (%@).";
+"Jouer dans Switch Play" = "Jouer dans Switch Play";
+"Sa mise à jour ou ses DLC restent dans Fichiers › Switch Play › games (%@)." = "Sa mise à jour ou ses DLC restent dans Fichiers › Switch Play › games (%@).";
 "« %@ » : le build s'est arrêté, la raison est dans l'onglet Build." = "« %@ » : le build s'est arrêté, la raison est dans l'onglet Build.";
 "Captures" = "Captures";
 "Aucune capture pour l'instant. Pendant la partie, ouvre la barre en haut de l'écran, puis touche « Capture »." = "Aucune capture pour l'instant. Pendant la partie, ouvre la barre en haut de l'écran, puis touche « Capture ».";

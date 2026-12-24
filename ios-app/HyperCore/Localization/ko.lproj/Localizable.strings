@@ -20,7 +20,7 @@
 "%@ : aucun contenu additionnel dedans (ce n'est pas un fichier de DLC)." = "%@: 추가 콘텐츠가 없습니다(DLC 파일이 아닙니다).";
 "%@ : clonage impossible (%@) et trop gros pour être copié" = "%@: 복제에 실패했고(%@) 복사하기에는 너무 큽니다";
 "%@ : erreur %d (%@)" = "%@: 오류 %d (%@)";
-"%@ : iOS a mis le build en pause, il reprend tout seul quand tu rouvres iBuilderNX." = "%@: iOS가 빌드를 일시 중지했습니다. iBuilderNX를 다시 열면 자동으로 재개됩니다.";
+"%@ : iOS a mis le build en pause, il reprend tout seul quand tu rouvres Switch Play." = "%@: iOS가 빌드를 일시 중지했습니다. Switch Play를 다시 열면 자동으로 재개됩니다.";
 "%@ : prêt à jouer." = "%@: 플레이할 준비가 되었습니다.";
 "%@ : étape 2 terminée, appuie pour continuer les shaders." = "%@: 2단계가 끝났습니다. 탭하여 셰이더를 계속 진행하세요.";
 "%@ Go" = "%@ GB";
@@ -41,7 +41,7 @@
 "%@ n'apparaît plus dans la bibliothèque. Rien n'est supprimé, ni là-bas ni ici." = "%@이(가) 더 이상 라이브러리에 표시되지 않습니다. 거기서도 여기서도 아무것도 삭제되지 않습니다.";
 "%@ n'apparaît plus dans la bibliothèque. Rien n'est supprimé, ni là-bas ni ici. Le mot de passe ou la clé est effacé du Trousseau." = "%@이(가) 더 이상 라이브러리에 표시되지 않습니다. 거기서도 여기서도 아무것도 삭제되지 않습니다. 암호 또는 키는 키체인에서 삭제됩니다.";
 "%@ ne part jamais de l'%@ : envoi refusé." = "%@은(는) %@ 밖으로 나가지 않습니다: 업로드가 거부되었습니다.";
-"%@ ne s'est pas terminé : ouvre iBuilderNX pour voir pourquoi." = "%@ 완료되지 않았습니다. iBuilderNX를 열어 이유를 확인하세요.";
+"%@ ne s'est pas terminé : ouvre Switch Play pour voir pourquoi." = "%@ 완료되지 않았습니다. Switch Play를 열어 이유를 확인하세요.";
 "%@ résultats" = "%@개 일치";
 "%@ seront libérés. Cette version ne pourra être réinstallée qu'avec son fichier .ibhost. Irréversible." = "%@ 공간이 확보됩니다. 이 버전은 .ibhost 파일로만 다시 설치할 수 있습니다. 이 동작은 취소할 수 없습니다.";
 "%@ seront supprimés de cet %@. Cela ne peut pas être annulé." = "%@이(가) 이 %@에서 삭제됩니다. 이 동작은 취소할 수 없습니다.";
@@ -389,7 +389,7 @@
 "Aucun transfert ni jeu distant" = "전송 또는 원격 게임 없음";
 "Aucun éditeur de confiance pour l'instant : à l'installation d'un moteur, son éditeur te sera présenté (empreinte) et tu décideras de lui faire confiance ou non." = "아직 신뢰하는 배급사가 없습니다. 엔진을 설치할 때 배급사(지문)가 표시되며, 신뢰할지 직접 결정합니다.";
 "Aucune" = "없음";
-"Aucune NAS dans cette app. Dans iBuilderNX, ouvre « Exporter en IPA », choisis ta NAS dans « Sauvegarde NAS », puis réexporte le jeu." = "이 앱에 NAS가 없습니다. iBuilderNX에서 ‘IPA로 내보내기’를 열고 ‘NAS 백업’에서 NAS를 선택한 다음 게임을 다시 내보내세요.";
+"Aucune NAS dans cette app. Dans Switch Play, ouvre « Exporter en IPA », choisis ta NAS dans « Sauvegarde NAS », puis réexporte le jeu." = "이 앱에 NAS가 없습니다. Switch Play에서 ‘IPA로 내보내기’를 열고 ‘NAS 백업’에서 NAS를 선택한 다음 게임을 다시 내보내세요.";
 "Aucune NAS prête : saisis son mot de passe d'abord." = "준비된 NAS 없음: 먼저 암호를 입력하세요.";
 "Aucune action" = "동작 없음";
 "Aucune combinaison essayée n'a tenu %lld s en %lld essais. Tes réglages d'origine sont remis." = "테스트 %2$lld회 중 %1$lld초 동안 지속된 조합이 없습니다. 원래 설정으로 복원됩니다.";
@@ -421,7 +421,7 @@
 "Avancé" = "고급";
 "Avant de jouer" = "플레이하기 전에";
 "Avec DirectArchive un .nsp, .xci ou .nsz est lu en place : son fichier est le jeu, il n'est jamais remplacé par un fichier vide. Pour libérer l'extraction ou le cache, les deux boutons ci-dessus restent les tiens." = "DirectArchive에서는 .nsp, .xci 또는 .nsz를 제자리에서 읽습니다. 해당 파일이 곧 게임이며 빈 파일로 대체되지 않습니다. 추출 데이터나 캐시를 비우려면 위의 두 버튼을 사용하세요.";
-"Avec cette signature (FlareStore), iOS refuse d'ouvrir un dossier sur place. Dépose les jeux dans Fichiers › iBuilderNX › games, ou utilise le NAS SFTP." = "이 서명(FlareStore)에서는 iOS가 폴더를 제자리에서 여는 것을 거부합니다. 게임을 파일 › iBuilderNX › games에 두거나 SFTP NAS를 사용하세요.";
+"Avec cette signature (FlareStore), iOS refuse d'ouvrir un dossier sur place. Dépose les jeux dans Fichiers › Switch Play › games, ou utilise le NAS SFTP." = "이 서명(FlareStore)에서는 iOS가 폴더를 제자리에서 여는 것을 거부합니다. 게임을 파일 › Switch Play › games에 두거나 SFTP NAS를 사용하세요.";
 "Avec plusieurs manettes : une manette devient un joueur quand tu appuies sur un de ses boutons. « Non » : chaque manette reçoit un numéro de joueur dès sa connexion." = "컨트롤러가 여러 개인 경우: 버튼을 누르면 해당 컨트롤러가 플레이어가 됩니다. ‘아니요’: 각 컨트롤러는 연결되는 즉시 플레이어 번호를 받습니다.";
 "Avec un mode MetalFX : remplace l'agrandissement par sa version temporelle. Les jeux Switch ne donnent pas leurs mouvements : traînées possibles quand ça bouge." = "MetalFX 모드와 함께: 업스케일링을 시간적 버전으로 대체합니다. Switch 게임은 움직임 정보를 제공하지 않으므로 움직일 때 잔상이 생길 수 있습니다.";
 "BC1" = "BC1";
@@ -518,7 +518,7 @@
 "Ce jeu se lance encore avec son moteur d'origine. Reconstruis-le pour profiter des corrections du nouveau moteur." = "이 게임은 여전히 원래 엔진으로 실행됩니다. 새 엔진의 수정 사항을 받으려면 다시 빌드하세요.";
 "Ce jeu suit la disposition de tous les jeux. « Enregistrer » lui en donne une à lui." = "이 게임은 모든 게임 공통 레이아웃을 사용합니다. ‘저장’을 누르면 이 게임만의 레이아웃이 만들어집니다.";
 "Ce jeu tournera sans %@. Tu pourras le réactiver dans ses réglages." = "이 게임은 %@ 없이 실행됩니다. 게임 설정에서 다시 켤 수 있습니다.";
-"Ce lecteur exporté ne gère pas le stockage de la bibliothèque : ouvre iBuilderNX." = "내보낸 이 플레이어는 라이브러리 저장 공간을 관리하지 않습니다. iBuilderNX를 여세요.";
+"Ce lecteur exporté ne gère pas le stockage de la bibliothèque : ouvre Switch Play." = "내보낸 이 플레이어는 라이브러리 저장 공간을 관리하지 않습니다. Switch Play를 여세요.";
 "Ce pack est celui d'un autre jeu : il faut « %@.shaders.tar »." = "이 팩은 다른 게임용입니다. 이름이 ‘%@.shaders.tar’여야 합니다.";
 "Ce pack ne s'installe pas : un profil déjà installé est plus récent, ou de la même révision au contenu différent. Rien n'est écrit, tout ou rien." = "이 팩은 설치되지 않습니다. 이미 설치된 프로필이 더 최신이거나, 같은 리비전이지만 내용이 다릅니다. 아무것도 기록되지 않습니다(전부 또는 전무).";
 "Ce plantage a déjà été corrigé en désactivant %@ : appliquer ?" = "이 충돌은 %@을(를) 끄면 이미 해결되었습니다. 적용할까요?";
@@ -549,7 +549,7 @@
 "Cet export est volumineux" = "이 내보내기는 용량이 큽니다";
 "Cet écran va à 120 Hz : 40 images par seconde y sont régulières (une image sur trois) et chauffent moins que 60." = "이 화면은 120Hz로 동작합니다. 여기서는 초당 40프레임이 안정적이며(3프레임당 1프레임) 60보다 발열이 적습니다.";
 "Cette app est un lecteur exporté : il n'y a rien à exporter." = "이 앱은 내보낸 플레이어이므로 내보낼 항목이 없습니다.";
-"Cette app ne peut pas les traduire elle-même. Le fichier « %@.shaders.tar » est dans iBuilderNX : Fichiers › Sur mon %@ › iBuilderNX › Exports › %@. Importe-le ici." = "이 앱은 직접 변환할 수 없습니다. ‘%@.shaders.tar’ 파일은 iBuilderNX의 파일 › 나의 %@ › iBuilderNX › Exports › %@에 있습니다. 여기로 가져오세요.";
+"Cette app ne peut pas les traduire elle-même. Le fichier « %@.shaders.tar » est dans Switch Play : Fichiers › Sur mon %@ › Switch Play › Exports › %@. Importe-le ici." = "이 앱은 직접 변환할 수 없습니다. ‘%@.shaders.tar’ 파일은 Switch Play의 파일 › 나의 %@ › Switch Play › Exports › %@에 있습니다. 여기로 가져오세요.";
 "Cette empreinte commence ou finit comme celle de « %@ » sans être la même. C'est typique d'une clé fabriquée pour ressembler à une autre quand on ne regarde que les extrémités : compare l'empreinte ENTIÈRE." = "이 지문은 “%@”의 지문과 처음 또는 끝이 비슷하지만 같지 않습니다. 양 끝만 확인할 때 다른 키처럼 보이게 만든 키에서 흔히 나타나므로, 지문 전체를 비교하세요.";
 "Cette installation ne permet pas l'ouverture sur place" = "이 설치에서는 제자리에서 열 수 없습니다";
 "Chaleur max : %@ → %@" = "최고 발열: %@ → %@";
@@ -581,7 +581,7 @@
 "Choisis ce qui est téléchargé avec le jeu. Le reste reste sur le NAS : « Ajouter mise à jour ou DLC… » le propose plus tard." = "게임과 함께 다운로드할 항목을 선택하세요. 나머지는 NAS에 남아 있으며 나중에 ‘업데이트 또는 DLC 추가…’에서 제공됩니다.";
 "Choisis ce qui est téléchargé pour ce jeu depuis le NAS." = "NAS에서 이 게임용으로 다운로드할 항목을 선택하세요.";
 "Choisis la clé privée : l'identification a changé." = "개인 키를 선택하세요: 인증 방법이 변경되었습니다.";
-"Choisis un dossier dans l'app Fichiers (iCloud Drive, Drive, Dropbox ou partage SMB). iBuilderNX garde un signet, lit le dossier et deux niveaux de sous-dossiers, et copie un jeu à la demande." = "파일 앱의 폴더(iCloud Drive, Drive, Dropbox 또는 SMB 공유)를 선택하세요. iBuilderNX는 북마크를 유지하고, 폴더와 두 단계의 하위 폴더를 읽으며, 필요할 때 게임을 복사합니다.";
+"Choisis un dossier dans l'app Fichiers (iCloud Drive, Drive, Dropbox ou partage SMB). Switch Play garde un signet, lit le dossier et deux niveaux de sous-dossiers, et copie un jeu à la demande." = "파일 앱의 폴더(iCloud Drive, Drive, Dropbox 또는 SMB 공유)를 선택하세요. Switch Play는 북마크를 유지하고, 폴더와 두 단계의 하위 폴더를 읽으며, 필요할 때 게임을 복사합니다.";
 "Choix du moteur" = "엔진 선택";
 "Cible 40 i/s" = "목표 40fps";
 "Cibles de profondeur sans mémoire RAM et fusion MSAA (DM_NVN_MEMLESS=1, DM_NVN_MS_FUSE=1)." = "Memoryless 깊이 타깃 및 MSAA 리졸브 융합(DM_NVN_MEMLESS=1, DM_NVN_MS_FUSE=1).";
@@ -617,7 +617,7 @@
 "Comparer avec la précédente" = "이전 항목과 비교";
 "Comparer avec la sauvegarde actuelle" = "현재 저장 데이터와 비교";
 "Compatibilité & Profils" = "호환성 및 프로필";
-"Compatibilité iBuilderNX vs NXNative" = "iBuilderNX와 NXNative 호환성 비교";
+"Compatibilité Switch Play vs NXNative" = "Switch Play와 NXNative 호환성 비교";
 "Compatible" = "호환";
 "Compatible SideStore (< 4 Go)" = "SideStore 준비됨 (< 4 GB)";
 "Compilateur AIR" = "AIR 컴파일러";
@@ -701,10 +701,10 @@
 "DLC" = "DLC";
 "DM_GUEST_FILE=0 (env.txt) garde la mémoire du jeu en RAM : %@ avec le moteur pour %@ libres, il risque d'être fermé par iOS." = "DM_GUEST_FILE=0(env.txt)은 게임 메모리를 RAM에 유지합니다. 엔진 포함 %@, 여유 %@이므로 iOS가 종료할 수 있습니다.";
 "DM_GUEST_FILE=1 (env.txt) : la mémoire du jeu est dans des fichiers sur le stockage." = "DM_GUEST_FILE=1(env.txt): 게임 메모리가 저장 공간의 파일에 있습니다.";
-"Dans Fichiers, touche longuement le jeu, Partager, iBuilderNX : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble." = "파일 앱에서 게임을 길게 누르고 공유, iBuilderNX를 선택하세요. 복사 없이 제자리에서 추가됩니다. 여러 파일(게임, 업데이트, DLC)을 함께 공유할 수 있습니다.";
+"Dans Fichiers, touche longuement le jeu, Partager, Switch Play : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble." = "파일 앱에서 게임을 길게 누르고 공유, Switch Play를 선택하세요. 복사 없이 제자리에서 추가됩니다. 여러 파일(게임, 업데이트, DLC)을 함께 공유할 수 있습니다.";
 "Dans iCloud, pas encore téléchargé" = "iCloud에 있음, 아직 다운로드되지 않음";
-"Dans Fichiers › iBuilderNX › Exports › %@." = "파일 › iBuilderNX › Exports › %@.";
-"Dans l'app Fichiers › Sur mon %@ › iBuilderNX › Exports › %@. iBuilderNX les y écrit à l'export de cet IPA." = "파일 앱 › 나의 %@ › iBuilderNX › Exports › %@에 있습니다. 이 IPA를 내보낼 때 iBuilderNX가 그곳에 기록합니다.";
+"Dans Fichiers › Switch Play › Exports › %@." = "파일 › Switch Play › Exports › %@.";
+"Dans l'app Fichiers › Sur mon %@ › Switch Play › Exports › %@. Switch Play les y écrit à l'export de cet IPA." = "파일 앱 › 나의 %@ › Switch Play › Exports › %@에 있습니다. 이 IPA를 내보낼 때 Switch Play가 그곳에 기록합니다.";
 "Dans la file" = "대기열에 있음";
 "Dans le Keychain" = "키체인에 있음";
 "Dans le cloud" = "클라우드에 있음";
@@ -773,7 +773,7 @@
 "Déplacé dans imports/ (instantané)" = "imports/로 이동됨(즉시)";
 "Dépôt de packs de shaders (.shaders.tar)" = "셰이더 팩 저장소(.shaders.tar)";
 "Désactivé" = "꺼짐";
-"Désactivé : Quitter arrête le jeu et te ramène dans iBuilderNX (rouvrir l'app pour lancer un autre jeu). Activé : Quitter ferme l'app, comme avant." = "꺼짐: 종료하면 게임이 중지되고 iBuilderNX로 돌아옵니다(다른 게임을 시작하려면 앱을 다시 여세요). 켜짐: 종료하면 이전처럼 앱이 닫힙니다.";
+"Désactivé : Quitter arrête le jeu et te ramène dans Switch Play (rouvrir l'app pour lancer un autre jeu). Activé : Quitter ferme l'app, comme avant." = "꺼짐: 종료하면 게임이 중지되고 Switch Play로 돌아옵니다(다른 게임을 시작하려면 앱을 다시 여세요). 켜짐: 종료하면 이전처럼 앱이 닫힙니다.";
 "Désépingler" = "고정 해제";
 "Détail des textures (LOD)" = "텍스처 디테일 (LOD)";
 "Détails" = "세부 정보";
@@ -848,7 +848,7 @@
 "Estimation indicative, pas une mesure" = "대략적인 추정치이며 측정값이 아닙니다";
 "Estimations d'impact des réglages" = "설정 영향 추정";
 "Exclut l'image RomFS.img de l'IPA pour réduire fortement sa taille (utile pour les gros jeux comme Fast Fusion). L'app exportée te proposera d'importer RomFS.img au premier lancement." = "IPA에서 RomFS.img 이미지를 제외해 크기를 크게 줄입니다(Fast Fusion 같은 대용량 게임에 유용). 내보낸 앱은 처음 실행할 때 RomFS.img 가져오기를 제안합니다.";
-"Exclut la bibliothèque de shaders précompilés de l'IPA pour passer sous la limite des 4 Go. Le pack « %@.shaders.tar » est écrit à côté de l'IPA, dans Fichiers › iBuilderNX › Exports › %@ : importe-le dans l'app exportée avant de jouer." = "4 GB 제한을 넘지 않도록 사전 컴파일된 셰이더 라이브러리를 IPA에서 제외합니다. ‘%@.shaders.tar’ 팩은 IPA 옆의 파일 › iBuilderNX › Exports › %@에 저장됩니다. 플레이하기 전에 내보낸 앱으로 가져오세요.";
+"Exclut la bibliothèque de shaders précompilés de l'IPA pour passer sous la limite des 4 Go. Le pack « %@.shaders.tar » est écrit à côté de l'IPA, dans Fichiers › Switch Play › Exports › %@ : importe-le dans l'app exportée avant de jouer." = "4 GB 제한을 넘지 않도록 사전 컴파일된 셰이더 라이브러리를 IPA에서 제외합니다. ‘%@.shaders.tar’ 팩은 IPA 옆의 파일 › Switch Play › Exports › %@에 저장됩니다. 플레이하기 전에 내보낸 앱으로 가져오세요.";
 "Expiration du profil" = "프로필 만료";
 "Export" = "내보내기";
 "Export IPA" = "IPA 내보내기";
@@ -868,7 +868,7 @@
 "Exports/%@/" = "Exports/%@/";
 "Exporté le" = "내보낸 날짜";
 "Exporté pour JKSV : JKSV/%@/%@ (%@). Copie le dossier JKSV d'Exports sur la carte SD." = "JKSV용으로 내보냄: JKSV/%@/%@ (%@). Exports의 JKSV 폴더를 SD 카드로 복사하세요.";
-"Exportée : %@ (Fichiers › iBuilderNX › Exports)" = "내보냄: %@ (파일 › iBuilderNX › Exports)";
+"Exportée : %@ (Fichiers › Switch Play › Exports)" = "내보냄: %@ (파일 › Switch Play › Exports)";
 "Expérimental" = "실험적";
 "Expérimental (build)" = "실험적(빌드)";
 "Expérimental : force le filtrage mipmap Nearest sur les surfaces 3D pour diviser par 2 les lectures de textures." = "실험적: 3D 표면에 Nearest 밉맵 필터링을 강제해 텍스처 읽기를 절반으로 줄입니다.";
@@ -891,7 +891,7 @@
 "Faire confiance et se connecter" = "신뢰 및 연결";
 "Faire confiance à cet éditeur ?" = "이 게시자를 신뢰하시겠습니까?";
 "Faire une copie" = "복사본 만들기";
-"Fait avec iBuilderNX" = "iBuilderNX로 제작됨";
+"Fait avec Switch Play" = "Switch Play로 제작됨";
 "Ferme puis rouvre l'app pour changer de langue." = "언어를 변경하려면 앱을 닫았다가 다시 여세요.";
 "Fermer" = "닫기";
 "Fermer l'app en quittant un jeu" = "게임 종료 시 앱 닫기";
@@ -1025,7 +1025,7 @@
 "Inclure le mot de passe" = "비밀번호 포함";
 "Incompatible" = "호환되지 않음";
 "Index léger seul : place le jeu et prod.keys dans l'app exportée." = "경량 인덱스만 포함: 게임과 prod.keys는 내보낸 앱에 직접 넣으세요.";
-"Indique le nom du jeu construit dont les fichiers sont en place pour l'export IPA dans iBuilderNX." = "iBuilderNX에서 IPA 내보내기를 위해 파일이 준비된 빌드 게임의 이름을 알려줍니다.";
+"Indique le nom du jeu construit dont les fichiers sont en place pour l'export IPA dans Switch Play." = "Switch Play에서 IPA 내보내기를 위해 파일이 준비된 빌드 게임의 이름을 알려줍니다.";
 "Indisponible" = "사용할 수 없음";
 "Indisponible : %@" = "사용할 수 없음: %@";
 "Indisponible ici" = "여기서는 사용할 수 없음";
@@ -1036,8 +1036,8 @@
 "Installer un moteur…" = "엔진 설치…";
 "Installé" = "설치됨";
 "Interpolation MetalFX (expérimental)" = "MetalFX 보간(실험적)";
-"Intégré iBuilderNX" = "iBuilderNX에 내장됨";
-"Intégrés iBuilderNX" = "iBuilderNX에 내장됨";
+"Intégré Switch Play" = "Switch Play에 내장됨";
+"Intégrés Switch Play" = "Switch Play에 내장됨";
 "Je serai prévenu" = "알림을 받겠습니다";
 "Jeu" = "게임";
 "Jeu absent : %@" = "게임 없음: %@";
@@ -1089,7 +1089,7 @@
 "La partie précédente avait été interrompue : rien ne repart tout seul, pour éviter une boucle." = "이전 세션이 중단되었습니다. 반복을 피하기 위해 아무것도 자동으로 다시 시작되지 않습니다.";
 "La préparation de ce jeu s'est arrêtée : voir le log." = "이 게임의 준비가 중단되었습니다. 로그를 확인하세요.";
 "La préparation des shaders ne s'arrête pas : ferme cet écran et réessaie dans un instant." = "셰이더 준비가 멈추지 않습니다. 이 화면을 닫고 잠시 후 다시 시도하세요.";
-"La préparation des shaders s'est arrêtée : ouvre iBuilderNX pour voir pourquoi." = "셰이더 준비가 중단되었습니다. iBuilderNX를 열어 이유를 확인하세요.";
+"La préparation des shaders s'est arrêtée : ouvre Switch Play pour voir pourquoi." = "셰이더 준비가 중단되었습니다. Switch Play를 열어 이유를 확인하세요.";
 "La recherche est terminée." = "검색이 끝났습니다.";
 "La résolution de télé que le jeu croit avoir en mode Dock. Plus haut : plus de pixels, plus lent et plus chaud." = "독 모드일 때 게임이 가진 것으로 인식하는 TV 해상도입니다. 높을수록 픽셀이 많아지고 느려지며 더 뜨거워집니다.";
 "La sauvegarde actuelle devient ce profil. Elle n'est pas modifiée." = "현재 저장이 이 프로필이 됩니다. 저장은 변경되지 않습니다.";
@@ -1153,7 +1153,7 @@
 "Le jeu n'a pas démarré" = "게임이 시작되지 않았습니다";
 "Le jeu n'a pas pu démarrer (code %d) : relance un build si cela se répète." = "게임을 시작하지 못했습니다(코드 %d). 계속 발생하면 빌드를 다시 실행하세요.";
 "Le jeu n'a pas pu être préparé : %@" = "게임을 준비하지 못했습니다: %@";
-"Le jeu n'est pas dans cette app : réexporte-le depuis iBuilderNX." = "게임이 이 앱에 없습니다. iBuilderNX에서 다시 내보내세요.";
+"Le jeu n'est pas dans cette app : réexporte-le depuis Switch Play." = "게임이 이 앱에 없습니다. Switch Play에서 다시 내보내세요.";
 "Le jeu peut utiliser %@ et le moteur environ %@ de plus, pour %@ donnés à l'app : sa mémoire passera dans des fichiers sur le stockage (plus lent, jusqu'à %@ d'espace)." = "앱에 %3$@을(를) 할당하면 게임은 %1$@, 엔진은 약 %2$@를 더 사용할 수 있습니다. 게임 메모리는 저장 공간의 파일로 이동합니다(더 느리며 최대 %4$@ 사용).";
 "Le jeu peut utiliser jusqu'à %@, l'app dispose de %@." = "게임은 최대 %@까지 사용할 수 있으며, 앱은 %@를 가지고 있습니다.";
 "Le jeu plante de la même façon sans aucun réglage expérimental : ils n'en sont pas la cause. Tes réglages d'origine sont remis." = "실험적 설정 없이도 게임이 같은 방식으로 충돌하므로 원인이 아닙니다. 원래 설정이 복원되었습니다.";
@@ -1161,7 +1161,7 @@
 "Le jeu réserve %@ d'adresses d'un seul tenant, cet %@ n'en a que %@ : il s'arrêtera probablement au démarrage (il faut une app signée avec l'adressage étendu)." = "게임이 연속된 주소 %1$@를 예약하지만 이 %2$@에는 %3$@만 있습니다. 시작 시 멈출 가능성이 높습니다(확장 주소 지정으로 서명된 앱이 필요).";
 "Le jeu s'affiche sur la TV" = "게임이 TV에 표시됩니다";
 "Le jeu s'arrête et l'app se ferme : iOS ne laisse pas une app se relancer seule. Un nouveau lancement repart du build déjà fait." = "게임이 중지되고 앱이 닫힙니다. iOS는 앱이 스스로 다시 실행하도록 허용하지 않습니다. 새로 실행하면 이미 만든 빌드에서 다시 시작합니다.";
-"Le jeu s'arrête et tu reviens dans iBuilderNX. Pour lancer un autre jeu ensuite, il faudra fermer puis rouvrir l'app." = "게임이 중지되고 iBuilderNX로 돌아갑니다. 이후 다른 게임을 시작하려면 앱을 닫았다가 다시 여세요.";
+"Le jeu s'arrête et tu reviens dans Switch Play. Pour lancer un autre jeu ensuite, il faudra fermer puis rouvrir l'app." = "게임이 중지되고 Switch Play로 돌아갑니다. 이후 다른 게임을 시작하려면 앱을 닫았다가 다시 여세요.";
 "Le jeu s'est arrêté avant d'afficher une image." = "게임이 화면을 표시하기 전에 중지되었습니다.";
 "Le jeu s'est arrêté de lui-même (svcExitProcess), ce n'est pas un plantage de l'app." = "게임이 스스로 종료되었습니다(svcExitProcess). 앱 충돌이 아닙니다.";
 "Le jeu utilise des adresses jusqu'à %@ dans sa région et le moteur ne peut lui en donner que %@ ici : il s'arrêtera probablement au démarrage." = "게임이 자체 영역에서 최대 %@까지의 주소를 사용하지만 엔진은 여기서 %@만 줄 수 있습니다. 시작 시 멈출 가능성이 높습니다.";
@@ -1184,7 +1184,7 @@
 "Le moteur n'a pas pu être examiné (réponse illisible)." = "엔진을 검사할 수 없었습니다(읽을 수 없는 응답).";
 "Le moteur n'a pas pu être examiné ; la raison est dans les logs." = "엔진을 검사할 수 없었습니다. 이유는 로그에 있습니다.";
 "Le moteur à installer n'est plus là : recommence." = "설치할 엔진이 없어졌습니다. 처음부터 다시 시작하세요.";
-"Le pack de shaders est installé mais ce jeu n'y trouve pas sa bibliothèque : refais le pack avec la même version d'iBuilderNX." = "셰이더 팩이 설치되었지만 이 게임이 그 안에서 라이브러리를 찾지 못합니다. 같은 버전의 iBuilderNX로 팩을 다시 만드세요.";
+"Le pack de shaders est installé mais ce jeu n'y trouve pas sa bibliothèque : refais le pack avec la même version de Switch Play." = "셰이더 팩이 설치되었지만 이 게임이 그 안에서 라이브러리를 찾지 못합니다. 같은 버전의 Switch Play로 팩을 다시 만드세요.";
 "Le pack de shaders n'a pas pu être installé (%d)." = "셰이더 팩을 설치할 수 없습니다(%d).";
 "Le pack « %@.shaders.tar » est dans cette app : installe-le." = "‘%@.shaders.tar’ 팩이 이 앱에 있습니다. 설치하세요.";
 "Le premier lancement compilera les shaders pendant que tu joues : l'image peut se figer plusieurs minutes." = "처음 실행하면 플레이하는 동안 셰이더를 컴파일합니다. 화면이 몇 분 동안 멈출 수 있습니다.";
@@ -1218,8 +1218,8 @@
 "Les fichiers du jeu ne sont pas dans cet export : importe %@ avec le bouton d'import de cette app." = "이 내보내기에는 게임 파일이 없습니다. 이 앱의 가져오기 버튼으로 %@을(를) 가져오세요.";
 "Les jeux (.nsp, .xci, .nsz, .nup) de ces sources s'affichent dans la bibliothèque, grisés tant que tu ne les as pas téléchargés. Rien n'est contacté tant que tu n'ajoutes rien." = "이 소스의 게임(.nsp, .xci, .nsz, .nup)은 라이브러리에 표시되며 다운로드할 때까지 흐리게 보입니다. 무언가를 추가하기 전에는 아무 곳에도 연결하지 않습니다.";
 "Les logs récents ne montrent aucune des causes que l'app sait reconnaître. « Logs » les exporte si le problème persiste." = "최근 로그에는 앱이 인식할 수 있는 원인이 없습니다. 문제가 계속되면 ‘로그’로 내보내세요.";
-"Les notifications sont désactivées pour iBuilderNX. Active-les dans les Réglages iOS pour être prévenu à la fin d'un build." = "iBuilderNX의 알림이 꺼져 있습니다. 빌드가 끝날 때 알림을 받으려면 iOS 설정에서 켜세요.";
-"Les patchs de code (exefs) ne s'appliquent pas dans une app exportée : seuls les fichiers RomFS et les cheats sont pris en compte. Ajoute-les dans iBuilderNX puis réexporte." = "코드 패치(exefs)는 내보낸 앱에 적용되지 않으며 RomFS 파일과 치트만 사용됩니다. iBuilderNX에서 추가한 다음 다시 내보내세요.";
+"Les notifications sont désactivées pour Switch Play. Active-les dans les Réglages iOS pour être prévenu à la fin d'un build." = "Switch Play의 알림이 꺼져 있습니다. 빌드가 끝날 때 알림을 받으려면 iOS 설정에서 켜세요.";
+"Les patchs de code (exefs) ne s'appliquent pas dans une app exportée : seuls les fichiers RomFS et les cheats sont pris en compte. Ajoute-les dans Switch Play puis réexporte." = "코드 패치(exefs)는 내보낸 앱에 적용되지 않으며 RomFS 파일과 치트만 사용됩니다. Switch Play에서 추가한 다음 다시 내보내세요.";
 "Les programmes OpenGL de ce jeu n'ont pas été capturés : il dessine sans eux. La capture OpenGL les enregistre au prochain lancement." = "이 게임의 OpenGL 프로그램이 캡처되지 않아 그것 없이 그립니다. OpenGL 캡처는 다음 실행 시 이를 기록합니다.";
 "Les quatre lignes sont écrites telles quelles, sans commentaire ni autre clé : DM_NVN_MFX_DIRECT=0, DM_NVN_GPU_TS=submission, DM_NVN_MEMLESS=1, DM_NVN_MEMLESS_AB=600. Le fichier est lu à chaque lancement, avant l'init du moteur — un changement ne vaut donc qu'au lancement suivant. 600 compte les frames du jeu depuis son lancement : la scène doit être immobile (menu ou pause) de la frame 600 à 603 ; sinon changer ce nombre dans env.txt." = "네 줄은 주석이나 다른 키 없이 그대로 기록됩니다: DM_NVN_MFX_DIRECT=0, DM_NVN_GPU_TS=submission, DM_NVN_MEMLESS=1, DM_NVN_MEMLESS_AB=600. 파일은 엔진이 초기화되기 전, 실행할 때마다 읽히므로 변경은 다음 실행부터 적용됩니다. 600은 실행 이후 게임의 프레임 수이며, 프레임 600~603 동안 장면이 정지(메뉴 또는 일시 정지)되어 있어야 합니다. 그렇지 않으면 env.txt에서 이 숫자를 바꾸세요.";
 "Les remontrer" = "다시 표시";
@@ -1239,7 +1239,7 @@
 "Libère %@. Les jeux déjà construits gardent leurs shaders ; les prochains builds retraduisent chaque shader." = "%@ 확보. 이미 빌드된 게임은 셰이더를 유지하며, 다음 빌드에서는 모든 셰이더를 다시 변환합니다.";
 "Libère la RAM physique avant de charger un gros jeu (garde 1,2 Go de marge) pour réduire les arrêts iOS Jetsam." = "iOS Jetsam 종료를 줄이기 위해 큰 게임을 불러오기 전에 물리 RAM을 확보합니다(1.2 GB 여유 유지).";
 "Le jeu a planté au dernier lancement — voir le log" = "지난 실행에서 게임이 크래시되었습니다 — 로그를 확인하세요";
-"Le fichier du jeu (%@) n'est plus dans iBuilderNX. Ajoute-le à nouveau, puis touche ce bandeau pour reprendre ; ou écarte ce build." = "게임 파일(%@)이 더 이상 iBuilderNX에 없습니다. 다시 추가한 뒤 이 배너를 탭해 재개하거나, 이 빌드를 폐기하세요.";
+"Le fichier du jeu (%@) n'est plus dans Switch Play. Ajoute-le à nouveau, puis touche ce bandeau pour reprendre ; ou écarte ce build." = "게임 파일(%@)이 더 이상 Switch Play에 없습니다. 다시 추가한 뒤 이 배너를 탭해 재개하거나, 이 빌드를 폐기하세요.";
 "fichiers de travail du build" = "빌드 작업 파일";
 "fichiers de travail (build à reprendre)" = "작업 파일(재개할 빌드)";
 "shaders" = "셰이더";
@@ -1413,7 +1413,7 @@
 "Optimiser (%@)" = "최적화(%@)";
 "Optimiser le stockage" = "저장 공간 최적화";
 "Optimiser le stockage ?" = "저장 공간을 최적화하시겠습니까?";
-"Optimiser le stockage iBuilderNX" = "iBuilderNX 저장 공간 최적화";
+"Optimiser le stockage Switch Play" = "Switch Play 저장 공간 최적화";
 "Options avancées du build" = "고급 빌드 옵션";
 "Options du paquet" = "패키지 옵션";
 "Options expérimentales de compilation : peuvent allonger le build ou provoquer des erreurs graphiques." = "실험적 빌드 옵션: 빌드가 길어지거나 그래픽 결함이 생길 수 있습니다.";
@@ -1422,7 +1422,7 @@
 "Oublier le mot de passe" = "비밀번호 삭제";
 "Oui" = "예";
 "Ouvre et ferme le menu en jeu sans transition." = "게임 메뉴를 애니메이션 없이 열고 닫습니다.";
-"Ouvre iBuilderNX sur l'écran qui liste ce qui peut être libéré (dossiers de travail abandonnés, anciens snapshots automatiques) et demande confirmation." = "확보할 수 있는 항목(중단된 작업 폴더, 오래된 자동 스냅샷)이 나열된 화면에서 iBuilderNX를 열고 확인을 요청합니다.";
+"Ouvre Switch Play sur l'écran qui liste ce qui peut être libéré (dossiers de travail abandonnés, anciens snapshots automatiques) et demande confirmation." = "확보할 수 있는 항목(중단된 작업 폴더, 오래된 자동 스냅샷)이 나열된 화면에서 Switch Play를 열고 확인을 요청합니다.";
 "Ouvrir" = "열기";
 "Ouvrir Documents dans Fichiers" = "파일에서 Documents 열기";
 "Ouvrir Exports" = "Exports 열기";
@@ -1469,7 +1469,7 @@
 "Pas encore de sauvegarde pour ce jeu." = "이 게임에는 아직 저장이 없습니다.";
 "Pas encore lu" = "아직 읽지 않음";
 "Pas encore pris en charge" = "아직 지원되지 않음";
-"Pas encore pris en charge : iBuilderNX n'a trouvé aucun shader qu'il sache lire dans ce jeu, il ne dessinera donc rien (son moteur les range dans un format pas encore géré). Les logs aident à l'ajouter." = "아직 지원되지 않음: iBuilderNX가 이 게임에서 읽을 수 있는 셰이더를 찾지 못해 아무것도 그리지 않습니다(엔진이 아직 처리되지 않는 형식으로 저장함). 로그가 추가에 도움이 됩니다.";
+"Pas encore pris en charge : Switch Play n'a trouvé aucun shader qu'il sache lire dans ce jeu, il ne dessinera donc rien (son moteur les range dans un format pas encore géré). Les logs aident à l'ajouter." = "아직 지원되지 않음: Switch Play가 이 게임에서 읽을 수 있는 셰이더를 찾지 못해 아무것도 그리지 않습니다(엔진이 아직 처리되지 않는 형식으로 저장함). 로그가 추가에 도움이 됩니다.";
 "Pas encore testé sur iPhone d'après les notes du moteur." = "엔진 노트에 따르면 아직 iPhone에서 테스트되지 않았습니다.";
 "Passer" = "건너뛰기";
 "Passer en %@" = "%@(으)로 전환";
@@ -1528,7 +1528,7 @@
 "Portée de la préparation" = "준비 범위";
 "Position du stick gauche en mode portrait seulement. « Auto » reprend le réglage général." = "세로 모드에서만 적용되는 왼쪽 스틱 위치입니다. ‘자동’은 일반 설정을 따릅니다.";
 "Pour jeux 2D/rétro : pixels nets (agrandissement entier, souvent 1× pour un jeu 720p sur iPhone), grille LCD ou écran CRT. Coupe MetalFX, le lissage et la netteté tant qu'il est actif." = "2D/레트로 게임용: 선명한 픽셀(정수 배율, iPhone에서 720p 게임은 대개 1×), LCD 격자 또는 CRT 화면. 켜져 있는 동안 MetalFX, 가장자리 스무딩, 선명화가 꺼집니다.";
-"Pour jouer dans iBuilderNX" = "iBuilderNX에서 플레이하려면";
+"Pour jouer dans Switch Play" = "Switch Play에서 플레이하려면";
 "Pour tous les jeux" = "모든 게임";
 "Pourquoi ?" = "이유는?";
 "Premier scan" = "첫 스캔";
@@ -1834,7 +1834,7 @@
 "Snapshot supprimé : %@" = "스냅샷이 삭제되었습니다: %@";
 "Snapshots de sauvegarde" = "저장 데이터 스냅샷";
 "Son allocateur demande %@ d'adresses, le moteur lui en donne %@." = "할당자가 주소 %1$@을(를) 요청하지만 엔진은 %2$@만 제공합니다.";
-"Son moteur n'est pas encore connu d'iBuilderNX (profil provisoire)." = "이 엔진은 아직 iBuilderNX에 알려지지 않았습니다(임시 프로필).";
+"Son moteur n'est pas encore connu de Switch Play (profil provisoire)." = "이 엔진은 아직 Switch Play에 알려지지 않았습니다(임시 프로필).";
 "Son éditeur n'est plus de confiance : ce moteur sera abandonné au prochain build ou lancement (retour au dernier moteur confirmé d'un éditeur de confiance, sinon à l'intégré)." = "게시자가 더 이상 신뢰되지 않습니다. 이 엔진은 다음 빌드 또는 실행 시 제외됩니다(신뢰할 수 있는 게시자의 마지막 확인된 엔진으로, 없으면 내장 엔진으로 되돌아감).";
 "Source LAN en lecture seule." = "LAN 소스는 읽기 전용입니다.";
 "Source introuvable." = "소스를 찾을 수 없습니다.";
@@ -1981,9 +1981,9 @@
 "Un envoi d'un export est en cours : les exports ne sont pas vidés." = "내보내기 항목을 업로드하는 중입니다. 내보내기 항목이 비워지지 않았습니다.";
 "Un envoi de ce fichier est en cours : il n'est pas supprimé." = "이 파일을 업로드하는 중입니다. 삭제되지 않았습니다.";
 "Un envoi de cette sauvegarde est déjà en cours." = "이 저장 데이터는 이미 전송 중입니다.";
-"Un fichier déposé dans Sur mon %@ › iBuilderNX › Games apparaît dans la Bibliothèque, sans sélecteur ni copie." = "나의 %@ › iBuilderNX › Games에 넣은 파일은 선택기나 복사 없이 라이브러리에 나타납니다.";
+"Un fichier déposé dans Sur mon %@ › Switch Play › Games apparaît dans la Bibliothèque, sans sélecteur ni copie." = "나의 %@ › Switch Play › Games에 넣은 파일은 선택기나 복사 없이 라이브러리에 나타납니다.";
 "Un jeu tourne : écarte ce build quand il sera fermé." = "게임이 실행 중입니다. 종료되면 이 빌드를 폐기하세요.";
-"Un lecteur exporté ne prépare pas de shaders : fais-le dans iBuilderNX." = "내보낸 플레이어는 셰이더를 준비하지 않습니다. iBuilderNX에서 준비하세요.";
+"Un lecteur exporté ne prépare pas de shaders : fais-le dans Switch Play." = "내보낸 플레이어는 셰이더를 준비하지 않습니다. Switch Play에서 준비하세요.";
 "Un léger tap quand tu appuies sur un bouton à l'écran." = "화면의 버튼을 누를 때 가벼운 탭 느낌을 줍니다.";
 "Un module du jeu manque au build" = "빌드에 게임 모듈이 없습니다";
 "Un moteur est du code natif : une fois installé, il s'exécute dans cette app, avec ses droits (tes jeux, tes fichiers, le réseau). Lui faire confiance autorise cet éditeur à fournir du code natif à cette app, pour ce moteur et pour tous les suivants signés par la même clé, sans te reposer la question. Tu peux le retirer de la liste à tout moment (Réglages › Avancé › Moteur)." = "엔진은 네이티브 코드입니다. 설치되면 이 앱 안에서 앱의 권한(게임, 파일, 네트워크)으로 실행됩니다. 신뢰하면 이 게시자가 이 엔진과 같은 키로 서명한 이후의 모든 엔진에 대해 다시 묻지 않고 이 앱에 네이티브 코드를 제공할 수 있습니다. 언제든 목록에서 제거할 수 있습니다(설정 › 고급 › 엔진).";
@@ -1993,7 +1993,7 @@
 "Un pense-bête affiché en jeu : objectifs, codes, astuces." = "게임 중에 표시되는 알림: 목표, 코드, 팁.";
 "Un profil porte déjà ce nom." = "같은 이름의 프로필이 이미 있습니다.";
 "Un shader n'a pas pu être traduit" = "셰이더를 변환할 수 없었습니다";
-"Un transfert ne s'est pas terminé : ouvre iBuilderNX pour le relancer." = "전송이 끝나지 않았습니다. iBuilderNX를 열어 다시 시작하세요.";
+"Un transfert ne s'est pas terminé : ouvre Switch Play pour le relancer." = "전송이 끝나지 않았습니다. Switch Play를 열어 다시 시작하세요.";
 "Une construction est en cours : l'export attend qu'elle se termine (il lit le même dossier)." = "빌드가 진행 중입니다. 내보내기는 빌드가 끝날 때까지 기다립니다(같은 폴더를 읽습니다).";
 "Une copie inchangée ne coûte presque rien : les fichiers identiques ne sont gardés qu'une fois. Tout est gardé sur 24 h, puis une copie par jour pendant 2 semaines, puis une par semaine ; les copies manuelles et épinglées restent." = "변경되지 않은 사본은 거의 공간을 차지하지 않습니다. 동일한 파일은 한 번만 보관됩니다. 모든 사본은 24시간 동안 보관되고, 이후 2주 동안 하루에 하나, 그다음에는 주마다 하나씩 보관되며, 수동 및 고정한 사본은 유지됩니다.";
 "Une demande en attente a été lancée une fois." = "대기 중이던 요청이 한 번 시작되었습니다.";
@@ -2007,7 +2007,7 @@
 "Uniquement pour les jeux Unreal Engine : règle r.MipMapLODBias pour alléger les textures." = "Unreal Engine 게임 전용: 텍스처를 가볍게 하기 위해 r.MipMapLODBias를 설정합니다.";
 "Uniquement pour les jeux Unreal Engine : réduit la distance de vue, le feuillage et les ombres (sans effet ailleurs)." = "Unreal Engine 게임 전용: 시야 거리, 식생, 그림자를 줄입니다(다른 곳에서는 효과 없음).";
 "Upscaling MetalFX" = "MetalFX 업스케일링";
-"Utile seulement pour jouer dans iBuilderNX : sans lui, un build s'exporte" = "iBuilderNX에서 플레이할 때만 유용합니다. 없이도 빌드를 내보낼 수 있습니다";
+"Utile seulement pour jouer dans Switch Play : sans lui, un build s'exporte" = "Switch Play에서 플레이할 때만 유용합니다. 없이도 빌드를 내보낼 수 있습니다";
 "Utilisateur" = "사용자";
 "Utiliser cette disposition pour tous les jeux ?" = "모든 게임에 이 레이아웃을 사용할까요?";
 "Utiliser cette version" = "이 버전 사용";
@@ -2161,7 +2161,7 @@
 "hôte intégré" = "내장 호스트";
 "hôte réassemblé" = "호스트 다시 조립됨";
 "i/s" = "fps";
-"iBuilderNX s'ouvre sur la confirmation : rien n'est supprimé avant ton accord." = "iBuilderNX가 확인 화면으로 열립니다. 동의하기 전에는 아무것도 삭제되지 않습니다.";
+"Switch Play s'ouvre sur la confirmation : rien n'est supprimé avant ton accord." = "Switch Play가 확인 화면으로 열립니다. 동의하기 전에는 아무것도 삭제되지 않습니다.";
 "iCloud, NAS (SFTP), dossier" = "iCloud, NAS(SFTP), 폴더";
 "iOS a arrêté le build (mémoire probable)" = "iOS가 빌드를 중단했습니다(아마 메모리 때문)";
 "iOS a copié ce fichier au lieu de l'ouvrir sur place. Le déplacer est instantané (renommage APFS) ; le supprimer libère l'espace." = "iOS가 이 파일을 제자리에서 열지 않고 복사했습니다. 이동은 즉시 완료되며(APFS 이름 변경), 삭제하면 공간이 확보됩니다.";
@@ -2201,7 +2201,7 @@
 "la sauvegarde" = "저장 데이터";
 "le .nup" = ".nup";
 "le build ne tourne que si l'app reste ouverte (%lld : %@)" = "앱이 열려 있어야만 빌드가 실행됩니다(%1$lld: %2$@)";
-"le fichier du jeu n'est plus dans iBuilderNX" = "게임 파일이 더 이상 iBuilderNX에 없습니다";
+"le fichier du jeu n'est plus dans Switch Play" = "게임 파일이 더 이상 Switch Play에 없습니다";
 "le jeu" = "게임";
 "le jeu a tenu %lld s" = "게임이 %lld초 동안 실행되었습니다";
 "le jeu extrait (%@)" = "압축 해제된 게임(%@)";
@@ -2225,7 +2225,7 @@
 "manquant (dépose-le dans Documents)" = "누락됨(Documents에 넣으세요)";
 "manuelle" = "수동";
 "matériel" = "하드웨어";
-"mis en pause par iOS : reprend tout seul quand tu rouvres iBuilderNX" = "iOS가 일시 중지함: iBuilderNX를 다시 열면 자동으로 재개됩니다";
+"mis en pause par iOS : reprend tout seul quand tu rouvres Switch Play" = "iOS가 일시 중지함: Switch Play를 다시 열면 자동으로 재개됩니다";
 "mise à jour" = "업데이트";
 "mise à jour sans IPA" = "IPA 없이 업데이트";
 "moins d'une minute" = "1분 미만";
@@ -2336,7 +2336,7 @@
 "« %@ » (%@) est effacé de Documents/Exports. Le jeu, ses sauvegardes et son build ne sont pas touchés ; l'IPA peut être refait. Cela ne peut pas être annulé." = "“%1$@”(%2$@)이(가) Documents/Exports에서 삭제됩니다. 게임, 저장 데이터, 빌드는 그대로이며 IPA를 다시 만들 수 있습니다. 이 작업은 되돌릴 수 없습니다.";
 "« %@ » a la couverture que tu as choisie." = "“%@”에 선택한 커버가 적용되어 있습니다.";
 "« %@ » démarre tout seul quand l'%@ est tiède ou nominal (état actuel : %@)." = "%2$@이(가) 따뜻하거나 정상 상태가 되면 “%1$@”이(가) 자동으로 시작됩니다(현재 상태: %3$@).";
-"« %@ » est prêt à être exporté en IPA dans iBuilderNX." = "“%@”은(는) iBuilderNX에서 IPA로 내보낼 준비가 되었습니다.";
+"« %@ » est prêt à être exporté en IPA dans Switch Play." = "“%@”은(는) Switch Play에서 IPA로 내보낼 준비가 되었습니다.";
 "« %@ » n'a pas pu être retiré : %@" = "“%1$@”을(를) 제거할 수 없습니다: %2$@";
 "« %@ » n'est pas entièrement supprimé. Impossible de supprimer : %@." = "“%1$@”이(가) 완전히 삭제되지 않았습니다. 삭제할 수 없음: %2$@.";
 "« %@ » n'est pas supprimé : sa sauvegarde n'a pas pu être copiée (place ou droits). Libère de la place puis réessaie." = "“%@”이(가) 삭제되지 않았습니다. 저장 데이터를 복사할 수 없습니다(공간 또는 권한). 공간을 확보한 다음 다시 시도하세요.";
@@ -2349,7 +2349,7 @@
 "« Du jeu » remplace l'upscaler interne du jeu par MetalFX en une seule passe et coupe la seconde passe de présentation (~3 ms GPU gagnés)." = "“게임 자체”는 게임의 내부 업스케일러를 한 번의 패스로 MetalFX로 대체하고 두 번째 표시 패스를 비활성화합니다(GPU 약 3 ms 절약).";
 "« Profil rapide » est sur « Mémoire »." = "“빠른 프로필”이 “메모리”로 설정되어 있습니다.";
 "· %@ pipelines" = "· 파이프라인 %@개";
-"À importer dans l'app exportée (Fichiers › Sur mon %@ › iBuilderNX › Exports › %@) : avec ses boutons d'import." = "내보낸 앱으로 가져오기(파일 › 나의 %1$@ › iBuilderNX › Exports › %2$@): 앱의 가져오기 버튼을 사용하세요.";
+"À importer dans l'app exportée (Fichiers › Sur mon %@ › Switch Play › Exports › %@) : avec ses boutons d'import." = "내보낸 앱으로 가져오기(파일 › 나의 %1$@ › Switch Play › Exports › %2$@): 앱의 가져오기 버튼을 사용하세요.";
 "À préparer : %@ bibliothèques" = "준비할 항목: 라이브러리 %@개";
 "À préparer : 1 bibliothèque" = "준비할 항목: 라이브러리 1개";
 "À reconstruire" = "다시 빌드 필요";
@@ -2681,7 +2681,7 @@
 "Nom invalide (32 octets UTF-8 max, sans espace au début ou à la fin)." = "잘못된 이름입니다 (UTF-8 최대 32바이트, 앞뒤 공백 불가).";
 "Effacer le nom du profil" = "프로필 이름 지우기";
 "Effacer la liste des adresses" = "주소 목록 지우기";
-"Changement de programme dans la collection : ferme iBuilderNX puis rouvre-le pour lancer le jeu choisi." = "컬렉션 프로그램 전환: iBuilderNX를 닫았다가 다시 열면 선택한 게임이 실행됩니다.";
+"Changement de programme dans la collection : ferme Switch Play puis rouvre-le pour lancer le jeu choisi." = "컬렉션 프로그램 전환: Switch Play를 닫았다가 다시 열면 선택한 게임이 실행됩니다.";
 "Programmes de la collection" = "컬렉션 프로그램";
 "Programme %lld" = "프로그램 %lld";
 "Mouvement Switch 2" = "Switch 2 모션";
@@ -2825,7 +2825,7 @@
 "Inclure le mot de passe dans l'IPA" = "IPA에 비밀번호 포함";
 "Réassemblage du moteur" = "엔진 재조립 중";
 "Build en cours" = "빌드 진행 중";
-"Ce fichier est incomplet : son export a été interrompu. Refais l'export dans iBuilderNX et garde l'app ouverte jusqu'au bout." = "이 파일은 불완전합니다. 내보내기가 중단되었습니다. iBuilderNX에서 다시 내보내고 끝날 때까지 앱을 열어 두세요.";
+"Ce fichier est incomplet : son export a été interrompu. Refais l'export dans Switch Play et garde l'app ouverte jusqu'au bout." = "이 파일은 불완전합니다. 내보내기가 중단되었습니다. Switch Play에서 다시 내보내고 끝날 때까지 앱을 열어 두세요.";
 "Garde l'app ouverte jusqu'au bout : l'écran reste allumé." = "끝날 때까지 앱을 열어 두세요. 화면은 켜진 상태로 유지됩니다.";
 "Préparation du pack de shaders… %lld %%" = "셰이더 팩 준비 중… %lld %%";
 "Un autre pack de shaders est en préparation." = "다른 셰이더 팩을 준비하고 있습니다.";
@@ -2884,7 +2884,7 @@
 "2 Mo" = "2 MB";
 "4 Mo" = "4 MB";
 "met le compteur d'images du menu du jeu d'accord avec l'app" = "게임 메뉴의 프레임 카운터를 앱과 맞춥니다";
-"Ferme iBuilderNX puis rouvre-le pour lancer le jeu : après un build ou une partie, il a besoin d'une app qui vient d'être ouverte." = "게임을 시작하려면 iBuilderNX를 닫았다가 다시 여세요. 빌드나 플레이 후에는 새로 연 앱이 필요합니다.";
+"Ferme Switch Play puis rouvre-le pour lancer le jeu : après un build ou une partie, il a besoin d'une app qui vient d'être ouverte." = "게임을 시작하려면 Switch Play를 닫았다가 다시 여세요. 빌드나 플레이 후에는 새로 연 앱이 필요합니다.";
 "%@ ne peut pas démarrer : le moteur ne prend pas encore ce jeu en charge." = "%@을(를) 시작할 수 없습니다. 엔진이 아직 이 게임을 지원하지 않습니다.";
 "Ajoute une image entre deux quand le jeu tourne à 30 images/s : l'écran en montre 60. « Éco » cherche le mouvement avec le moteur vidéo ou le Neural Engine : beaucoup moins de travail pour le GPU, un peu plus de délai (expérimental)." = "게임이 30fps로 실행될 때 두 프레임 사이에 한 장을 추가해 화면에는 60장이 표시됩니다. ‘에코’는 비디오 엔진이나 Neural Engine으로 움직임을 찾습니다. GPU 작업이 크게 줄고 지연은 조금 늘어납니다(실험적).";
 "Ajoute une image entre deux quand le jeu tourne à 30 images/s : l'écran en montre 60." = "게임이 30fps로 실행될 때 두 프레임 사이에 한 장을 추가해 화면에는 60장이 표시됩니다.";
@@ -2951,25 +2951,25 @@
 "Compte %lld" = "계정 %lld";
 "Shaders à mettre à jour" = "업데이트할 셰이더";
 "Les shaders importés ne sont pas ceux de cette version du jeu : des objets peuvent manquer à l'écran. Importe le pack écrit avec cet export." = "가져온 셰이더가 이 게임 버전의 것이 아닙니다. 화면에 일부 물체가 보이지 않을 수 있습니다. 이 내보내기와 함께 만들어진 팩을 가져오세요.";
-"Ce pack n'a pas été installé : le fichier est abîmé ou incomplet. Refais l'export dans iBuilderNX, puis importe le nouveau pack." = "이 팩은 설치되지 않았습니다. 파일이 손상되었거나 불완전합니다. iBuilderNX에서 다시 내보낸 뒤 새 팩을 가져오세요.";
+"Ce pack n'a pas été installé : le fichier est abîmé ou incomplet. Refais l'export dans Switch Play, puis importe le nouveau pack." = "이 팩은 설치되지 않았습니다. 파일이 손상되었거나 불완전합니다. Switch Play에서 다시 내보낸 뒤 새 팩을 가져오세요.";
 "Ce pack est celui d'une autre version du jeu : importe celui qui a été écrit avec cet export." = "이 팩은 다른 게임 버전의 것입니다. 이 내보내기와 함께 만들어진 팩을 가져오세요.";
 "Ce RomFS.img n'est pas celui de cette version du jeu : importe celui qui a été écrit avec cet export." = "이 RomFS.img는 이 게임 버전의 것이 아닙니다. 이 내보내기와 함께 만들어진 파일을 가져오세요.";
 "Importer une sauvegarde…" = "저장 가져오기…";
-"Pour continuer ta partie d'iBuilderNX : partage sa sauvegarde depuis la fiche du jeu, puis choisis ici ce fichier .zip. La sauvegarde actuelle est d'abord gardée en copie." = "iBuilderNX에서 하던 게임을 이어서 하려면 게임 페이지에서 저장을 공유한 뒤 여기서 그 .zip 파일을 선택하세요. 현재 저장은 먼저 복사본으로 보관됩니다.";
+"Pour continuer ta partie de Switch Play : partage sa sauvegarde depuis la fiche du jeu, puis choisis ici ce fichier .zip. La sauvegarde actuelle est d'abord gardée en copie." = "Switch Play에서 하던 게임을 이어서 하려면 게임 페이지에서 저장을 공유한 뒤 여기서 그 .zip 파일을 선택하세요. 현재 저장은 먼저 복사본으로 보관됩니다.";
 "Bibliothèque de shaders incomplète" = "불완전한 셰이더 라이브러리";
 "Bibliothèque de shaders incomplète (%@ sur %@) : l'app exportée ne sait pas traduire les shaders qui manquent, des objets resteront invisibles en jeu. Touche d'abord « Reconstruire » sur la fiche du jeu : ce build la termine." = "불완전한 셰이더 라이브러리(%@/%@): 내보낸 앱은 빠진 셰이더를 변환할 수 없어 게임에서 일부 물체가 보이지 않습니다. 먼저 게임 페이지에서 \"다시 빌드\"를 탭하세요. 그 빌드로 완성됩니다.";
 "Exporter quand même" = "그래도 내보내기";
 "Mii et archives système" = "Mii 및 시스템 아카이브";
-"Ceux que tu as importés dans iBuilderNX : utiles aux jeux qui montrent des Mii ou lisent les polices de la console." = "iBuilderNX에 가져온 것들입니다. Mii를 보여 주거나 콘솔 글꼴을 읽는 게임에 유용합니다.";
+"Ceux que tu as importés dans Switch Play : utiles aux jeux qui montrent des Mii ou lisent les polices de la console." = "Switch Play에 가져온 것들입니다. Mii를 보여 주거나 콘솔 글꼴을 읽는 게임에 유용합니다.";
 "La capture n'a pas pu être enregistrée." = "스크린샷을 저장할 수 없습니다.";
 "Le jeu enregistre…" = "게임이 저장 중입니다…";
 "La file est terminée. Jeux non construits : %lld. Ouvre l'onglet Build." = "대기열이 끝났습니다. 빌드되지 않은 게임: %lld. 빌드 탭을 여세요.";
 "Ferme cette app puis rouvre-la pour lancer le jeu : après une partie, il a besoin d'une app qui vient d'être ouverte." = "게임을 시작하려면 이 앱을 닫았다가 다시 여세요. 플레이 후에는 새로 연 앱이 필요합니다.";
 "Changement de programme dans la collection : ferme cette app puis rouvre-la pour lancer le jeu choisi." = "컬렉션 프로그램 전환: 이 앱을 닫았다가 다시 열면 선택한 게임이 실행됩니다.";
-"Ce jeu n'a pas ses shaders : réexporte-le depuis iBuilderNX." = "이 게임에 셰이더가 없습니다. iBuilderNX에서 다시 내보내세요.";
-"Le moteur n'a pas pu démarrer : relance le jeu, ou réexporte-le depuis iBuilderNX si cela continue." = "엔진을 시작할 수 없습니다. 게임을 다시 시작하고, 계속 발생하면 iBuilderNX에서 다시 내보내세요.";
-"Le jeu n'a pas pu démarrer (code %d) : réexporte-le depuis iBuilderNX si cela se répète." = "게임을 시작할 수 없습니다(코드 %d). 반복되면 iBuilderNX에서 다시 내보내세요.";
-"Le jeu de cette app est absent ou abîmé : réexporte-le depuis iBuilderNX." = "이 앱의 게임이 없거나 손상되었습니다. iBuilderNX에서 다시 내보내세요.";
+"Ce jeu n'a pas ses shaders : réexporte-le depuis Switch Play." = "이 게임에 셰이더가 없습니다. Switch Play에서 다시 내보내세요.";
+"Le moteur n'a pas pu démarrer : relance le jeu, ou réexporte-le depuis Switch Play si cela continue." = "엔진을 시작할 수 없습니다. 게임을 다시 시작하고, 계속 발생하면 Switch Play에서 다시 내보내세요.";
+"Le jeu n'a pas pu démarrer (code %d) : réexporte-le depuis Switch Play si cela se répète." = "게임을 시작할 수 없습니다(코드 %d). 반복되면 Switch Play에서 다시 내보내세요.";
+"Le jeu de cette app est absent ou abîmé : réexporte-le depuis Switch Play." = "이 앱의 게임이 없거나 손상되었습니다. Switch Play에서 다시 내보내세요.";
 "Le jeu s'arrête et tu reviens à l'accueil de l'app. Pour rejouer ensuite, il faudra la fermer puis la rouvrir." = "게임이 중지되고 앱의 홈 화면으로 돌아갑니다. 이후 다시 플레이하려면 앱을 닫았다가 다시 여세요.";
 "Archive GPU : %@ Mo" = "GPU 아카이브: %@ MB";
 "refait les sorties audio quand iOS relance son service audio" = "iOS가 오디오 서비스를 다시 시작하면 오디오 출력을 다시 만듦";
@@ -3007,8 +3007,8 @@
 "Les autres programmes du jeu restent liés à son fichier : importe-le aussi dans l'app exportée (avec prod.keys pour un .nsp ou un .xci)." = "게임의 다른 프로그램은 게임 파일에 연결된 상태로 남습니다. 내보낸 앱에도 그 파일을 가져오세요(.nsp 또는 .xci는 prod.keys도).";
 "Ce jeu est une collection : l'app exportée n'emporte que son programme principal, les autres jeux du menu n'y démarrent pas." = "이 게임은 모음집입니다. 내보낸 앱에는 기본 프로그램만 들어 있어 메뉴의 다른 게임은 실행되지 않습니다.";
 "Bibliothèque de shaders incomplète : l'app exportée ne sait pas traduire les shaders qui manquent, des objets resteront invisibles en jeu. Touche d'abord « Reconstruire » sur la fiche du jeu : ce build la termine." = "불완전한 셰이더 라이브러리: 내보낸 앱은 빠진 셰이더를 변환할 수 없어 게임에서 일부 물체가 보이지 않습니다. 먼저 게임 페이지에서 \"다시 빌드\"를 탭하세요. 그 빌드로 완성됩니다.";
-"Jouer dans iBuilderNX" = "iBuilderNX에서 플레이";
-"Sa mise à jour ou ses DLC restent dans Fichiers › iBuilderNX › games (%@)." = "업데이트나 DLC는 파일 › iBuilderNX › games에 남아 있습니다(%@).";
+"Jouer dans Switch Play" = "Switch Play에서 플레이";
+"Sa mise à jour ou ses DLC restent dans Fichiers › Switch Play › games (%@)." = "업데이트나 DLC는 파일 › Switch Play › games에 남아 있습니다(%@).";
 "« %@ » : le build s'est arrêté, la raison est dans l'onglet Build." = "‘%@’: 빌드가 중단되었습니다. 이유는 빌드 탭에서 확인하세요.";
 "Captures" = "스크린샷";
 "Aucune capture pour l'instant. Pendant la partie, ouvre la barre en haut de l'écran, puis touche « Capture »." = "아직 스크린샷이 없습니다. 게임 중에 화면 위쪽의 바를 열고 ‘캡처’를 탭하세요.";

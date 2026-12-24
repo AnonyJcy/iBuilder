@@ -83,10 +83,19 @@ struct PadSidebar: View {
 
     private var brand: some View {
         HStack(spacing: 10) {
-            Image(systemName: "hammer.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.black)
-                .frame(width: 34, height: 34).background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.accent))
-                .accessibilityHidden(true)
-            Text(verbatim: "iBuilderNX").font(Theme.display(20, .bold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+            if let img = UIImage(named: "BrandMark") {
+                Image(uiImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 34, height: 34)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: "gamecontroller.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.black)
+                    .frame(width: 34, height: 34).background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.accent))
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: "Switch Play").font(Theme.display(19, .bold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             Button {
                 withAnimation(.snappy(duration: 0.2)) { UIPrefs.consoleHome = true }

@@ -136,7 +136,7 @@ struct BuildView: View {
                 Button("Ouvrir Fichiers") { games.openInFiles() }
                 Button("Fermer", role: .cancel) {}
             } message: {
-                Text("Dans Fichiers, touche longuement le jeu, Partager, iBuilderNX : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble.")
+                Text("Dans Fichiers, touche longuement le jeu, Partager, Switch Play : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble.")
             }
             .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result { folderSheet = FolderImportModel(folder: url) }
