@@ -471,26 +471,13 @@ final class LibraryStore: ObservableObject {
         refresh()
     }
 
-    /// Registers a file chosen in the picker: open-in-place when the picker really gave it in place,
-    /// a copy otherwise — the router decides and says which.
-    func registerPicked(_ url: URL) {
-        let stdPath = url.resolvingSymlinksInPath().standardizedFileURL.path
-        let docsPrefix = Engine.documents.resolvingSymlinksInPath().standardizedFileURL.path + "/"
-        let inbox = stdPath.contains("/Documents/Inbox/")
-        let lowerName = url.lastPathComponent.lowercased()
-        let isShaderPack = lowerName.hasSuffix(".shaders.tar") || ShaderPackNames.isUnfinishedPackName(url.lastPathComponent)
-        if isShaderPack && (!stdPath.hasPrefix(docsPrefix) || inbox || stdPath.contains("/Documents/tmp/import/")) {
-            IncomingFileRouter.shared.handle(url: url, openInPlace: false)
+    func presentGamePicker() {
+        PickerPresenter.shared.present { [self] urls, failures in
+            IncomingFileRouter.shared.registerPicked(urls, failures: failures)
+            // A multi-select is one transaction, not two full scans per file.
+            GamesFolder.shared.scan()
             refresh()
-            return
-        }
-        if stdPath.hasPrefix(docsPrefix) && !inbox {
-            // Already an adopted local copy inside Documents (e.g. Documents/games/<file>); do not also bookmark as external.
-            refresh()
-            return
-        }
-        IncomingFileRouter.shared.handle(url: url, openInPlace: !inbox)
-        refresh()
+        } onCancel: { }
     }
 
     func delete(_ entry: ImportEntry) {

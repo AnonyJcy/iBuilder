@@ -29,13 +29,13 @@ enum TopPresenter {
     }
 
     @discardableResult
-    private static func presentWhenReady(_ makeVC: @escaping (UIViewController) -> UIViewController, attempt: Int = 0) -> Bool {
+    static func presentWhenReady(_ makeVC: @escaping (UIViewController) -> UIViewController, attempt: Int = 0) -> Bool {
         guard let host = activeRootController() else { return false }
         if let dismissing = host.presentedViewController, dismissing.isBeingDismissed {
-            if let tc = dismissing.transitionCoordinator {
-                tc.animate(alongsideTransition: nil) { _ in
+            if let tc = dismissing.transitionCoordinator,
+               tc.animate(alongsideTransition: nil, completion: { _ in
                     DispatchQueue.main.async { _ = presentWhenReady(makeVC, attempt: attempt + 1) }
-                }
+                }) {
                 return true
             }
             if attempt < 15 {

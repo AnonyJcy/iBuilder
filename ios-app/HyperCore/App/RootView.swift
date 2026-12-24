@@ -438,11 +438,7 @@ struct RootView: View {
                         if !chain.running { sources.refreshAll() }
                     case .addFile:
                         guard !chain.running else { return }
-                        PickerPresenter.shared.present { url in
-                            library.registerPicked(url)
-                            GamesFolder.shared.scan()
-                            library.refresh()
-                        } onCancel: { }
+                        library.presentGamePicker()
                     case .addFolder:
                         guard !chain.running, ImportMode.copyModeOffersFolders else { return }
                         pickFolder = true

@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 final class PickerPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
     static let shared = PickerPresenter()
 
-    private var onPick: ((URL) -> Void)?
+    private var onPick: (([URL], [String]) -> Void)?
     private var onCancel: (() -> Void)?
     private weak var presented: UIDocumentPickerViewController?
     private var copied = false
@@ -21,7 +21,7 @@ final class PickerPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptivePrese
     /// `audit_token`, not on a client-supplied value) differs from the bundle id: an explicit profile
     /// such as FlareStore's.  In that case the picker is opened in copy mode instead of failing
     /// silently, and the copy is triaged at once by `IncomingFileRouter`.
-    func present(onPick: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
+    func present(onPick: @escaping ([URL], [String]) -> Void, onCancel: @escaping () -> Void) {
         if let p = presented, p.presentingViewController == nil {
             let prevCancel = self.onCancel
             finish()
@@ -39,14 +39,6 @@ final class PickerPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptivePrese
         copied = copy
         PickerLog.shared.add("présentation demandée · signé=\(signing.infoPlistBundleID) · entitlement=\(signing.entitledBundleID ?? "illisible") · mode=\(copy ? "copie (profil décalé)" : "sur place")")
 
-        guard let host = TopPresenter.topViewController(), !host.isBeingDismissed, host.presentedViewController == nil else {
-            PickerLog.shared.add("aucun contrôleur pour présenter le sélecteur")
-            let cancel = self.onCancel
-            finish()
-            cancel?()
-            return
-        }
-
         let picker = LoggingDocumentPicker(
             forOpeningContentTypes: [.ibuilderSwitchArchive, .data, .folder],
             asCopy: copy)
@@ -54,7 +46,12 @@ final class PickerPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptivePrese
         picker.presentationController?.delegate = self
         picker.allowsMultipleSelection = true
         presented = picker
-        host.present(picker, animated: true)
+        // A copy-mode confirmation dialog may still be animating out.
+        if !TopPresenter.presentWhenReady({ _ in picker }) {
+            PickerLog.shared.add("aucun contrôleur pour présenter le sélecteur")
+            finish()
+            onCancel()
+        }
     }
 
     private func finish() {
@@ -68,29 +65,36 @@ final class PickerPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptivePrese
         let handler = onPick
         finish()
         guard !urls.isEmpty else { return }
-        guard copied else {
-            for url in urls { handler?(url) }
-            return
-        }
+        var ready: [URL] = []
+        var failures: [String] = []
         // A copy: iOS hands it in a temporary directory that can be purged at any moment, and it is
         // the archive the chain reads while the game runs.  Adopt it, then rename it into games/.
-        Task { @MainActor in
-            for url in urls {
-                guard let adopted = TemporaryImportCleanup.adopt(url) else { continue }
+        for url in urls {
+            guard copied else { ready.append(url); continue }
+            do {
+                let adopted = try TemporaryImportCleanup.adopt(url)
                 // C2-C-1.6: route shader packs to pack import (APFS move) before keepInGames(),
                 // otherwise they sit invisible in games/ and never install.
                 let lower = adopted.lastPathComponent.lowercased()
                 if lower.hasSuffix(".shaders.tar") || ShaderPackNames.isUnfinishedPackName(adopted.lastPathComponent) {
                     PickerLog.shared.add("copie adoptée (pack de shaders) → \(adopted.lastPathComponent)")
-                    IncomingFileRouter.shared.handle(url: adopted, openInPlace: false)
+                    ready.append(adopted)
                     continue
                 }
-                guard let kept = TemporaryImportCleanup.keepInGames(adopted) else { continue }
+                let kept = try TemporaryImportCleanup.keepInGames(adopted)
                 PickerLog.shared.add("copie adoptée → \(kept.lastPathComponent)")
-                handler?(kept)
+                ready.append(kept)
+            } catch {
+                failures.append("\(url.lastPathComponent) : \(error.localizedDescription)")
             }
-            GamesFolder.shared.scan()
         }
+        // Adopt temporary URLs immediately, but don't present a result over the closing picker.
+        let deliver: () -> Void = { [ready, failures] in handler?(ready, failures) }
+        if let transition = controller.transitionCoordinator,
+           transition.animate(alongsideTransition: nil, completion: { _ in DispatchQueue.main.async(execute: deliver) }) { return }
+        if controller.presentingViewController != nil && !controller.isBeingDismissed {
+            controller.dismiss(animated: true, completion: deliver)
+        } else { DispatchQueue.main.async(execute: deliver) }
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
@@ -101,6 +105,7 @@ final class PickerPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptivePrese
     }
 
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        guard presentationController.presentedViewController === presented else { return }
         let handler = onCancel
         finish()
         handler?()

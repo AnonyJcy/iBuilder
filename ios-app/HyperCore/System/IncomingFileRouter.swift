@@ -90,6 +90,34 @@ final class IncomingFileRouter: ObservableObject {
         }
     }
 
+    /// Collect synchronous results before SwiftUI renders its single receipt alert.
+    func registerPicked(_ urls: [URL], failures: [String]) {
+        var messages: [String] = []
+        if !failures.isEmpty { messages.append(String(localized: "Pas ajouté : \(failures.joined(separator: " ; "))")) }
+        let roots = ExternalLibrary.scannedRoots
+        var local: [String] = []
+        for url in urls {
+            let name = url.lastPathComponent
+            let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+            if name.lowercased().hasSuffix(".shaders.tar") || ShaderPackNames.isUnfinishedPackName(name) {
+                handle(url: url, openInPlace: false)
+            } else if roots.contains(parent) {
+                // Only direct children are scanned. A nested file still needs a bookmark.
+                if GameImport.isGameFile(name) || Self.needsNormalization(url) || DumpFolderLogic.isDumpFolder(url) {
+                    local.append(name)
+                } else {
+                    messages.append(String(localized: "Fichier non pris en charge : \(name)"))
+                }
+                continue
+            } else {
+                handle(url: url, openInPlace: !url.standardizedFileURL.path.contains("/Documents/Inbox/"))
+            }
+            if let result = lastResult { messages.append(result); lastResult = nil }
+        }
+        if !local.isEmpty { messages.append(String(localized: "Ajouté : \(local.joined(separator: ", ")).")) }
+        if !messages.isEmpty { lastResult = messages.joined(separator: "\n") }
+    }
+
     /// The nominal path: registers the file, no copy.
     func handle(url: URL, openInPlace: Bool) {
         let inInbox = url.standardizedFileURL.path.contains("/Documents/Inbox/")
@@ -570,18 +598,24 @@ enum ExternalLibrary {
         if let data = try? enc.encode(list) { try? data.write(to: url, options: .atomic) }
     }
 
-    /// Removes bookmarks that actually point to files already inside `Documents/` (left by earlier copy-import flows).
+    /// Keep in sync with the non-recursive scan in LibraryStore.scanImportsOffMain.
+    static var scannedRoots: Set<String> {
+        Set([Engine.documents, Engine.gamesRootDir, Engine.importsDir].map {
+            $0.resolvingSymlinksInPath().standardizedFileURL.path
+        })
+    }
+
     static func pruneDuplicatesInDocuments() {
         let current = all()
         guard !current.isEmpty else { return }
-        let docsPrefix = Engine.documents.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+        let roots = scannedRoots
         var toDrop = Set<String>()
         for game in current {
             var stale = false
             guard let resolved = try? URL(resolvingBookmarkData: game.bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else {
                 continue
             }
-            if resolved.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(docsPrefix) {
+            if roots.contains(resolved.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path) {
                 toDrop.insert(game.id)
             }
         }

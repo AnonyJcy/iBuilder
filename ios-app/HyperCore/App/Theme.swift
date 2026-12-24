@@ -196,6 +196,7 @@ struct CapsuleButton: View {
             .frame(maxWidth: expand ? .infinity : nil)
             .frame(height: height)
             .glassEffect(buttonGlass, in: Capsule())
+            .contentShape(Capsule())
             .opacity(enabled ? 1 : 0.45)
         }
         .buttonStyle(.plain)

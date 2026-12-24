@@ -302,11 +302,7 @@ struct LibraryView: View {
     }
 
     private func presentPicker() {
-        PickerPresenter.shared.present { url in
-            library.registerPicked(url)
-            games.scan()
-            library.refresh()
-        } onCancel: { }
+        library.presentGamePicker()
     }
 
     private var searchAndFilters: some View {

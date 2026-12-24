@@ -55,6 +55,12 @@ struct BuildView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     header(local: all.count - downloading.count - cloudOnly.count, cloud: downloading.count + cloudOnly.count)
                     segmentedSwitcher(cloudCount: cloudOnly.count)
+                    if let receipt = sources.folderReceipt {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(verbatim: receipt).font(Theme.body(13)).foregroundStyle(Theme.text)
+                            Button("Fermer") { sources.folderReceipt = nil }
+                        }
+                    }
 
                     if activeTab == .builds {
                         buildsContent(all: all, ready: ready, downloading: downloading, current: current)
@@ -139,7 +145,10 @@ struct BuildView: View {
                 Text("Dans Fichiers, touche longuement le jeu, Partager, Switch Play : il est ajouté là où il est, sans copie. Plusieurs fichiers (un jeu, sa mise à jour et ses DLC) peuvent être partagés ensemble.")
             }
             .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { result in
-                if case .success(let url) = result { folderSheet = FolderImportModel(folder: url) }
+                switch result {
+                case .success(let url): folderSheet = FolderImportModel(folder: url)
+                case .failure(let error): shelf.flashNotice(error.localizedDescription, duration: 6)
+                }
             }
             .sheet(item: $folderSheet) { model in FolderImportSheet(model: model).environmentObject(sources).environmentObject(library) }
             .sheet(isPresented: $showLog) { BuildLogSheet().environmentObject(chain) }
@@ -298,6 +307,7 @@ struct BuildView: View {
 
     @ViewBuilder
     private func buildsContent(all: [ShelfItem], ready: [ShelfItem], downloading: [ShelfItem], current: ShelfItem?) -> some View {
+        if let state = sources.importState { importCard(state) }
         if let firstDL = downloading.first, let st = firstDL.downloadState {
             compactTransferStrip(item: firstDL, state: st)
         }
@@ -313,7 +323,7 @@ struct BuildView: View {
         ShaderPrepBuildCard()
         if !queue.items.isEmpty { queueCard(all) }
         if !ready.isEmpty { readySection(ready) }
-        if current == nil && ready.isEmpty && queue.items.isEmpty { emptyBuildCard }
+        if current == nil && ready.isEmpty && queue.items.isEmpty && sources.importState == nil { emptyBuildCard }
         if let notice = shelf.notice ?? queue.notice {
             Text(notice).font(Theme.body(12)).foregroundStyle(Theme.muted).onTapGesture { shelf.notice = nil; queue.notice = nil }
         }
@@ -813,11 +823,7 @@ struct BuildView: View {
     }
 
     private func presentPicker() {
-        PickerPresenter.shared.present { url in
-            library.registerPicked(url)
-            games.scan()
-            library.refresh()
-        } onCancel: { }
+        library.presentGamePicker()
     }
 
     private func importCard(_ st: DownloadState) -> some View {
@@ -1237,6 +1243,9 @@ final class FolderImportModel: ObservableObject, Identifiable {
     @Published var loading = true
     @Published var note: String?
     @Published var result: String?
+    @Published var submitted = false
+    @Published var cancelling = false
+    var backgrounded = false
 
     init(folder: URL) {
         self.folder = folder
@@ -1246,10 +1255,10 @@ final class FolderImportModel: ObservableObject, Identifiable {
             defer { if scoped { f.stopAccessingSecurityScopedResource() } }
             let r = FolderScan.scan(f, sourceId: "import")
             await MainActor.run {
-                let present = Set((try? FileManager.default.contentsOfDirectory(atPath: Engine.gamesDir.path)) ?? [])
+                let present = Set(((try? FileManager.default.contentsOfDirectory(atPath: Engine.gamesDir.path)) ?? []).map { $0.lowercased() })
                 self.files = r.files
-                self.chosen = Set(r.files.filter { !present.contains($0.name) }.map(\.id))
-                self.note = r.note
+                self.chosen = Set(r.files.filter { !present.contains($0.name.lowercased()) }.map(\.id))
+                self.note = r.failed ? String(localized: "dossier illisible (le serveur ou le service est-il joignable ?)") : r.note
                 self.loading = false
             }
         }
@@ -1259,12 +1268,46 @@ final class FolderImportModel: ObservableObject, Identifiable {
 struct FolderImportSheet: View {
     @ObservedObject var model: FolderImportModel
     @EnvironmentObject private var sources: SourceStore
-    @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
 
     private var chosenFiles: [RemoteFile] { model.files.filter { model.chosen.contains($0.id) } }
 
     var body: some View {
+        Group {
+            if model.submitted { importStatus } else { selection }
+        }
+        .background(Theme.sheet.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .interactiveDismissDisabled(model.submitted && model.result == nil)
+    }
+
+    private var importStatus: some View {
+        VStack(spacing: 18) {
+            Text("Ajout depuis un dossier").font(Theme.display(22, .bold))
+            if let result = model.result {
+                ScrollView {
+                    Text(verbatim: result).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                }
+                Button("Fermer") { dismiss() }.buttonStyle(.glassProminent)
+            } else {
+                Spacer()
+                if let state = sources.importState {
+                    Text(verbatim: state.phase).lineLimit(3)
+                    ProgressView(value: state.fraction)
+                    Text(verbatim: "\(byteText(state.done)) / \(byteText(state.total))")
+                } else { ProgressView() }
+                Spacer()
+                Button("Annuler", role: .destructive) {
+                    model.cancelling = true
+                    sources.cancelImport()
+                }.disabled(model.cancelling)
+                Button("Fermer") { model.backgrounded = true; dismiss() }
+            }
+        }
+        .padding(24).foregroundStyle(Theme.text).tint(Theme.accent)
+    }
+
+    private var selection: some View {
         VStack(spacing: 0) {
             HStack {
                 Button("Annuler") { dismiss() }.foregroundStyle(Theme.muted)
@@ -1281,6 +1324,8 @@ struct FolderImportSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.bottom, 10)
             if model.loading {
                 ProgressView().tint(Theme.accent).frame(maxHeight: .infinity)
+            } else if model.files.isEmpty && model.note != nil {
+                Spacer()
             } else if model.files.isEmpty {
                 Text("Aucun fichier de jeu : ce dossier ne contient ni .nsp, .xci, .nsz ou .nup, ni à sa racine ni un dossier plus bas.")
                     .font(Theme.body(14)).foregroundStyle(Theme.muted).padding(20).frame(maxHeight: .infinity, alignment: .top)
@@ -1305,17 +1350,30 @@ struct FolderImportSheet: View {
             VStack(spacing: 10) {
                 Text(summary).font(Theme.body(12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 if let note = model.note { Text(note).font(Theme.body(12)).foregroundStyle(Theme.warn).multilineTextAlignment(.center) }
-                CapsuleButton(title: model.chosen.isEmpty ? "Ajouter" : "Ajouter \(model.chosen.count)", symbol: "plus", height: 52, enabled: !model.chosen.isEmpty && sources.importState == nil) {
-                    let files = chosenFiles
-                    sources.importFiles(files, from: model.folder) { msg in library.refresh(); GamesFolder.shared.scan(); sources.lastNotice = msg }
-                    dismiss()
+                if let active = sources.importState {
+                    Text(verbatim: active.phase).font(Theme.body(13)).foregroundStyle(Theme.warn)
+                    ProgressView(value: active.fraction)
                 }
+                Button {
+                    guard !model.submitted, sources.importState == nil, !model.chosen.isEmpty else { return }
+                    model.submitted = true
+                    // SourceStore.landed refreshes the library even if the view is remounted.
+                    sources.importFiles(chosenFiles, from: model.folder) { [model, sources] msg in
+                        if model.backgrounded { sources.folderReceipt = msg }
+                        model.result = msg
+                    }
+                } label: {
+                    Label {
+                        if model.chosen.isEmpty { Text("Ajouter") } else { Text("Ajouter \(model.chosen.count)") }
+                    } icon: { Image(systemName: "plus") }
+                        .font(Theme.body(16, .semibold)).foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.glassProminent).tint(Theme.deepAccent)
+                .disabled(model.chosen.isEmpty || sources.importState != nil || model.submitted)
             }
             .padding(16)
         }
-        .background(Theme.sheet.ignoresSafeArea())
-        .preferredColorScheme(.dark)
-        .interactiveDismissDisabled(false)
     }
 
     private func toggle(_ f: RemoteFile) {

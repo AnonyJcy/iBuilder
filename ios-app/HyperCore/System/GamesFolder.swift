@@ -626,7 +626,7 @@ enum TemporaryImportCleanup {
 
     /// A picker copy lands in a temporary directory: move it (an APFS rename) into a folder we own
     /// before anything else touches it.
-    static func adopt(_ url: URL) -> URL? {
+    static func adopt(_ url: URL) throws -> URL {
         let fm = FileManager.default
         let box = tmpRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
@@ -636,13 +636,13 @@ enum TemporaryImportCleanup {
             return dest
         } catch {
             PickerLog.shared.add("adoption impossible : \(error.localizedDescription)")
-            return nil
+            throw error
         }
     }
 
     /// The archive stays (DirectArchive reads the RomFS out of it while the game runs): a rename into
     /// `Documents/Games/`, with a suffix on a name collision.
-    static func keepInGames(_ url: URL) -> URL? {
+    static func keepInGames(_ url: URL) throws -> URL {
         let fm = FileManager.default
         try? fm.createDirectory(at: Engine.gamesRootDir, withIntermediateDirectories: true)
         let dest = GamesFolder.uniqueCollisionURL(in: Engine.gamesRootDir, for: url.lastPathComponent)
@@ -651,7 +651,7 @@ enum TemporaryImportCleanup {
             return dest
         } catch {
             PickerLog.shared.add("déplacement vers Games impossible : \(error.localizedDescription)")
-            return nil
+            throw error
         }
     }
 }

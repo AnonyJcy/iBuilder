@@ -400,6 +400,7 @@ final class SourceStore: ObservableObject {
     }
 
     @Published var lastNotice: String?
+    @Published var folderReceipt: String?
     @Published var lastFailure: String?
     @Published var lastFailedFile: RemoteFile?
     @Published var showFailureAlert = false
@@ -1490,7 +1491,8 @@ final class SourceStore: ObservableObject {
     func importFiles(_ chosen: [RemoteFile], from folder: URL, onDone: @escaping (String) -> Void) {
         let total = chosen.reduce(Int64(0)) { $0 + $1.size }
         let key = "import|folder"
-        guard downloads[key] == nil else { return }
+        guard downloads[key] == nil else { onDone(String(localized: "Rien n'a été ajouté.")); return }
+        folderReceipt = nil
         let flag = CancelFlag()
         cancels[key] = flag
         downloads[key] = DownloadState(done: 0, total: total, rate: 0, phase: String(localized: "Lecture du dossier"), cancellable: true)
@@ -1506,17 +1508,19 @@ final class SourceStore: ObservableObject {
                 if flag.isSet { break }
                 let from = folder.appendingPathComponent(f.remote)
                 let dest = Engine.gamesDir.appendingPathComponent(f.name)
+                let phase = String(localized: "\(i + 1) sur \(chosen.count) · \(f.display)")
+                await MainActor.run { self.downloads[key]?.phase = phase }
                 var coordError: NSError?
                 NSFileCoordinator().coordinate(readingItemAt: from, options: [], error: &coordError) { readable in
+                    guard !flag.isSet else { return }
                     do {
                         let how = try GameImport.place(src: readable, dest: dest, expected: f.size, cancel: flag) { done, _ in
                             let sofar = base + done
                             Task { @MainActor in
-                                guard var s = SourceStore.shared.downloads[key] else { return }
+                                guard self.cancels[key] === flag, var s = self.downloads[key], s.phase == phase, sofar >= s.done else { return }
                                 s.done = sofar; s.total = max(total, sofar)
                                 s.rate = Double(sofar) / max(0.001, Date().timeIntervalSince(started))
-                                s.phase = String(localized: "\(i + 1) sur \(chosen.count) · \(f.display)")
-                                SourceStore.shared.downloads[key] = s
+                                self.downloads[key] = s
                             }
                         }
                         // the files of this import were ticked by the player: a DLC among them is attached to its game
@@ -1533,11 +1537,12 @@ final class SourceStore: ObservableObject {
             }
             let added = landed.isEmpty ? "" : String(localized: "Ajouté : \(landed.joined(separator: ", ")).")
             let notAdded = failed.isEmpty ? "" : String(localized: "Pas ajouté : \(failed.joined(separator: " ; "))")
-            let text = [added, notAdded].filter { !$0.isEmpty }.joined(separator: " ")
+            let cancelled = flag.isSet && landed.count < chosen.count
+            let text = [cancelled ? String(localized: "Annulé") : "", notAdded, added].filter { !$0.isEmpty }.joined(separator: "\n\n")
             let message = text.isEmpty ? String(localized: "Rien n'a été ajouté.") : text
             let importFailed = !failed.isEmpty
             await MainActor.run {
-                BackgroundTransfer.shared.noteOutcome(ok: !importFailed)
+                BackgroundTransfer.shared.noteOutcome(ok: !importFailed && !cancelled, cancelled: cancelled)
                 self.downloads[key] = nil
                 self.cancels[key] = nil
                 self.updateDownloadKeepAlive()
