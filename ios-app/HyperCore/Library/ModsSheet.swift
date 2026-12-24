@@ -55,6 +55,7 @@ struct ModsSheet: View {
             bottomAddBar
         }
         .preferredColorScheme(.dark)
+        .consoleSheetHost(layer: .modsSheet, onClose: { dismiss() })
         .onAppear {
             buildIDs = Mods.buildIDs(titleId: titleId)
             reload()

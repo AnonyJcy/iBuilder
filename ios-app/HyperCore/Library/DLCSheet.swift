@@ -415,6 +415,7 @@ struct DLCSheet: View {
                         }
                         Spacer()
                         RoundIconButton(symbol: "xmark", size: 36, label: "Fermer") { dismiss() }
+                            .consoleTarget("dlc.close", layer: .dlcSheet, radius: 18) { dismiss() }
                     }
 
                     HStack {
@@ -505,6 +506,7 @@ struct DLCSheet: View {
             .background(.ultraThinMaterial)
         }
         .preferredColorScheme(.dark)
+        .consoleSheetHost(layer: .dlcSheet, onClose: { dismiss() })
         .onAppear { reload() }
         .onReceive(NotificationCenter.default.publisher(for: SourceStore.landed)) { _ in reload() }
         .safeFileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in

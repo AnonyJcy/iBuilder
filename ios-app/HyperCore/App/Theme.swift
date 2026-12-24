@@ -457,8 +457,15 @@ enum CoverImageCache {
         c.countLimit = 300
         return c
     }()
+    private static let thumbCache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 200
+        return c
+    }()
     /// The longest side a cover is decoded at, in pixels (the largest cover on screen is about 400 points on an iPad).
     static let maxPixels = 900
+    /// Tiny blurred-backdrop thumbnail size (matches S2Arm's 48 px `Artwork.thumbnail`).
+    static let thumbPixels = 48
 
     /// A key for the bytes, without hashing all of them at every render: the size and samples spread over the whole buffer (two covers of the
     /// same size differ well before 256 samples).
@@ -484,17 +491,31 @@ enum CoverImageCache {
     /// The decoded cover if it is in the cache, else nil: never decodes (what a view may call while it is being drawn).
     static func cached(key: String) -> UIImage? { cache.object(forKey: key as NSString) }
 
+    /// The 48 px backdrop thumbnail if already cached.
+    static func cachedThumbnail(key: String) -> UIImage? { thumbCache.object(forKey: key as NSString) }
+
+    /// Decodes and caches a 48 px thumbnail off the main thread for blurred Cover Flow backdrops.
+    nonisolated static func thumbnail(for data: Data, key: String) -> UIImage? {
+        if let hit = thumbCache.object(forKey: key as NSString) { return hit }
+        guard let decoded = decode(data, maxPixels: thumbPixels) else { return nil }
+        thumbCache.setObject(decoded, forKey: key as NSString)
+        return decoded
+    }
+
     /// Decodes and keeps the cover. ImageIO and `NSCache` are thread-safe: called off the main thread by `CoverView`.
     nonisolated static func decodeAndStore(_ data: Data, key: String) -> UIImage? {
-        guard let decoded = decode(data) else { return nil }
+        guard let decoded = decode(data, maxPixels: maxPixels) else { return nil }
         let cost = Int(decoded.size.width * decoded.size.height * decoded.scale * decoded.scale * 4)
         cache.setObject(decoded, forKey: key as NSString, cost: cost)
         return decoded
     }
 
-    static func removeAll() { cache.removeAllObjects() }
+    static func removeAll() {
+        cache.removeAllObjects()
+        thumbCache.removeAllObjects()
+    }
 
-    nonisolated private static func decode(_ data: Data) -> UIImage? {
+    nonisolated private static func decode(_ data: Data, maxPixels: Int) -> UIImage? {
         let opts: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let src = CGImageSourceCreateWithData(data as CFData, opts as CFDictionary) else { return UIImage(data: data) }
         let thumb: [CFString: Any] = [

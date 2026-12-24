@@ -15,6 +15,7 @@ struct BuildView: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var queue: BuildQueue
     @EnvironmentObject private var shelf: Shelf
+    @EnvironmentObject private var consoleFocus: ConsoleFocusCoordinator
     @ObservedObject private var games = GamesFolder.shared
     @ObservedObject private var uploads = UploadStore.shared
     @ObservedObject private var remoteCovers = RemoteCovers.shared
@@ -48,6 +49,7 @@ struct BuildView: View {
         let downloading = all.filter { $0.state == .downloading }
         let cloudOnly = all.filter { $0.state == .cloudOnly }
         let base = AnyView(
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header(local: all.count - downloading.count - cloudOnly.count, cloud: downloading.count + cloudOnly.count)
@@ -63,6 +65,13 @@ struct BuildView: View {
                 .frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
+            .onChange(of: consoleFocus.focusedID) { _, id in
+                guard let id, id.hasPrefix("bld.") else { return }
+                withAnimation(.easeOut(duration: 0.16)) {
+                    proxy.scrollTo(id, anchor: .center)
+                }
+            }
+            }
         )
         return applyBuildDialogs(to: applyBuildLifecycle(to: base))
     }
@@ -215,6 +224,7 @@ struct BuildView: View {
                     .frame(width: 42, height: 42).background(Circle().fill(Theme.deepAccent))
             }
             .accessibilityLabel("Ajouter un jeu")
+            .consoleTarget("bld.add", layer: .build, radius: 21) { addFile() }
         }
     }
 
@@ -270,6 +280,9 @@ struct BuildView: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(Text("Affiche l'onglet sélectionné."))
+        .consoleTarget("bld.seg.\(tab.rawValue)", layer: .build, radius: 18) {
+            withAnimation(.snappy(duration: 0.2)) { activeTab = tab }
+        }
     }
 
     // MARK: Tab 1 — Builds
@@ -336,6 +349,9 @@ struct BuildView: View {
                 ForEach(rows) { item in
                     readySquareCard(item)
                         .contextMenu { ItemMenu(item: item) }
+                        .consoleTarget("bld.ready.\(item.id)", layer: .build, radius: 18) {
+                            shelf.build(item, library: library, chain: chain, queue: queue)
+                        }
                 }
             }
         }

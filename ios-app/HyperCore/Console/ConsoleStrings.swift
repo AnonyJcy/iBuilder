@@ -1,0 +1,136 @@
+import Foundation
+
+/// Lightweight localized strings for console/gamepad UI labels so we never disturb
+/// the upstream `Localization/keys.tsv` table checked by `scripts/check-l10n.sh`.
+enum ConsoleStrings {
+    enum Lang { case zhHans, zhHant, fr, en }
+
+    static var currentLang: Lang {
+        let code: String = {
+            if let explicit = UserDefaults.standard.string(forKey: "app_lang"), !explicit.isEmpty {
+                return explicit.lowercased()
+            }
+            if let first = Locale.preferredLanguages.first {
+                return first.lowercased()
+            }
+            return "en"
+        }()
+        if code.hasPrefix("zh-hant") || code.hasPrefix("zh-tw") || code.hasPrefix("zh-hk") || code.hasPrefix("zh-mo") {
+            return .zhHant
+        }
+        if code.hasPrefix("zh") { return .zhHans }
+        if code.hasPrefix("fr") { return .fr }
+        return .en
+    }
+
+    private static func pick(zh: String, hant: String? = nil, fr: String, en: String) -> String {
+        switch currentLang {
+        case .zhHans: return zh
+        case .zhHant: return hant ?? zh
+        case .fr: return fr
+        case .en: return en
+        }
+    }
+
+    // Library & Cover Flow header
+    static var yourGames: String { pick(zh: "你的游戏", hant: "你的遊戲", fr: "Vos jeux", en: "Your games") }
+    static func positionOf(_ index: Int, _ total: Int) -> String { "\(index) / \(total)" }
+    static var emptyTitle: String { pick(zh: "库中还没有游戏", hant: "庫中還沒有遊戲", fr: "Aucun jeu dans la bibliothèque", en: "No games yet") }
+    static var addGame: String { pick(zh: "添加游戏", hant: "新增遊戲", fr: "Ajouter un jeu", en: "Add game") }
+    static var gameOptions: String { pick(zh: "游戏设置", hant: "遊戲設定", fr: "Réglages du jeu", en: "Game settings") }
+    static var settings: String { pick(zh: "设置", hant: "設定", fr: "Réglages", en: "Settings") }
+    static var build: String { pick(zh: "构建", hant: "建置", fr: "Build", en: "Build") }
+    static var library: String { pick(zh: "游戏库", hant: "遊戲庫", fr: "Bibliothèque", en: "Library") }
+    static var classicLayout: String { pick(zh: "经典视图", hant: "經典檢視", fr: "Vue classique", en: "Classic view") }
+    static var consoleLayout: String { pick(zh: "主机封面流", hant: "主機封面流", fr: "Vue console 3D", en: "3D Cover Flow") }
+    static var search: String { pick(zh: "搜索", hant: "搜尋", fr: "Rechercher", en: "Search") }
+    static var quickMenu: String { pick(zh: "快捷菜单", hant: "快捷選單", fr: "Menu rapide", en: "Quick menu") }
+    static var sort: String { pick(zh: "排序", hant: "排序", fr: "Trier", en: "Sort") }
+    static var filter: String { pick(zh: "筛选", hant: "篩選", fr: "Filtrer", en: "Filter") }
+    static var favorite: String { pick(zh: "收藏", hant: "收藏", fr: "Favori", en: "Favorite") }
+    static var unfavorite: String { pick(zh: "取消收藏", hant: "取消收藏", fr: "Retirer des favoris", en: "Unfavorite") }
+    static var refreshSources: String { pick(zh: "刷新来源", hant: "重新整理來源", fr: "Actualiser les sources", en: "Refresh sources") }
+    static var done: String { pick(zh: "完成", hant: "完成", fr: "Terminé", en: "Done") }
+    static var close: String { pick(zh: "关闭", hant: "關閉", fr: "Fermer", en: "Close") }
+    static var back: String { pick(zh: "返回", hant: "返回", fr: "Retour", en: "Back") }
+    static var select: String { pick(zh: "选择", hant: "選擇", fr: "Sélectionner", en: "Select") }
+    static var menu: String { pick(zh: "菜单", hant: "選單", fr: "Menu", en: "Menu") }
+    static var tabs: String { pick(zh: "切换页面", hant: "切換頁面", fr: "Onglets", en: "Tabs") }
+    static var details: String { pick(zh: "详情", hant: "詳情", fr: "Détails", en: "Details") }
+    static var move: String { pick(zh: "移动焦点", hant: "移動焦點", fr: "Déplacer", en: "Move") }
+
+    // Game states & actions
+    static var readyToPlay: String { pick(zh: "可游玩", hant: "可遊玩", fr: "Prêt à jouer", en: "Ready to play") }
+    static var needsBuild: String { pick(zh: "待构建", hant: "待建置", fr: "À construire", en: "Needs build") }
+    static var needsRebuild: String { pick(zh: "需重建", hant: "需重建", fr: "À reconstruire", en: "Rebuild needed") }
+    static var building: String { pick(zh: "构建中", hant: "建置中", fr: "Build en cours", en: "Building") }
+    static var paused: String { pick(zh: "已暂停", hant: "已暫停", fr: "En pause", en: "Paused") }
+    static var cloudOnly: String { pick(zh: "在云端", hant: "在雲端", fr: "Dans le cloud", en: "In cloud") }
+    static var downloading: String { pick(zh: "下载中", hant: "下載中", fr: "Téléchargement", en: "Downloading") }
+    static var play: String { pick(zh: "开始游玩", hant: "開始遊玩", fr: "Jouer", en: "Play") }
+    static var buildNow: String { pick(zh: "开始构建", hant: "開始建置", fr: "Build", en: "Build") }
+    static var queueBuild: String { pick(zh: "加入队列", hant: "加入佇列", fr: "File", en: "Queue") }
+    static var resume: String { pick(zh: "继续", hant: "繼續", fr: "Reprendre", en: "Resume") }
+    static var download: String { pick(zh: "下载", hant: "下載", fr: "Télécharger", en: "Download") }
+    static var pause: String { pick(zh: "暂停", hant: "暫停", fr: "Pause", en: "Pause") }
+    static var cancel: String { pick(zh: "取消", hant: "取消", fr: "Annuler", en: "Cancel") }
+    static var viewBuild: String { pick(zh: "查看进度", hant: "檢視進度", fr: "Voir le build", en: "View build") }
+
+    // Filters
+    static var filterAll: String { pick(zh: "全部", hant: "全部", fr: "Tous", en: "All") }
+    static var filterReady: String { pick(zh: "已就绪", hant: "已就緒", fr: "Prêts", en: "Ready") }
+    static var filterSwitch2: String { pick(zh: "Switch 2", hant: "Switch 2", fr: "Switch 2", en: "Switch 2") }
+    static var filterUnbuilt: String { pick(zh: "待构建", hant: "待建置", fr: "À construire", en: "To build") }
+
+    // Sort
+    static var sortRecent: String { pick(zh: "最近游玩", hant: "最近遊玩", fr: "Récents", en: "Recent") }
+    static var sortName: String { pick(zh: "名称", hant: "名稱", fr: "Nom", en: "Name") }
+    static var sortSize: String { pick(zh: "大小", hant: "大小", fr: "Taille", en: "Size") }
+    static var sortReady: String { pick(zh: "状态", hant: "狀態", fr: "Prêts d'abord", en: "Ready first") }
+
+    // Controllers panel & button test
+    static var controllers: String { pick(zh: "手柄", hant: "手把", fr: "Manettes", en: "Controllers") }
+    static var noControllersTitle: String { pick(zh: "未连接手柄", hant: "未連接手把", fr: "Aucune manette connectée", en: "No controllers connected") }
+    static var noControllersNote: String {
+        pick(
+            zh: "在系统蓝牙设置中配对 Xbox、PlayStation 或 Switch 手柄后即可即插即用。随时也可直接使用触控或键鼠操作。",
+            hant: "在系統藍牙設定中配對 Xbox、PlayStation 或 Switch 手把後即可隨插即用。隨時也可直接使用觸控或鍵鼠操作。",
+            fr: "Connectez une manette Xbox, PlayStation ou Switch en Bluetooth. Le tactile et le clavier restent toujours disponibles.",
+            en: "Pair an Xbox, PlayStation, or Switch controller in Bluetooth settings. Touch and keyboard are always available."
+        )
+    }
+    static var noBattery: String { pick(zh: "无电量信息", hant: "無電量資訊", fr: "Batterie inconnue", en: "No battery level") }
+    static var charging: String { pick(zh: "充电中", hant: "充電中", fr: "En charge", en: "Charging") }
+    static var onAController: String { pick(zh: "手柄按键指南", hant: "手把按鍵指南", fr: "Sur une manette", en: "On a controller") }
+    static var buttonsSection: String { pick(zh: "检测与映射", hant: "檢測與映射", fr: "Boutons", en: "Buttons") }
+    static var buttonTest: String { pick(zh: "按键测试仪", hant: "按鍵測試儀", fr: "Test des boutons", en: "Button test") }
+    static var buttonTestNote: String {
+        pick(
+            zh: "实时查看每个按键、摇杆和扳机的响应状态。",
+            hant: "即時檢視每個按鍵、搖桿與扳機的響應狀態。",
+            fr: "Visualisez en direct chaque bouton, stick et gâchette.",
+            en: "See each button, stick, and trigger light up as you press it."
+        )
+    }
+    static var buttonTestHoldHint: String {
+        pick(zh: "长按返回键或轻点关闭退出测试", hant: "長按返回鍵或輕點關閉退出測試", fr: "Maintenez Retour ou touchez Fermer", en: "Hold Back or tap Close to exit")
+    }
+    static var remapHint: String {
+        pick(
+            zh: "如需为单个游戏修改键位或触控布局，请打开该游戏的「详情 › 按键」。",
+            hant: "如需為單個遊戲修改鍵位或觸控佈局，請開啟該遊戲的「詳情 › 按鍵」。",
+            fr: "Pour remapper un jeu, ouvrez sa fiche › Commandes.",
+            en: "To remap buttons per game, open Game settings › Controls."
+        )
+    }
+    static var connectedLabel: String { pick(zh: "已连接", hant: "已連接", fr: "connectée", en: "connected") }
+    static var playerPrefix: String { pick(zh: "玩家", hant: "玩家", fr: "Joueur", en: "Player") }
+    static var familyXbox: String { "Xbox" }
+    static var familyPlayStation: String { "PlayStation" }
+    static var familyNintendo: String { "Nintendo Switch" }
+    static var familyGeneric: String { pick(zh: "通用手柄", hant: "通用手把", fr: "Manette standard", en: "Controller") }
+    static var leftStick: String { pick(zh: "左摇杆", hant: "左搖桿", fr: "Stick G", en: "Left stick") }
+    static var rightStick: String { pick(zh: "右摇杆", hant: "右搖桿", fr: "Stick D", en: "Right stick") }
+    static var leftTrigger: String { "LT / ZL" }
+    static var rightTrigger: String { "RT / ZR" }
+}

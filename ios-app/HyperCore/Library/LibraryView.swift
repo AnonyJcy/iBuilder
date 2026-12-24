@@ -713,6 +713,7 @@ struct CoverFlowStage: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var queue: BuildQueue
     @EnvironmentObject private var shelf: Shelf
+    @EnvironmentObject private var consoleFocus: ConsoleFocusCoordinator
     @AppStorage("libraryFocusID") private var focusID = ""
     @State private var scrolledID: String?
 
@@ -723,31 +724,33 @@ struct CoverFlowStage: View {
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { geometry in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 0) {
-                        ForEach(items) { item in
-                            coverCell(item)
-                                .frame(width: 230, height: 230)
-                                .padding(.horizontal, 6)
-                                .scrollTransition(axis: .horizontal) { content, phase in
-                                    content
-                                        .scaleEffect(phase.isIdentity ? 1.06 : 0.82)
-                                        .opacity(phase.isIdentity ? 1 : 0.55)
-                                        .rotation3DEffect(.degrees(phase.value * -24), axis: (0, 1, 0), perspective: 0.6)
-                                }
-                                .id(item.id)
-                        }
-                    }
-                    .frame(height: 280)
-                    .scrollTargetLayout()
-                }
-                .contentMargins(.horizontal, max(0, (geometry.size.width - 242) / 2), for: .scrollContent)
-                .scrollTargetBehavior(.viewAligned)
-                .scrollPosition(id: $scrolledID, anchor: .center)
+                let cover = min(max(220, geometry.size.width * 0.72), 360)
+                ConsoleCoverFlowDeck(
+                    items: items,
+                    selectedID: $scrolledID,
+                    cover: cover,
+                    width: geometry.size.width,
+                    onPrimary: { shelf.sheet = $0 },
+                    onContextMenuOpen: { shelf.sheet = $0 },
+                    onRequestStep: nil
+                )
+                .frame(maxHeight: .infinity)
             }
-            .frame(height: 292)
+            .frame(height: 256)
             .padding(.horizontal, -Theme.inset)
-            .onAppear { syncFocus() }
+            .onAppear {
+                syncFocus()
+                consoleFocus.onLibraryHorizontal = { delta in
+                    guard !items.isEmpty else { return false }
+                    let idx = items.firstIndex { $0.id == scrolledID } ?? 0
+                    let next = min(items.count - 1, max(0, idx + delta))
+                    if next != idx {
+                        scrolledID = items[next].id
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    }
+                    return true
+                }
+            }
             .onChange(of: items.map(\.id)) { _, _ in syncFocus() }
             .onChange(of: focused?.icon) { _, _ in updateGlow() }
             .onChange(of: scrolledID) { _, id in
@@ -1082,6 +1085,9 @@ struct GridView: View {
                 card(item)
                     .onTapGesture { shelf.sheet = item }
                     .contextMenu { ItemMenu(item: item) }
+                    .consoleTarget("lib.tile.\(item.id)", layer: .library, radius: 20) {
+                        shelf.sheet = item
+                    }
             }
         }
     }

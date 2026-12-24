@@ -11,6 +11,7 @@ struct SettingsHome: View {
     @EnvironmentObject private var chain: ChainRunner
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var shelf: Shelf
+    @EnvironmentObject private var consoleFocus: ConsoleFocusCoordinator
     @ObservedObject private var optimizeRequest = StorageOptimizeRequest.shared
     @ObservedObject private var prep = ShaderPrep.shared
     @State private var page: String?
@@ -69,6 +70,7 @@ struct SettingsHome: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Réglages").font(Theme.display(28, .bold)).foregroundStyle(Theme.text)
@@ -85,6 +87,7 @@ struct SettingsHome: View {
                     } else {
                         AnyView(tiles)
                         AnyView(storageCard)
+                        AnyView(consoleExperienceCard)
                         AnyView(buildGroup)
                         AnyView(sourcesCard)
                         AnyView(diagnostics)
@@ -98,6 +101,13 @@ struct SettingsHome: View {
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
+            .onChange(of: consoleFocus.focusedID) { _, id in
+                guard let id, id.hasPrefix("set.") else { return }
+                withAnimation(.easeOut(duration: 0.16)) {
+                    proxy.scrollTo(id, anchor: .center)
+                }
+            }
+            }
             .background(Theme.ground.ignoresSafeArea())
             .preferredColorScheme(.dark)
             // Inside the stack, not only around it: the NavigationStack is hosted by UIKit and an
@@ -117,6 +127,28 @@ struct SettingsHome: View {
                     }
                 }
                 .accessibilityHidden(!isActive) // a pushed page too (same reason as above)
+            }
+        }
+        .onAppear {
+            if isActive {
+                consoleFocus.onGlobalBack = {
+                    if page != nil {
+                        page = nil
+                    } else {
+                        AppActions.events.send(.tab(.library))
+                    }
+                }
+            }
+        }
+        .onChange(of: isActive) { _, active in
+            if active {
+                consoleFocus.onGlobalBack = {
+                    if page != nil {
+                        page = nil
+                    } else {
+                        AppActions.events.send(.tab(.library))
+                    }
+                }
             }
         }
         .onAppear { if isActive { reload() } }
@@ -167,6 +199,7 @@ struct SettingsHome: View {
         return LazyVGrid(columns: cols, spacing: 12) {
             tile(String(localized: "Clés"), "key.fill", library.keysPresent ? String(localized: "Importées") : String(localized: "Manquantes"), library.keysPresent ? Theme.ok : Theme.error,
                  library.keysPresent ? String(localized: "prod.keys, sur cet \(DeviceCompat.deviceWord) seulement") : String(localized: "Touche pour importer ton prod.keys")) { page = "cles" }
+                .consoleTarget("set.tile.keys", layer: .settings, radius: 16) { page = "cles" }
             let _ = identityGeneration
             let profileWarn = SigningInspector.current.isExpired || SigningInspector.current.isExpiringSoon
             let certEval = CertTeamCheck.evaluate(identityPresent: identity == 1, metadata: CertTeamCheck.loadMetadata())
@@ -191,14 +224,61 @@ struct SettingsHome: View {
             }()
             tile(String(localized: "Certificat"), "checkmark.seal.fill", certValue, certTone,
                  certNote) { showAdvanced = true }
+                .consoleTarget("set.tile.cert", layer: .settings, radius: 16) { showAdvanced = true }
             let availBytes = ibuilder_available_bytes()
             let incMem = SigningInspector.current.increasedMemory(file: haveInfo ? info.increased_memory : -1)
             let extVA = SigningInspector.current.extendedAddressing(file: haveInfo ? info.extended : -1)
             tile(String(localized: "Mémoire étendue"), "memorychip.fill", incMem.map { $0 ? String(localized: "Oui") : String(localized: "Non") } ?? "—",
                  incMem == true ? Theme.ok : Theme.warn,
                  availBytes > 0 ? String(localized: "Ce qu'iOS laisse au jeu : \(byteText(availBytes))") : String(localized: "Ce qu'iOS laisse au jeu")) { page = "cles" }
+                .consoleTarget("set.tile.mem", layer: .settings, radius: 16) { page = "cles" }
             tile(String(localized: "Adressage étendu"), "gauge.with.dots.needle.67percent", haveInfo ? byteText(Int64(info.largest)) : "—", extVA == true ? Theme.ok : Theme.accent,
                  haveInfo ? (extVA == true ? String(localized: "Plus grand trou : EVA oui") : String(localized: "Plus grand trou : EVA non")) : String(localized: "Indisponible ici")) { page = "cles" }
+                .consoleTarget("set.tile.eva", layer: .settings, radius: 16) { page = "cles" }
+        }
+    }
+
+    private var consoleExperienceCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(title: Text(verbatim: ConsoleStrings.controllers))
+            GroupCard {
+                Button { consoleFocus.openControllers() } label: {
+                    ListRow(
+                        title: Text(verbatim: ConsoleStrings.controllers),
+                        value: Text(verbatim: "\(consoleFocus.controllers.count) \(ConsoleStrings.connectedLabel)"),
+                        symbol: "gamecontroller.fill"
+                    )
+                }
+                .buttonStyle(.plain)
+                .consoleTarget("set.console.controllers", layer: .settings, radius: 14) {
+                    consoleFocus.openControllers()
+                }
+
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    Hairline()
+                    let on = UIPrefs.consoleHome
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            UIPrefs.consoleHome = !on
+                            shelf.prefsVersion &+= 1
+                        }
+                    } label: {
+                        ListRow(
+                            title: Text(verbatim: ConsoleStrings.consoleLayout),
+                            value: Text(verbatim: on ? "3D Cover Flow" : ConsoleStrings.classicLayout),
+                            symbol: "square.stack.3d.forward.dottedline",
+                            chevron: false
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .consoleTarget("set.console.layout", layer: .settings, radius: 14) {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            UIPrefs.consoleHome.toggle()
+                            shelf.prefsVersion &+= 1
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -272,6 +352,7 @@ struct SettingsHome: View {
             })
         }
         .buttonStyle(.plain)
+        .consoleTarget("set.storage", layer: .settings, radius: 16) { page = "stockage" }
     }
 
     // MARK: Build group

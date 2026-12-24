@@ -88,6 +88,7 @@ struct ExportSheet: View {
             bottomCTA
         }
         .preferredColorScheme(.dark)
+        .consoleSheetHost(layer: .exportSheet, onClose: { if !export.running { dismiss() } })
         .environment(\.gameAccent, palette.bright)
         .environment(\.gameOnAccent, palette.onAccent)
         .task {

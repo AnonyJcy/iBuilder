@@ -100,6 +100,9 @@ struct PadLibrary: View {
                                     .background(Capsule().fill(on ? Theme.accent : Theme.surface))
                             }
                             .buttonStyle(.plain)
+                            .consoleTarget("lib.pad.flt.\(f.rawValue)", layer: .library, radius: 14) {
+                                filter = f
+                            }
                         }
                     }
                 }
@@ -155,6 +158,9 @@ struct PadLibrary: View {
             .contentShape(Rectangle())
             .onTapGesture { shelf.sheet = item }
             .contextMenu { ItemMenu(item: item) }
+            .consoleTarget("lib.pad.hero", layer: .library, radius: 22) {
+                shelf.sheet = item
+            }
     }
 
     private func text(_ item: ShelfItem, palette: CoverPalette) -> some View {
@@ -241,6 +247,13 @@ struct PadLibrary: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(item.id == selected ? [.isButton, .isSelected] : .isButton)
                     .accessibilityIdentifier("pad-card-" + item.id)
+                    .consoleTarget("lib.tile.\(item.id)", layer: .library, radius: 16) {
+                        if selectedID == item.id {
+                            primary(item)
+                        } else {
+                            selectedID = item.id
+                        }
+                    }
             }
         }
     }

@@ -33,6 +33,7 @@ struct GameSheet: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var queue: BuildQueue
     @EnvironmentObject private var shelf: Shelf
+    @EnvironmentObject private var consoleFocus: ConsoleFocusCoordinator
     @Environment(\.dismiss) private var dismiss
     @State private var snaps: [Saves.Snapshot] = []
     @State private var sizes: (build: Int64, shaders: Int64) = (0, 0)
@@ -201,6 +202,7 @@ struct GameSheet: View {
         let palette = CoverPalette.forItem(name: item.name, iconData: item.icon)
         let root = AnyView(
             ZStack(alignment: .bottom) {
+                ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
                         // sections erased for the iPhone's 1 MB main stack (see SettingsHome.body)
@@ -248,6 +250,13 @@ struct GameSheet: View {
                     }
                 }
                 .scrollDismissesKeyboard(.immediately)
+                .onChange(of: consoleFocus.focusedID) { _, id in
+                    guard let id, id.hasPrefix("gsh.") else { return }
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        proxy.scrollTo(id, anchor: .center)
+                    }
+                }
+                }
                 // stays behind the keyboard: above it, it would cover the results of the settings search
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
@@ -259,6 +268,7 @@ struct GameSheet: View {
             .preferredColorScheme(.dark)
             .environment(\.gameAccent, palette.bright)
             .environment(\.gameOnAccent, palette.onAccent)
+            .consoleSheetHost(layer: .gameSheet, onClose: { dismiss() })
         )
         return applySheetAlerts(to: applySheetModals(to: applySheetObservers(to: root), palette: palette))
     }
@@ -344,11 +354,13 @@ struct GameSheet: View {
                     }
                     .environment(\.gameAccent, palette.bright)
                     .environment(\.gameOnAccent, palette.onAccent)
+                    .environmentObject(consoleFocus)
                 }
                 .sheet(isPresented: $showControls, onDismiss: { refreshControlsLine() }) {
                     ControlsSheet(name: item.name, titleId: id)
                         .environment(\.gameAccent, palette.bright)
                         .environment(\.gameOnAccent, palette.onAccent)
+                        .environmentObject(consoleFocus)
                 }
                 .sheet(isPresented: $showGuide, onDismiss: { refreshGuideLine() }) {
                     GameGuideEditorSheet(name: item.name, titleId: id)
@@ -466,6 +478,7 @@ struct GameSheet: View {
                     .frame(width: 44, height: 44).background(Circle().fill(Color.black.opacity(0.45)))
             }
             .buttonStyle(.plain).padding(12)
+            .consoleTarget("gsh.close", layer: .gameSheet, radius: 22) { dismiss() }
         }
         .overlay(alignment: .topTrailing) {
             Button { shelf.toggleFavorite(item) } label: {
@@ -477,6 +490,7 @@ struct GameSheet: View {
             }
             .buttonStyle(.plain).padding(12)
             .accessibilityLabel(isFav ? "Retirer des favoris" : "Épingler aux favoris")
+            .consoleTarget("gsh.fav", layer: .gameSheet, radius: 22) { shelf.toggleFavorite(item) }
         }
         .frame(height: 196)
     }
@@ -498,6 +512,9 @@ struct GameSheet: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(active ? .isSelected : [])
                 .accessibilityHint(Text("Affiche cette section de la fiche du jeu."))
+                .consoleTarget("gsh.tab.\(t.rawValue)", layer: .gameSheet, radius: 17) {
+                    withAnimation(.snappy(duration: 0.2)) { sheetTab = t }
+                }
             }
         }
         .padding(4)
@@ -1142,6 +1159,9 @@ struct GameSheet: View {
                         .background(Capsule().fill(canPlay ? palette.primary : Theme.raised))
                 }
                 .buttonStyle(.plain).disabled(!canPlay)
+                .consoleTarget("gsh.cta", layer: .gameSheet, enabled: canPlay, radius: 25) {
+                    dismiss(); shelf.play(resolvedItem)
+                }
             case .notBuilt:
                 if let remote = remoteFallback {
                     let downloading = sources.downloads[remote.id] != nil

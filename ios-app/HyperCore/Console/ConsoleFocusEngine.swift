@@ -1,0 +1,811 @@
+import SwiftUI
+import UIKit
+
+// MARK: - S2Arm Palette & Tactile Styles (harmonized with iBuilder Theme)
+
+enum ConsolePalette {
+    static let background = Color(red: 0.055, green: 0.055, blue: 0.06)
+    static let surface = Color(red: 0.10, green: 0.10, blue: 0.11)
+    static let cream = Color(red: 1.0, green: 0.94, blue: 0.84)
+    static let ready = Color(red: 0.25, green: 0.84, blue: 0.47)
+    static let attention = Color(red: 1.0, green: 0.78, blue: 0.24)
+    static let muted = Color(red: 0.57, green: 0.58, blue: 0.61)
+    static let hairline = Color.white.opacity(0.08)
+}
+
+/// A small capsule chip floating over cover art (S2Arm `ChipButtonStyle`).
+struct ConsoleChipButtonStyle: ButtonStyle {
+    var active = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.body(13, .semibold))
+            .padding(.horizontal, 13)
+            .frame(minHeight: 40)
+            .foregroundStyle(active ? Color.black : Color.white)
+            .background {
+                if active {
+                    Capsule().fill(ConsolePalette.cream.opacity(configuration.isPressed ? 0.82 : 1.0))
+                } else {
+                    Capsule()
+                        .fill(.ultraThinMaterial)
+                        .overlay(Capsule().fill(Color.black.opacity(configuration.isPressed ? 0.62 : 0.46)))
+                }
+            }
+            .overlay(Capsule().strokeBorder(Color.white.opacity(active ? 0.0 : 0.14)))
+            .environment(\.colorScheme, .dark)
+            .contentShape(Capsule())
+    }
+}
+
+/// The one primary action of a screen: S2Arm cream capsule with dark ink.
+struct ConsolePrimaryPillStyle: ButtonStyle {
+    var expands = false
+    var tint: Color = ConsolePalette.cream
+    var ink: Color = .black
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.display(16, .bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 26)
+            .frame(minHeight: 46)
+            .frame(maxWidth: expands ? .infinity : nil)
+            .foregroundStyle(ink)
+            .background(Capsule().fill(tint))
+            .opacity(configuration.isPressed ? 0.78 : 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .contentShape(Capsule())
+    }
+}
+
+// MARK: - Focus Layers, Targets & Spatial Navigation (ported from S2Arm ShellFocus.swift)
+
+enum ConsoleFocusLayer: String, CaseIterable, Hashable {
+    case library
+    case build
+    case settings
+    case sidebar
+    case gameSheet
+    case controllers
+    case buttonTest
+    case quickMenu
+    case controlsSheet
+    case dlcSheet
+    case modsSheet
+    case exportSheet
+    case choicePicker
+
+    /// Prefix used by targets owned by this layer so D-pad queries isolate cleanly.
+    var prefix: String {
+        switch self {
+        case .library: return "lib."
+        case .build: return "bld."
+        case .settings: return "set."
+        case .sidebar: return "sid."
+        case .gameSheet: return "gsh."
+        case .controllers: return "ctl."
+        case .buttonTest: return "tst."
+        case .quickMenu: return "qmn."
+        case .controlsSheet: return "ctr."
+        case .dlcSheet: return "dlc."
+        case .modsSheet: return "mod."
+        case .exportSheet: return "exp."
+        case .choicePicker: return "pck."
+        }
+    }
+
+    var isOverlay: Bool {
+        switch self {
+        case .library, .build, .settings, .sidebar: return false
+        default: return true
+        }
+    }
+}
+
+struct ConsoleFocusTarget: Equatable {
+    let id: String
+    let frame: CGRect
+    let activate: () -> Void
+    private let generation = UUID()
+
+    init(id: String, frame: CGRect, activate: @escaping () -> Void) {
+        self.id = id
+        self.frame = frame
+        self.activate = activate
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id && lhs.frame == rhs.frame && lhs.generation == rhs.generation
+    }
+}
+
+/// Non-observed registry so geometry updates never feed back into SwiftUI view rendering (S2Arm pattern).
+@MainActor
+final class ConsoleFocusTargetBuffer {
+    var byLayer: [ConsoleFocusLayer: [String: ConsoleFocusTarget]] = [:]
+
+    func set(_ target: ConsoleFocusTarget, layer: ConsoleFocusLayer) {
+        var dict = byLayer[layer] ?? [:]
+        dict[target.id] = target
+        byLayer[layer] = dict
+    }
+
+    func remove(id: String, layer: ConsoleFocusLayer) {
+        byLayer[layer]?[id] = nil
+    }
+
+    func clear(layer: ConsoleFocusLayer) {
+        byLayer[layer] = nil
+    }
+
+    func targets(for layer: ConsoleFocusLayer) -> [ConsoleFocusTarget] {
+        guard let dict = byLayer[layer] else { return [] }
+        return dict.values.filter { $0.frame.width > 1 && $0.frame.height > 1 }
+    }
+
+    func targets(for layers: [ConsoleFocusLayer]) -> [ConsoleFocusTarget] {
+        layers.flatMap { targets(for: $0) }
+    }
+}
+
+/// Exact S2Arm spatial scoring formula: `dx + dy * 3` for horizontal, `dy + dx * 3` for vertical, 8pt deadband.
+enum ConsoleFocusNavigation {
+    static func next(from id: String?, action: ConsoleInputAction, targets: [ConsoleFocusTarget]) -> String? {
+        guard !targets.isEmpty else { return nil }
+        guard let origin = targets.first(where: { $0.id == id }) else {
+            return targets.sorted {
+                if abs($0.frame.minY - $1.frame.minY) > 12 { return $0.frame.minY < $1.frame.minY }
+                return $0.frame.minX < $1.frame.minX
+            }.first?.id
+        }
+        let candidates = targets.filter { target in
+            guard target.id != origin.id else { return false }
+            let dx = target.frame.midX - origin.frame.midX
+            let dy = target.frame.midY - origin.frame.midY
+            switch action {
+            case .left: return dx < -8
+            case .right: return dx > 8
+            case .up: return dy < -8
+            case .down: return dy > 8
+            default: return false
+            }
+        }
+        func score(_ target: ConsoleFocusTarget) -> CGFloat {
+            let dx = abs(target.frame.midX - origin.frame.midX)
+            let dy = abs(target.frame.midY - origin.frame.midY)
+            switch action {
+            case .left, .right: return dx + dy * 3
+            default: return dy + dx * 3
+            }
+        }
+        return candidates.min(by: { score($0) < score($1) })?.id ?? id
+    }
+}
+
+// MARK: - Choice Request for Gamepad-Navigable Option Lists
+
+struct ConsoleChoiceOption: Identifiable, Equatable {
+    let id: String
+    let label: String
+}
+
+struct ConsoleChoiceRequest: Identifiable, Equatable {
+    let id = UUID()
+    let title: String
+    let note: String?
+    let selectedID: String
+    let options: [ConsoleChoiceOption]
+    let onPick: (String) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id && lhs.selectedID == rhs.selectedID
+    }
+}
+
+// MARK: - App-Wide Focus & Gamepad Coordinator
+
+@MainActor
+final class ConsoleFocusCoordinator: ObservableObject {
+    @Published var focusedID: String?
+    @Published var focusVisible = false
+    @Published var device: ConsoleInputDevice = .touch
+    @Published var controllers: [ConnectedControllerInfo] = []
+    @Published var padSnapshot: ConsolePadSnapshot?
+
+    // Root-level overlays driven cleanly by gamepad & touch
+    @Published var controllersOpen = false
+    @Published var buttonTestOpen = false
+    @Published var quickMenuOpen = false
+    @Published var choiceRequest: ConsoleChoiceRequest?
+
+    /// Non-observed target buffer for 120Hz zero-churn geometry registration.
+    let buffer = ConsoleFocusTargetBuffer()
+    let gate = ConsoleInputGate()
+    let adapter = ConsoleGamepadAdapter()
+
+    /// Current base tab layer (`.library`, `.build`, `.settings`), plus whether classic iPad sidebar is visible.
+    var activeTabLayer: ConsoleFocusLayer = .library {
+        didSet {
+            guard oldValue != activeTabLayer else { return }
+            rememberCurrentFocus(in: oldValue)
+            if topOverlayLayer == nil {
+                focusedID = rememberedFocus[activeTabLayer] ?? defaultTarget(for: activeTabLayer)
+            }
+        }
+    }
+    var sidebarVisible = false
+
+    /// Stack of open sheets/modals (innermost last). Pushing/popping remembers and restores prior focus.
+    @Published private(set) var overlayStack: [ConsoleFocusLayer] = []
+    private var rememberedFocus: [ConsoleFocusLayer: String] = [:]
+
+    /// Per-layer action hooks installed by views.
+    var onGlobalTabDelta: ((Int) -> Void)?
+    var onGlobalBack: (() -> Void)?
+    var onGlobalSettings: (() -> Void)?
+    var onGlobalQuickMenu: (() -> Void)?
+    var onLibraryHorizontal: ((Int) -> Bool)? // returns true if Cover Flow consumed left/right
+    var onDismissTopSheet: (() -> Void)?
+    private var dismissHandlers: [ConsoleFocusLayer: () -> Void] = [:]
+    var isGamePlaying = false {
+        didSet {
+            guard oldValue != isGamePlaying else { return }
+            if isGamePlaying {
+                stopAdapter()
+            } else {
+                startAdapter()
+            }
+        }
+    }
+
+    /// True while the user is actively holding B inside the Button Test to exit.
+    private var buttonTestBackTask: Task<Void, Never>?
+    private var buttonTestHeldStart: Date?
+
+    /// Convenience read: true when hints should be shown (gamepad or hardware keyboard active).
+    var showsHints: Bool {
+        switch device {
+        case .controller, .keyboard: return true
+        case .touch: return false
+        }
+    }
+
+    var isTouchMode: Bool { device == .touch }
+
+    var topOverlayLayer: ConsoleFocusLayer? {
+        if buttonTestOpen { return .buttonTest }
+        if choiceRequest != nil { return .choicePicker }
+        if quickMenuOpen { return .quickMenu }
+        if controllersOpen { return .controllers }
+        return overlayStack.last
+    }
+
+    var activeLayers: [ConsoleFocusLayer] {
+        if let top = topOverlayLayer {
+            return [top]
+        }
+        return sidebarVisible ? [activeTabLayer, .sidebar] : [activeTabLayer]
+    }
+
+    // MARK: Adapter lifecycle
+
+    func startAdapter() {
+        guard !isGamePlaying else { return }
+        adapter.onControllersChange = { [weak self] list in
+            self?.controllers = list
+            if let first = list.first, let self, self.device == .touch {
+                // Keep touch mode until an actual button is pressed, just record the controller list.
+                _ = first
+            }
+        }
+        adapter.onInput = { [weak self] action, source in
+            self?.handle(action, from: source)
+        }
+        adapter.onRelease = { [weak self] action, source in
+            guard let self else { return }
+            if case .controller = source {
+                self.gate.controllerUp(action)
+                if self.buttonTestOpen, action == .back {
+                    self.cancelButtonTestHold()
+                }
+            }
+        }
+        adapter.start()
+    }
+
+    func stopAdapter() {
+        cancelButtonTestHold()
+        adapter.onSnapshot = nil
+        adapter.stop()
+    }
+
+    // MARK: Layer Stack & Focus Memory
+
+    func pushOverlay(_ layer: ConsoleFocusLayer, initialFocus: String? = nil) {
+        if let cur = focusedID {
+            let owner = topOverlayLayer ?? activeTabLayer
+            rememberedFocus[owner] = cur
+        }
+        overlayStack.removeAll { $0 == layer }
+        overlayStack.append(layer)
+        focusedID = initialFocus ?? rememberedFocus[layer] ?? defaultTarget(for: layer)
+    }
+
+    func popOverlay(_ layer: ConsoleFocusLayer) {
+        guard overlayStack.contains(layer) else { return }
+        if let cur = focusedID, cur.hasPrefix(layer.prefix) {
+            rememberedFocus[layer] = cur
+        }
+        overlayStack.removeAll { $0 == layer }
+        let nextLayer = topOverlayLayer ?? activeTabLayer
+        focusedID = rememberedFocus[nextLayer] ?? defaultTarget(for: nextLayer)
+    }
+
+    func rememberFocus(_ id: String, in layer: ConsoleFocusLayer) {
+        rememberedFocus[layer] = id
+    }
+
+    private func rememberCurrentFocus(in layer: ConsoleFocusLayer) {
+        if let cur = focusedID, cur.hasPrefix(layer.prefix) {
+            rememberedFocus[layer] = cur
+        }
+    }
+
+    func openControllers() {
+        guard !controllersOpen else { return }
+        if let cur = focusedID {
+            rememberedFocus[topOverlayLayer ?? activeTabLayer] = cur
+        }
+        controllersOpen = true
+        focusedID = "ctl.close"
+    }
+
+    func closeControllers() {
+        guard controllersOpen else { return }
+        if buttonTestOpen { closeButtonTest() }
+        controllersOpen = false
+        let next = topOverlayLayer ?? activeTabLayer
+        focusedID = rememberedFocus[next] ?? defaultTarget(for: next)
+    }
+
+    func openButtonTest() {
+        guard !buttonTestOpen else { return }
+        buttonTestOpen = true
+        focusedID = "tst.close"
+        adapter.onSnapshot = { [weak self] snap in
+            self?.padSnapshot = snap
+        }
+    }
+
+    func closeButtonTest() {
+        guard buttonTestOpen else { return }
+        cancelButtonTestHold()
+        buttonTestOpen = false
+        adapter.onSnapshot = nil
+        padSnapshot = nil
+        focusedID = controllersOpen ? "ctl.test" : (rememberedFocus[activeTabLayer] ?? defaultTarget(for: activeTabLayer))
+    }
+
+    func openQuickMenu() {
+        guard !quickMenuOpen else { return }
+        if let cur = focusedID {
+            rememberedFocus[topOverlayLayer ?? activeTabLayer] = cur
+        }
+        quickMenuOpen = true
+        focusedID = "qmn.close"
+    }
+
+    func closeQuickMenu() {
+        guard quickMenuOpen else { return }
+        quickMenuOpen = false
+        let next = topOverlayLayer ?? activeTabLayer
+        focusedID = rememberedFocus[next] ?? defaultTarget(for: next)
+    }
+
+    func openChoice(_ request: ConsoleChoiceRequest) {
+        if let cur = focusedID {
+            rememberedFocus[topOverlayLayer ?? activeTabLayer] = cur
+        }
+        choiceRequest = request
+        focusedID = "pck.\(request.selectedID)"
+    }
+
+    func closeChoice() {
+        guard choiceRequest != nil else { return }
+        choiceRequest = nil
+        let next = topOverlayLayer ?? activeTabLayer
+        focusedID = rememberedFocus[next] ?? defaultTarget(for: next)
+    }
+
+    // MARK: Touch & Echo Gate
+
+    func noteTouch() {
+        gate.touch()
+        if device != .touch { device = .touch }
+        if focusVisible { focusVisible = false }
+    }
+
+    /// Returns true if a view button action is allowed to proceed (blocks UIKit's synthetic echo of controller `A`).
+    func allowsDirectPress() -> Bool {
+        if gate.handling { return true }
+        if gate.isSystemEcho { return false }
+        noteTouch()
+        return true
+    }
+
+    // MARK: Input Routing
+
+    func handle(_ action: ConsoleInputAction, from source: ConsoleInputDevice) {
+        gate.handling = true
+        defer { gate.handling = false }
+
+        if case .controller = source {
+            gate.controller(action)
+        }
+
+        // Inside the live button test, every controller button lights up the diagram; hold B for 0.6s (or Escape) to exit.
+        if buttonTestOpen {
+            if case .controller = source {
+                if action == .back {
+                    beginButtonTestHold()
+                }
+                return
+            }
+            if action == .back {
+                closeButtonTest()
+                return
+            }
+        }
+
+        if device != source { device = source }
+        if !focusVisible { focusVisible = true }
+
+        // Handle Back first so it works cleanly even when a view has no registered focus targets yet.
+        if action == .back {
+            handleBack()
+            return
+        }
+
+        // Tab cycling via L1 / R1 when no modal overlay is active.
+        if (action == .tabPrev || action == .tabNext), topOverlayLayer == nil {
+            let delta = action == .tabPrev ? -1 : 1
+            onGlobalTabDelta?(delta)
+            UISelectionFeedbackGenerator().selectionChanged()
+            return
+        }
+
+        // Shortcut buttons on the home/base screens
+        if action == .controllers, !controllersOpen, !buttonTestOpen, choiceRequest == nil {
+            openControllers()
+            UISelectionFeedbackGenerator().selectionChanged()
+            return
+        }
+        if action == .quickMenu, topOverlayLayer == nil {
+            if let onGlobalQuickMenu {
+                onGlobalQuickMenu()
+            } else {
+                openQuickMenu()
+            }
+            UISelectionFeedbackGenerator().selectionChanged()
+            return
+        }
+        if action == .settings, topOverlayLayer == nil {
+            onGlobalSettings?()
+            UISelectionFeedbackGenerator().selectionChanged()
+            return
+        }
+
+        let live = buffer.targets(for: activeLayers)
+
+        // Special Cover Flow horizontal rule (exact S2Arm behavior): while focused on the center cover,
+        // left/right steps the 3D carousel directly instead of jumping off to a chrome button.
+        if (action == .left || action == .right),
+           topOverlayLayer == nil,
+           activeTabLayer == .library,
+           let id = focusedID, id == "lib.cover" || id.hasPrefix("lib.tile."),
+           onLibraryHorizontal?(action == .left ? -1 : 1) == true {
+            return
+        }
+
+        guard !live.isEmpty else { return }
+
+        if focusedID == nil || !live.contains(where: { $0.id == focusedID }) {
+            focusedID = defaultTarget(for: topOverlayLayer ?? activeTabLayer) ?? live.first?.id
+            if action != .activate { return }
+        }
+
+        switch action {
+        case .activate:
+            if let target = live.first(where: { $0.id == focusedID }) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                target.activate()
+            }
+        case .left, .right, .up, .down:
+            if let next = ConsoleFocusNavigation.next(from: focusedID, action: action, targets: live), next != focusedID {
+                focusedID = next
+                let owner = topOverlayLayer ?? activeTabLayer
+                rememberedFocus[owner] = next
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
+        default:
+            break
+        }
+    }
+
+    func registerDismiss(layer: ConsoleFocusLayer, handler: @escaping () -> Void) {
+        dismissHandlers[layer] = handler
+    }
+
+    func unregisterDismiss(layer: ConsoleFocusLayer) {
+        dismissHandlers[layer] = nil
+    }
+
+    private func handleBack() {
+        if buttonTestOpen {
+            closeButtonTest()
+        } else if choiceRequest != nil {
+            closeChoice()
+        } else if quickMenuOpen {
+            closeQuickMenu()
+        } else if controllersOpen {
+            closeControllers()
+        } else if let top = overlayStack.last, let handler = dismissHandlers[top] {
+            handler()
+        } else if !overlayStack.isEmpty {
+            onDismissTopSheet?()
+        } else {
+            onGlobalBack?()
+        }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func defaultTarget(for layer: ConsoleFocusLayer) -> String? {
+        if let remembered = rememberedFocus[layer],
+           buffer.targets(for: layer).contains(where: { $0.id == remembered }) {
+            return remembered
+        }
+        switch layer {
+        case .library:
+            return buffer.targets(for: .library).first { $0.id == "lib.cover" }?.id
+                ?? buffer.targets(for: .library).first?.id
+        case .build:
+            return buffer.targets(for: .build).first { $0.id == "bld.seg.builds" }?.id
+                ?? buffer.targets(for: .build).first?.id
+        case .settings:
+            return buffer.targets(for: .settings).first?.id
+        case .controllers:
+            return "ctl.close"
+        case .buttonTest:
+            return "tst.close"
+        case .quickMenu:
+            return "qmn.close"
+        case .choicePicker:
+            return choiceRequest.map { "pck.\($0.selectedID)" } ?? "pck.close"
+        default:
+            return buffer.targets(for: layer).first?.id
+        }
+    }
+
+    private func beginButtonTestHold() {
+        guard buttonTestBackTask == nil else { return }
+        buttonTestHeldStart = Date()
+        buttonTestBackTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled, let self, self.buttonTestOpen else { return }
+            self.closeButtonTest()
+        }
+    }
+
+    private func cancelButtonTestHold() {
+        buttonTestBackTask?.cancel()
+        buttonTestBackTask = nil
+        buttonTestHeldStart = nil
+    }
+}
+
+// MARK: - Focus Ring Modifier
+
+private struct ConsoleTargetModifier: ViewModifier {
+    let id: String
+    let layer: ConsoleFocusLayer
+    let enabled: Bool
+    let radius: CGFloat
+    let action: () -> Void
+    @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
+
+    func body(content: Content) -> some View {
+        let isFocused = coordinator.focusVisible && coordinator.focusedID == id && coordinator.activeLayers.contains(layer)
+        content
+            .overlay {
+                if isFocused {
+                    RoundedRectangle(cornerRadius: radius + 5, style: .continuous)
+                        .strokeBorder(ConsolePalette.cream, lineWidth: 3)
+                        .padding(-5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.identity)
+                }
+            }
+            .background {
+                if enabled {
+                    GeometryReader { geo in
+                        let frame = geo.frame(in: .named("consoleShell"))
+                        Color.clear
+                            .onAppear {
+                                coordinator.buffer.set(ConsoleFocusTarget(id: id, frame: frame, activate: action), layer: layer)
+                            }
+                            .onChange(of: frame) { _, newFrame in
+                                coordinator.buffer.set(ConsoleFocusTarget(id: id, frame: newFrame, activate: action), layer: layer)
+                            }
+                            .onDisappear {
+                                coordinator.buffer.remove(id: id, layer: layer)
+                            }
+                    }
+                }
+            }
+            .id(id)
+    }
+}
+
+extension View {
+    /// Registers a control as a native gamepad/keyboard focus target with S2Arm's cream focus ring.
+    /// Zero SwiftUI preference churn: writes directly into the non-observed `ConsoleFocusTargetBuffer`.
+    func consoleTarget(
+        _ id: String,
+        layer: ConsoleFocusLayer,
+        enabled: Bool = true,
+        radius: CGFloat = 12,
+        action: @escaping () -> Void
+    ) -> some View {
+        modifier(ConsoleTargetModifier(id: id, layer: layer, enabled: enabled, radius: radius, action: action))
+    }
+
+    /// Gives a SwiftUI `.sheet` its own `consoleShell` coordinate space, touch probe, hardware-key handling,
+    /// and automatic overlay layer push/pop with focus memory.
+    func consoleSheetHost(layer: ConsoleFocusLayer, onClose: @escaping () -> Void) -> some View {
+        modifier(ConsoleSheetHostModifier(layer: layer, onClose: onClose))
+    }
+}
+
+private struct ConsoleSheetHostModifier: ViewModifier {
+    let layer: ConsoleFocusLayer
+    let onClose: () -> Void
+    @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
+    @FocusState private var sheetKeyFocus: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .coordinateSpace(name: "consoleShell")
+            .onConsoleAnyTouch { coordinator.noteTouch() }
+            .focusable()
+            .focused($sheetKeyFocus)
+            .focusEffectDisabled()
+            .onKeyPress(.leftArrow) { coordinator.handle(.left, from: .keyboard); return .handled }
+            .onKeyPress(.rightArrow) { coordinator.handle(.right, from: .keyboard); return .handled }
+            .onKeyPress(.upArrow) { coordinator.handle(.up, from: .keyboard); return .handled }
+            .onKeyPress(.downArrow) { coordinator.handle(.down, from: .keyboard); return .handled }
+            .onKeyPress(.return) { coordinator.handle(.activate, from: .keyboard); return .handled }
+            .onKeyPress(.space) { coordinator.handle(.activate, from: .keyboard); return .handled }
+            .onKeyPress(.escape) { coordinator.handle(.back, from: .keyboard); return .handled }
+            .onAppear {
+                sheetKeyFocus = true
+                coordinator.pushOverlay(layer)
+                coordinator.registerDismiss(layer: layer, handler: onClose)
+            }
+            .onDisappear {
+                coordinator.unregisterDismiss(layer: layer)
+                coordinator.popOverlay(layer)
+            }
+    }
+}
+
+// MARK: - Dynamic Brand-Aware Button Glyphs (ported from S2Arm ShellStyle.swift)
+
+enum ConsoleGlyphRole {
+    case activate, back, settings, controllers, tabs, menu, dpad
+}
+
+struct ConsoleButtonGlyph: View {
+    let role: ConsoleGlyphRole
+    var overrideDevice: ConsoleInputDevice? = nil
+    @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
+
+    var body: some View {
+        let dev = overrideDevice ?? coordinator.device
+        Group {
+            switch dev {
+            case .controller(.playStation):
+                psGlyph
+            case .keyboard:
+                keyGlyph
+            case .controller(.nintendo):
+                chipText(nintendoLabel, minWidth: role == .tabs ? 34 : 20)
+            case .controller(.xbox), .controller(.neutral), .touch:
+                chipText(xboxLabel, minWidth: role == .tabs ? 38 : 20)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var psGlyph: some View {
+        switch role {
+        case .activate: symbolBox("xmark")
+        case .back: symbolBox("circle")
+        case .settings: symbolBox("square")
+        case .controllers: symbolBox("triangle")
+        case .tabs: chipText("L1/R1", minWidth: 42)
+        case .menu: chipText("Opt", minWidth: 32)
+        case .dpad: symbolBox("dpad")
+        }
+    }
+
+    @ViewBuilder
+    private var keyGlyph: some View {
+        switch role {
+        case .activate: chipText("return", minWidth: 42)
+        case .back: chipText("esc", minWidth: 30)
+        case .settings: chipText("O", minWidth: 20)
+        case .controllers: chipText("Y", minWidth: 20)
+        case .tabs: chipText("Q/E", minWidth: 34)
+        case .menu: chipText("M", minWidth: 20)
+        case .dpad: symbolBox("arrowkeys")
+        }
+    }
+
+    private var xboxLabel: String {
+        switch role {
+        case .activate: return "A"
+        case .back: return "B"
+        case .settings: return "X"
+        case .controllers: return "Y"
+        case .tabs: return "LB/RB"
+        case .menu: return "☰"
+        case .dpad: return "✚"
+        }
+    }
+
+    private var nintendoLabel: String {
+        switch role {
+        case .activate: return "A"
+        case .back: return "B"
+        case .settings: return "X"
+        case .controllers: return "Y"
+        case .tabs: return "L/R"
+        case .menu: return "+"
+        case .dpad: return "✚"
+        }
+    }
+
+    private func symbolBox(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 10, weight: .heavy))
+            .frame(width: 22, height: 22)
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.white.opacity(0.48), lineWidth: 1.2))
+    }
+
+    private func chipText(_ text: String, minWidth: CGFloat) -> some View {
+        Text(verbatim: text)
+            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+            .padding(.horizontal, 5)
+            .frame(minWidth: minWidth, minHeight: 22)
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.white.opacity(0.48), lineWidth: 1.2))
+    }
+}
+
+struct ConsoleGlyphHint: View {
+    let role: ConsoleGlyphRole
+    let label: String
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ConsoleButtonGlyph(role: role)
+            Text(verbatim: label)
+                .font(Theme.body(12.5, .medium))
+                .lineLimit(1)
+        }
+        .foregroundStyle(Color.white.opacity(0.68))
+    }
+}

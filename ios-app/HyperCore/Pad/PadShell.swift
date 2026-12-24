@@ -99,6 +99,9 @@ struct PadSidebar: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Manette")
+            .consoleTarget("sid.consoleMode", layer: .sidebar, radius: 15) {
+                withAnimation(.snappy(duration: 0.2)) { UIPrefs.consoleHome = true }
+            }
         }
         .padding(.bottom, 18).padding(.leading, 4)
     }
@@ -146,6 +149,9 @@ struct PadSidebar: View {
         .accessibilityValue(count)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("tab-" + item.rawValue.lowercased())
+        .consoleTarget("sid.tab.\(item.rawValue)", layer: .sidebar, radius: 12) {
+            withAnimation(.snappy(duration: 0.18)) { tab = item }
+        }
     }
 
     private func sourceRow(_ s: GameSource) -> some View {
@@ -162,6 +168,9 @@ struct PadSidebar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(s.count == 1 ? Text("\(s.name), 1 fichier de jeu") : Text("\(s.name), \(s.count) fichiers de jeu"))
+        .consoleTarget("sid.src.\(s.id)", layer: .sidebar, radius: 10) {
+            shelf.requestedTab = "Sources"
+        }
     }
 
     /// A bar of the space used on the device and what is free.

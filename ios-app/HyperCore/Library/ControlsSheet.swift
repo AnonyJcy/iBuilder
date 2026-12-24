@@ -54,6 +54,7 @@ struct ControlsSheet: View {
             .scrollIndicators(.hidden)
         }
         .preferredColorScheme(.dark)
+        .consoleSheetHost(layer: .controlsSheet, onClose: { dismiss() })
         .onAppear(perform: load)
         .fullScreenCover(isPresented: $editLayout) {
             TouchLayoutEditor(name: name, titleId: titleId, accent: gameAccent)
@@ -76,6 +77,7 @@ struct ControlsSheet: View {
             }
             Spacer()
             RoundIconButton(symbol: "xmark", size: 36, label: "Fermer") { dismiss() }
+                .consoleTarget("ctr.close", layer: .controlsSheet, radius: 18) { dismiss() }
         }
     }
 

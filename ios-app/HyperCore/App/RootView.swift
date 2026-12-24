@@ -35,6 +35,7 @@ struct RootView: View {
     private var sources: SourceStore { SourceStore.shared }
     @StateObject private var queue = BuildQueue()
     @StateObject private var shelf = Shelf()
+    @StateObject private var consoleFocus = ConsoleFocusCoordinator()
     /// « Optimiser le stockage » asked by Siri / Raccourcis: the Réglages tab opens on the confirmation
     @ObservedObject private var optimizeRequest = StorageOptimizeRequest.shared
     @EnvironmentObject private var library: LibraryStore
@@ -50,6 +51,7 @@ struct RootView: View {
     @State private var playLaunchToken: UUID?
     @State private var playLaunchTask: Task<Void, Never>?
     @AppStorage(UIPrefs.consoleHomeKey) private var consoleHome = true
+    @FocusState private var rootKeyFocus: Bool
     @ObservedObject private var router = IncomingFileRouter.shared
 
     /// `-startTab build` (a launch argument) opens a tab directly: the simulator screenshots and
@@ -135,12 +137,163 @@ struct RootView: View {
                 }
             }
         )
-        return applyRootObservers(to: applyRootPresenters(to: base, pad: pad))
+        return applyRootObservers(to: applyRootPresenters(to: applyConsoleChrome(to: base, pad: pad), pad: pad))
             // after every modifier that reads them: an environment object is seen by what is INSIDE
             .environmentObject(chain)
             .environmentObject(sources)
             .environmentObject(queue)
             .environmentObject(shelf)
+            .environmentObject(consoleFocus)
+    }
+
+    private func applyConsoleChrome(to view: AnyView, pad: Bool) -> AnyView {
+        AnyView(
+            ZStack {
+                view
+
+                if consoleFocus.controllersOpen {
+                    ZStack(alignment: .trailing) {
+                        Color.black.opacity(0.55)
+                            .ignoresSafeArea()
+                            .onTapGesture { consoleFocus.closeControllers() }
+                        ControllersPanelView(onClose: { consoleFocus.closeControllers() })
+                            .frame(maxWidth: 480)
+                            .frame(maxHeight: .infinity)
+                            .background { ConsolePalette.background.ignoresSafeArea() }
+                            .overlay(alignment: .leading) {
+                                Rectangle().fill(ConsolePalette.hairline).frame(width: 1).ignoresSafeArea()
+                            }
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+                    .zIndex(20)
+                }
+
+                if consoleFocus.quickMenuOpen {
+                    ZStack {
+                        Color.black.opacity(0.55)
+                            .ignoresSafeArea()
+                            .onTapGesture { consoleFocus.closeQuickMenu() }
+                        ConsoleQuickMenuView(currentItem: focusedShelfItem)
+                            .padding(20)
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    }
+                    .zIndex(21)
+                }
+
+                if let req = consoleFocus.choiceRequest {
+                    ZStack {
+                        Color.black.opacity(0.58)
+                            .ignoresSafeArea()
+                            .onTapGesture { consoleFocus.closeChoice() }
+                        ConsoleChoicePickerView(request: req, onClose: { consoleFocus.closeChoice() })
+                            .padding(20)
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    }
+                    .zIndex(22)
+                }
+
+                if consoleFocus.buttonTestOpen {
+                    ZStack {
+                        Color.black.opacity(0.72)
+                            .ignoresSafeArea()
+                            .onTapGesture { consoleFocus.closeButtonTest() }
+                        ControllerButtonTestView(snapshot: consoleFocus.padSnapshot, onClose: { consoleFocus.closeButtonTest() })
+                            .padding(20)
+                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    }
+                    .zIndex(23)
+                }
+            }
+            .coordinateSpace(name: "consoleShell")
+            .animation(.smooth(duration: 0.28), value: consoleFocus.controllersOpen)
+            .animation(.smooth(duration: 0.24), value: consoleFocus.quickMenuOpen)
+            .animation(.smooth(duration: 0.22), value: consoleFocus.choiceRequest != nil)
+            .animation(.smooth(duration: 0.22), value: consoleFocus.buttonTestOpen)
+            .onConsoleAnyTouch { consoleFocus.noteTouch() }
+            .focusable()
+            .focused($rootKeyFocus)
+            .focusEffectDisabled()
+            .onKeyPress(.leftArrow) { consoleFocus.handle(.left, from: .keyboard); return .handled }
+            .onKeyPress(.rightArrow) { consoleFocus.handle(.right, from: .keyboard); return .handled }
+            .onKeyPress(.upArrow) { consoleFocus.handle(.up, from: .keyboard); return .handled }
+            .onKeyPress(.downArrow) { consoleFocus.handle(.down, from: .keyboard); return .handled }
+            .onKeyPress(.return) { consoleFocus.handle(.activate, from: .keyboard); return .handled }
+            .onKeyPress(.space) { consoleFocus.handle(.activate, from: .keyboard); return .handled }
+            .onKeyPress(.escape) { consoleFocus.handle(.back, from: .keyboard); return .handled }
+            .onKeyPress("o") { consoleFocus.handle(.settings, from: .keyboard); return .handled }
+            .onKeyPress("y") { consoleFocus.handle(.controllers, from: .keyboard); return .handled }
+            .onKeyPress("m") { consoleFocus.handle(.quickMenu, from: .keyboard); return .handled }
+            .onKeyPress("q") { consoleFocus.handle(.tabPrev, from: .keyboard); return .handled }
+            .onKeyPress("e") { consoleFocus.handle(.tabNext, from: .keyboard); return .handled }
+            .onAppear {
+                rootKeyFocus = true
+                consoleFocus.sidebarVisible = pad
+                syncConsoleTabLayer()
+                wireConsoleGlobalActions()
+                consoleFocus.startAdapter()
+            }
+            .onDisappear {
+                consoleFocus.stopAdapter()
+            }
+            .onChange(of: tab) { _, _ in syncConsoleTabLayer() }
+            .onChange(of: pad) { _, newPad in consoleFocus.sidebarVisible = newPad }
+            .onChange(of: shelf.playing?.id) { _, playing in
+                consoleFocus.isGamePlaying = (playing != nil)
+            }
+            .onChange(of: shelf.sheet?.id) { _, id in
+                if id != nil {
+                    consoleFocus.pushOverlay(.gameSheet)
+                } else {
+                    consoleFocus.popOverlay(.gameSheet)
+                }
+            }
+        )
+    }
+
+    private var focusedShelfItem: ShelfItem? {
+        let all = shelf.items(library: library, sources: sources, chain: chain, queue: queue).filter { !$0.isCompanion }
+        let saved = UserDefaults.standard.string(forKey: "libraryFocusID") ?? ""
+        return all.first { $0.id == saved } ?? all.first
+    }
+
+    private func syncConsoleTabLayer() {
+        switch tab {
+        case .library:
+            consoleFocus.activeTabLayer = .library
+            consoleFocus.onGlobalBack = nil
+        case .build:
+            consoleFocus.activeTabLayer = .build
+            consoleFocus.onGlobalBack = { [self] in
+                withAnimation(.snappy(duration: 0.18)) { tab = .library }
+            }
+        case .settings:
+            consoleFocus.activeTabLayer = .settings
+        }
+    }
+
+    private func wireConsoleGlobalActions() {
+        consoleFocus.onGlobalTabDelta = { delta in
+            let all = RootView.Tab.allCases
+            guard let idx = all.firstIndex(of: tab) else { return }
+            let next = (idx + delta + all.count) % all.count
+            withAnimation(.snappy(duration: 0.18)) { tab = all[next] }
+        }
+        consoleFocus.onGlobalBack = {
+            if tab != .library {
+                withAnimation(.snappy(duration: 0.18)) { tab = .library }
+            }
+        }
+        consoleFocus.onDismissTopSheet = {
+            if shelf.sheet != nil {
+                shelf.sheet = nil
+            } else if shelf.exporting != nil {
+                shelf.exporting = nil
+            } else if shelf.pickingDLC != nil {
+                shelf.pickingDLC = nil
+            } else if showShaderPrep {
+                showShaderPrep = false
+            }
+        }
     }
 
     private func applyRootPresenters(to view: AnyView, pad: Bool) -> AnyView {
@@ -156,9 +309,9 @@ struct RootView: View {
                     GameSheet(item: item).id(item.id)
                         .onAppear { if !pad { sources.deferCompanionChoice = true } }
                         .environmentObject(library).environmentObject(chain).environmentObject(sources)
-                        .environmentObject(queue).environmentObject(shelf)
+                        .environmentObject(queue).environmentObject(shelf).environmentObject(consoleFocus)
                 }
-                .sheet(item: $shelf.exporting) { game in ExportSheet(game: game) }
+                .sheet(item: $shelf.exporting) { game in ExportSheet(game: game).environmentObject(consoleFocus) }
                 .alert("Fichier copié, pas ouvert en place", isPresented: Binding(
                     get: { router.pendingInbox != nil },
                     set: { if !$0 { router.dismissInbox() } })) {
@@ -759,7 +912,7 @@ struct DeleteAndUpdate: ViewModifier {
                 }
             }
             .sheet(item: $shelf.pickingDLC, onDismiss: { library.refresh() }) { item in
-                DLCSheet(item: item, id: item.game?.id ?? item.titleId ?? "").environmentObject(library).environmentObject(chain)
+                DLCSheet(item: item, id: item.game?.id ?? item.titleId ?? "").environmentObject(library).environmentObject(chain).environmentObject(consoleFocus)
             }
             .safeFileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .failure(let error) = result {
