@@ -829,6 +829,7 @@ struct DeleteAndUpdate: ViewModifier {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var chain: ChainRunner
+    @EnvironmentObject private var consoleFocus: ConsoleFocusCoordinator
     @State private var pickingFiles = false
     @State private var message: String?
     /// files picked in « Depuis Fichiers » being copied (several GB can take a while): shown so the app does not look idle
@@ -837,21 +838,29 @@ struct DeleteAndUpdate: ViewModifier {
     @State private var askOrigin: ShelfItem?
 
     func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .top) {
-                if copyingCount > 0 {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(copyingCount == 1 ? String(localized: "Copie de la mise à jour ou du DLC…") : String(localized: "Copie de \(copyingCount) fichiers…"))
-                            .font(Theme.body(12, .semibold)).foregroundStyle(Theme.text)
+        let base = AnyView(
+            content
+                .overlay(alignment: .top) {
+                    if copyingCount > 0 {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(copyingCount == 1 ? String(localized: "Copie de la mise à jour ou du DLC…") : String(localized: "Copie de \(copyingCount) fichiers…"))
+                                .font(Theme.body(12, .semibold)).foregroundStyle(Theme.text)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .glassEffect(.regular, in: Capsule())
+                        .padding(.top, 8)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .glassEffect(.regular, in: Capsule())
-                    .padding(.top, 8)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
                 }
-            }
+        )
+        return applyDeleteAndUpdateSheets(to: applyDeleteAndUpdateAlerts(to: base))
+    }
+
+    private func applyDeleteAndUpdateAlerts(to view: AnyView) -> AnyView {
+        AnyView(
+            view
             .alert("Supprimer \(shelf.confirmDelete?.name ?? "") ?", isPresented: Binding(get: { shelf.confirmDelete != nil }, set: { if !$0 { shelf.confirmDelete = nil } })) {
                 Button("Supprimer, garder les sauvegardes") { if let it = shelf.confirmDelete { shelf.delete(it, keepSaves: true, library: library, chain: chain) }; shelf.confirmDelete = nil }
                 Button("Supprimer avec les sauvegardes", role: .destructive) {
@@ -906,6 +915,12 @@ struct DeleteAndUpdate: ViewModifier {
                     shelf.pickingUpdate = nil
                 }
             }
+        )
+    }
+
+    private func applyDeleteAndUpdateSheets(to view: AnyView) -> AnyView {
+        AnyView(
+            view
             .sheet(item: $shelf.pickingDLC, onDismiss: { library.refresh() }) { item in
                 DLCSheet(item: item, id: item.game?.id ?? item.titleId ?? "").environmentObject(library).environmentObject(chain).environmentObject(consoleFocus)
             }
@@ -938,6 +953,7 @@ struct DeleteAndUpdate: ViewModifier {
             .alert("Mise à jour et DLC", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK") { message = nil }
             } message: { Text(message ?? "") }
+        )
     }
 
     private func askUpdateOrigin(_ it: ShelfItem) {
