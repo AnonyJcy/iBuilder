@@ -223,6 +223,9 @@ say "   CFBundleVersion $BUNDLE_VERSION (previous: $LAST)"
 say "4. xcodebuild -sdk $SDK (signing off: the scripts sign)"
 DD="$BUILD/DerivedData-$PLATFORM"
 rm -rf "$BUILD/$APPNAME.app"
+# Keep stdin attached to /dev/null: on macOS/Xcode 26.6 CI runners, a closed fd 0 causes ibtoold/actool
+# to crash while compiling .icon bundles (selectCatalogIconComposerItemsFromCollection nil-object bug).
+killall ibtoold >/dev/null 2>&1 || true
 xcodebuild \
   -project "$ROOT/ios-app/HyperCore.xcodeproj" \
   -scheme HyperCore -configuration Release -sdk "$SDK" \
@@ -232,7 +235,7 @@ xcodebuild \
   IBUILDER_SHIM_KIND="$SHIM_KIND" \
   CURRENT_PROJECT_VERSION="$BUNDLE_VERSION" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-  > "$BUILD/xcodebuild-$PLATFORM.log" 2>&1 || {
+  </dev/null > "$BUILD/xcodebuild-$PLATFORM.log" 2>&1 || {
     echo "xcodebuild failed; see $BUILD/xcodebuild-$PLATFORM.log" >&2
     grep -E "error:|Undefined symbols|ld: " "$BUILD/xcodebuild-$PLATFORM.log" | head -20 >&2
     exit 1

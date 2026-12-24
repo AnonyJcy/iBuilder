@@ -84,6 +84,27 @@ jobs:
           [ -n "$xc" ] && sudo xcode-select -s "$xc/Contents/Developer"
           xcodebuild -version
 
+      - name: Preflight AppIcon.icon with actool
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/icon-preflight"
+          rm -rf "$OUT"; mkdir -p "$OUT"
+          killall ibtoold >/dev/null 2>&1 || true
+          xcrun actool \
+            "$PWD/ios-app/HyperCore/AppIcon.icon" \
+            "$PWD/ios-app/HyperCore/Assets.xcassets" \
+            --compile "$OUT" \
+            --output-format human-readable-text --notices --warnings \
+            --output-partial-info-plist "$OUT/info.plist" \
+            --app-icon AppIcon \
+            --development-region en \
+            --target-device iphone --target-device ipad \
+            --minimum-deployment-target 26.0 \
+            --platform iphoneos </dev/null
+          ls -lh "$OUT"
+          [ -f "$OUT/Assets.car" ] || { echo "::error::actool did not produce Assets.car"; exit 1; }
+          xcrun --sdk iphoneos assetutil --info "$OUT/Assets.car" | grep -E '"Name"|"Appearance"|"PixelWidth"|"RenditionName"' | head -n 40 || true
+
       - name: Tools (xcodegen, ldid)
         run: |
           set -euo pipefail
