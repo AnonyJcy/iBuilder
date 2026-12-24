@@ -70,6 +70,7 @@ struct GameSheet: View {
     @State private var guideLine = String(localized: "vide")
     @State private var modsLine = String(localized: "aucun")
     @State private var sheetTab: SheetTab = .perf
+    @Namespace private var sheetTabGlassNS
     @State private var sessionRecord: SessionRecord?
     @State private var shaderPlan: ShaderPrep.Plan?
     /// the memory advisory of this game on this device (`ibuilder_memory_fit`); nil until measured, `level == nil` where there is no verdict (the simulator)
@@ -250,6 +251,7 @@ struct GameSheet: View {
                     }
                 }
                 .scrollDismissesKeyboard(.immediately)
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
                 .onChange(of: consoleFocus.focusedID) { _, id in
                     guard let id, id.hasPrefix("gsh.") else { return }
                     withAnimation(.easeOut(duration: 0.16)) {
@@ -475,7 +477,7 @@ struct GameSheet: View {
         .overlay(alignment: .topLeading) {
             Button { dismiss() } label: {
                 Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 44, height: 44).background(Circle().fill(Color.black.opacity(0.45)))
+                    .frame(width: 44, height: 44).glassEffect(.regular.interactive(), in: Circle())
             }
             .buttonStyle(.plain).padding(12)
             .consoleTarget("gsh.close", layer: .gameSheet, radius: 22) { dismiss() }
@@ -486,7 +488,7 @@ struct GameSheet: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(isFav ? Theme.warn : .white)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color.black.opacity(0.45)))
+                    .glassEffect(isFav ? .regular.tint(Theme.warn.opacity(0.28)).interactive() : .regular.interactive(), in: Circle())
             }
             .buttonStyle(.plain).padding(12)
             .accessibilityLabel(isFav ? "Retirer des favoris" : "Épingler aux favoris")
@@ -496,29 +498,38 @@ struct GameSheet: View {
     }
 
     private func tabPicker(palette: CoverPalette) -> some View {
-        HStack(spacing: 4) {
-            ForEach(SheetTab.allCases) { t in
-                let active = sheetTab == t
-                Button {
-                    withAnimation(.snappy(duration: 0.2)) { sheetTab = t }
-                } label: {
-                    Text(t.title)
-                        .font(Theme.body(13, .semibold))
-                        .foregroundStyle(active ? palette.onAccent : Theme.text.opacity(0.78))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 34)
-                        .background(Capsule().fill(active ? palette.bright : Color.clear))
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(active ? .isSelected : [])
-                .accessibilityHint(Text("Affiche cette section de la fiche du jeu."))
-                .consoleTarget("gsh.tab.\(t.rawValue)", layer: .gameSheet, radius: 17) {
-                    withAnimation(.snappy(duration: 0.2)) { sheetTab = t }
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 4) {
+                ForEach(SheetTab.allCases) { t in
+                    let active = sheetTab == t
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) { sheetTab = t }
+                    } label: {
+                        Text(t.title)
+                            .font(Theme.body(13, .semibold))
+                            .foregroundStyle(active ? palette.onAccent : Theme.text.opacity(0.84))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 36)
+                            .background {
+                                if active {
+                                    Capsule()
+                                        .fill(.clear)
+                                        .glassEffect(.regular.tint(palette.bright).interactive(), in: Capsule())
+                                        .glassEffectID("sheetTabLens", in: sheetTabGlassNS)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                    .accessibilityHint(Text("Affiche cette section de la fiche du jeu."))
+                    .consoleTarget("gsh.tab.\(t.rawValue)", layer: .gameSheet, radius: 18) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) { sheetTab = t }
+                    }
                 }
             }
+            .padding(4)
+            .glassEffect(.regular, in: Capsule())
         }
-        .padding(4)
-        .background(Capsule().fill(Theme.surface))
     }
 
     @ViewBuilder
@@ -1250,7 +1261,9 @@ struct GameSheet: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
     }
 
     private func certQuickImportRow() -> some View {

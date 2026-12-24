@@ -31,6 +31,7 @@ struct ConsoleLandscapeLibraryView: View {
     @AppStorage("libraryFocusID") private var persistedFocusID = ""
     @State private var selectedID: String?
     @State private var activeFilter: LibraryView.LibraryFilter = .all
+    @Namespace private var filterGlassNS
 
     private var sortMode: LibrarySort {
         LibrarySort(rawValue: UIPrefs.librarySort) ?? .recent
@@ -125,11 +126,11 @@ struct ConsoleLandscapeLibraryView: View {
                             .font(Theme.body(12, .medium))
                             .foregroundStyle(Theme.text)
                             .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(Capsule().fill(ConsolePalette.surface.opacity(0.92)))
-                            .overlay(Capsule().strokeBorder(ConsolePalette.hairline))
+                            .padding(.vertical, 8)
+                            .glassEffect(.regular.interactive(), in: Capsule())
                             .padding(.horizontal, 24)
                             .onTapGesture { shelf.notice = nil }
+                            .transition(.opacity.combined(with: .scale(scale: 0.94)))
                     }
                 }
 
@@ -223,118 +224,132 @@ struct ConsoleLandscapeLibraryView: View {
                 filterStrip
             }
 
-            // Quick Menu / Sort
-            Button {
-                coordinator.openQuickMenu()
-            } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .frame(minWidth: 16)
-            }
-            .buttonStyle(ConsoleChipButtonStyle())
-            .accessibilityLabel(ConsoleStrings.quickMenu)
-            .consoleTarget("lib.quick", layer: .library, radius: 20) {
-                coordinator.openQuickMenu()
-            }
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    // Quick Menu / Sort
+                    Button {
+                        coordinator.openQuickMenu()
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .frame(minWidth: 16)
+                    }
+                    .buttonStyle(ConsoleChipButtonStyle())
+                    .accessibilityLabel(ConsoleStrings.quickMenu)
+                    .consoleTarget("lib.quick", layer: .library, radius: 20) {
+                        coordinator.openQuickMenu()
+                    }
 
-            // Build tab chip with active progress dot
-            Button {
-                withAnimation(.snappy(duration: 0.18)) { tab = .build }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "hammer.fill")
-                    if chain.running || queue.queuedCount > 0 {
-                        Circle().fill(ConsolePalette.attention).frame(width: 6, height: 6)
+                    // Build tab chip with active progress dot
+                    Button {
+                        withAnimation(.snappy(duration: 0.18)) { tab = .build }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "hammer.fill")
+                            if chain.running || queue.queuedCount > 0 {
+                                Circle().fill(ConsolePalette.attention).frame(width: 6, height: 6)
+                            }
+                        }
+                    }
+                    .buttonStyle(ConsoleChipButtonStyle())
+                    .accessibilityLabel(ConsoleStrings.build)
+                    .consoleTarget("lib.build", layer: .library, radius: 20) {
+                        withAnimation(.snappy(duration: 0.18)) { tab = .build }
+                    }
+
+                    // Game settings for focused game
+                    if let cur {
+                        Button {
+                            shelf.sheet = cur
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                                .frame(minWidth: 16)
+                        }
+                        .buttonStyle(ConsoleChipButtonStyle())
+                        .accessibilityLabel(ConsoleStrings.gameOptions)
+                        .consoleTarget("lib.settings", layer: .library, radius: 20) {
+                            shelf.sheet = cur
+                        }
+                    }
+
+                    // Controllers chip (exact S2Arm icon + count pill)
+                    Button {
+                        coordinator.openControllers()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: coordinator.controllers.isEmpty ? "gamecontroller" : "gamecontroller.fill")
+                            Text(verbatim: "\(coordinator.controllers.count)")
+                                .monospacedDigit()
+                        }
+                    }
+                    .buttonStyle(ConsoleChipButtonStyle())
+                    .accessibilityLabel("\(ConsoleStrings.controllers), \(coordinator.controllers.count)")
+                    .consoleTarget("lib.controllers", layer: .library, radius: 20) {
+                        coordinator.openControllers()
+                    }
+
+                    // Classic sidebar toggle (iPad only)
+                    if isPadIdiom {
+                        Button {
+                            withAnimation(.snappy(duration: 0.22)) { UIPrefs.consoleHome = false }
+                        } label: {
+                            Image(systemName: "sidebar.left")
+                                .frame(minWidth: 16)
+                        }
+                        .buttonStyle(ConsoleChipButtonStyle())
+                        .accessibilityLabel(ConsoleStrings.classicLayout)
+                        .consoleTarget("lib.layout", layer: .library, radius: 20) {
+                            withAnimation(.snappy(duration: 0.22)) { UIPrefs.consoleHome = false }
+                        }
+                    }
+
+                    // App Settings gear
+                    Button {
+                        withAnimation(.snappy(duration: 0.18)) { tab = .settings }
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .frame(minWidth: 16)
+                    }
+                    .buttonStyle(ConsoleChipButtonStyle())
+                    .accessibilityLabel(ConsoleStrings.settings)
+                    .consoleTarget("lib.sysSettings", layer: .library, radius: 20) {
+                        withAnimation(.snappy(duration: 0.18)) { tab = .settings }
                     }
                 }
-            }
-            .buttonStyle(ConsoleChipButtonStyle())
-            .accessibilityLabel(ConsoleStrings.build)
-            .consoleTarget("lib.build", layer: .library, radius: 20) {
-                withAnimation(.snappy(duration: 0.18)) { tab = .build }
-            }
-
-            // Game settings for focused game
-            if let cur {
-                Button {
-                    shelf.sheet = cur
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .frame(minWidth: 16)
-                }
-                .buttonStyle(ConsoleChipButtonStyle())
-                .accessibilityLabel(ConsoleStrings.gameOptions)
-                .consoleTarget("lib.settings", layer: .library, radius: 20) {
-                    shelf.sheet = cur
-                }
-            }
-
-            // Controllers chip (exact S2Arm icon + count pill)
-            Button {
-                coordinator.openControllers()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: coordinator.controllers.isEmpty ? "gamecontroller" : "gamecontroller.fill")
-                    Text(verbatim: "\(coordinator.controllers.count)")
-                        .monospacedDigit()
-                }
-            }
-            .buttonStyle(ConsoleChipButtonStyle())
-            .accessibilityLabel("\(ConsoleStrings.controllers), \(coordinator.controllers.count)")
-            .consoleTarget("lib.controllers", layer: .library, radius: 20) {
-                coordinator.openControllers()
-            }
-
-            // Classic sidebar toggle (iPad only)
-            if isPadIdiom {
-                Button {
-                    withAnimation(.snappy(duration: 0.22)) { UIPrefs.consoleHome = false }
-                } label: {
-                    Image(systemName: "sidebar.left")
-                        .frame(minWidth: 16)
-                }
-                .buttonStyle(ConsoleChipButtonStyle())
-                .accessibilityLabel(ConsoleStrings.classicLayout)
-                .consoleTarget("lib.layout", layer: .library, radius: 20) {
-                    withAnimation(.snappy(duration: 0.22)) { UIPrefs.consoleHome = false }
-                }
-            }
-
-            // App Settings gear
-            Button {
-                withAnimation(.snappy(duration: 0.18)) { tab = .settings }
-            } label: {
-                Image(systemName: "gearshape")
-                    .frame(minWidth: 16)
-            }
-            .buttonStyle(ConsoleChipButtonStyle())
-            .accessibilityLabel(ConsoleStrings.settings)
-            .consoleTarget("lib.sysSettings", layer: .library, radius: 20) {
-                withAnimation(.snappy(duration: 0.18)) { tab = .settings }
             }
         }
         .frame(height: 44)
     }
 
     private var filterStrip: some View {
-        HStack(spacing: 6) {
-            ForEach(LibraryView.LibraryFilter.allCases) { f in
-                let on = activeFilter == f
-                Button {
-                    withAnimation(.snappy(duration: 0.2)) { activeFilter = f }
-                } label: {
-                    Text(verbatim: filterLabel(f))
-                        .font(Theme.body(11.5, .semibold))
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 30)
-                        .foregroundStyle(on ? Color.black : Color.white.opacity(0.76))
-                        .background(Capsule().fill(on ? ConsolePalette.cream : Color.black.opacity(0.32)))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(on ? 0 : 0.12)))
-                }
-                .buttonStyle(.plain)
-                .consoleTarget("lib.flt.\(f.rawValue)", layer: .library, radius: 15) {
-                    withAnimation(.snappy(duration: 0.2)) { activeFilter = f }
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 4) {
+                ForEach(LibraryView.LibraryFilter.allCases) { f in
+                    let on = activeFilter == f
+                    Button {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) { activeFilter = f }
+                    } label: {
+                        Text(verbatim: filterLabel(f))
+                            .font(Theme.body(11.5, .semibold))
+                            .padding(.horizontal, 11)
+                            .frame(minHeight: 32)
+                            .foregroundStyle(on ? Color.black : Color.white.opacity(0.84))
+                            .background {
+                                if on {
+                                    Capsule()
+                                        .fill(.clear)
+                                        .glassEffect(.regular.tint(ConsolePalette.cream).interactive(), in: Capsule())
+                                        .glassEffectID("activeFilter", in: filterGlassNS)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .consoleTarget("lib.flt.\(f.rawValue)", layer: .library, radius: 16) {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) { activeFilter = f }
+                    }
                 }
             }
+            .padding(3)
+            .glassEffect(.regular, in: Capsule())
         }
     }
 

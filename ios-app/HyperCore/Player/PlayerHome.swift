@@ -226,8 +226,7 @@ struct PlayerHome: View {
                                 .foregroundStyle(Theme.muted)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
-                                .background(Capsule().fill(.ultraThinMaterial))
-                                .overlay(Capsule().strokeBorder(Theme.line))
+                                .glassEffect(.regular.interactive(), in: Capsule())
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("player-guide")
@@ -242,8 +241,7 @@ struct PlayerHome: View {
                             .foregroundStyle(Theme.muted)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
-                            .background(Capsule().fill(.ultraThinMaterial))
-                            .overlay(Capsule().strokeBorder(Theme.line))
+                            .glassEffect(.regular.interactive(), in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .disabled(sharingLogs)
@@ -375,8 +373,7 @@ struct PlayerHome: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(Capsule().fill(.ultraThinMaterial))
-        .overlay(Capsule().strokeBorder(Theme.line))
+        .glassEffect(.regular, in: Capsule())
     }
 
     private func hasIncompletePrepPlan(_ id: String) -> Bool {
@@ -442,11 +439,7 @@ struct PlayerHome: View {
                 }
             }
             .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(palette.primary.opacity(0.35), lineWidth: 1))
-            )
+            .glassEffect(.regular.tint(palette.primary.opacity(0.14)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         )
     }
 
@@ -473,12 +466,7 @@ struct PlayerHome: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 86, maxHeight: .infinity, alignment: .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface.opacity(0.55)))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.line))
-            )
+            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)
@@ -669,11 +657,7 @@ struct PlayerHome: View {
             }
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.warn.opacity(0.45), lineWidth: 1))
-        )
+        .glassEffect(.regular.tint(Theme.warn.opacity(0.14)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     /// « Avant de jouer »: the files a light export left in iBuilderNX's `Exports/<game>/`, each with its state, where they are and how to bring
@@ -727,11 +711,7 @@ struct PlayerHome: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(palette.bright.opacity(0.45), lineWidth: 1))
-        )
+        .glassEffect(.regular.tint(palette.bright.opacity(0.14)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityIdentifier("player-before-play")
     }
 
@@ -783,11 +763,7 @@ struct PlayerHome: View {
             .disabled(copyingFile)
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.warn.opacity(0.45), lineWidth: 1))
-        )
+        .glassEffect(.regular.tint(Theme.warn.opacity(0.14)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func handlePickedImport(_ url: URL, target: ImportTarget) {

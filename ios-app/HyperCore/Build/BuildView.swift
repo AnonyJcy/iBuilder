@@ -33,6 +33,7 @@ struct BuildView: View {
     @State private var dismissedProvisional = -1
     @State private var buildScreenItem: ShelfItem?
     @ObservedObject private var resume = ResumeBuild.shared
+    @Namespace private var buildTabGlassNS
 
     private var items: [ShelfItem] { shelf.items(library: library, sources: sources, chain: chain, queue: queue) }
     private var activeTransferCount: Int { sources.downloads.count + sources.pausedDownloads.count + uploads.jobs.count }
@@ -65,6 +66,7 @@ struct BuildView: View {
                 .frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
             .onChange(of: consoleFocus.focusedID) { _, id in
                 guard let id, id.hasPrefix("bld.") else { return }
                 withAnimation(.easeOut(duration: 0.16)) {
@@ -229,38 +231,40 @@ struct BuildView: View {
     }
 
     private func segmentedSwitcher(cloudCount: Int) -> some View {
-        HStack(spacing: 4) {
-            tabPill(title: "Builds", tab: .builds) {
-                if chain.running {
-                    Circle().fill(Theme.accent).frame(width: 6, height: 6)
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 4) {
+                tabPill(title: "Builds", tab: .builds) {
+                    if chain.running {
+                        Circle().fill(Theme.accent).frame(width: 6, height: 6)
+                    }
+                }
+                tabPill(title: "Transferts", tab: .transfers) {
+                    if activeTransferCount > 0 {
+                        Text("\(activeTransferCount)")
+                            .font(Theme.display(11, .heavy))
+                            .foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Theme.accent))
+                    } else if cloudCount > 0 {
+                        Text("\(cloudCount)")
+                            .font(Theme.body(11, .semibold))
+                            .foregroundStyle(Theme.muted)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Theme.raised))
+                    }
                 }
             }
-            tabPill(title: "Transferts", tab: .transfers) {
-                if activeTransferCount > 0 {
-                    Text("\(activeTransferCount)")
-                        .font(Theme.display(11, .heavy))
-                        .foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(Theme.accent))
-                } else if cloudCount > 0 {
-                    Text("\(cloudCount)")
-                        .font(Theme.body(11, .semibold))
-                        .foregroundStyle(Theme.muted)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(Theme.raised))
-                }
-            }
+            .padding(4)
+            .glassEffect(.regular, in: Capsule())
         }
-        .padding(4)
-        .background(Capsule().fill(Theme.surface).overlay(Capsule().strokeBorder(Theme.line)))
     }
 
     private func tabPill<Badge: View>(title: LocalizedStringKey, tab: BuildTab, @ViewBuilder badge: () -> Badge) -> some View {
         let selected = activeTab == tab
         return Button {
-            withAnimation(.snappy(duration: 0.2)) { activeTab = tab }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) { activeTab = tab }
         } label: {
             HStack(spacing: 6) {
                 Text(title)
@@ -271,9 +275,14 @@ struct BuildView: View {
             .frame(maxWidth: .infinity)
             .frame(height: 36)
             .background(
-                Capsule()
-                    .fill(selected ? Theme.raised : Color.clear)
-                    .overlay(Capsule().strokeBorder(selected ? Theme.edge : Color.clear))
+                Group {
+                    if selected {
+                        Capsule()
+                            .fill(.clear)
+                            .glassEffect(.regular.tint(Theme.accent.opacity(0.24)).interactive(), in: Capsule())
+                            .glassEffectID("buildSegLens", in: buildTabGlassNS)
+                    }
+                }
             )
             .contentShape(Capsule())
         }
@@ -281,7 +290,7 @@ struct BuildView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(Text("Affiche l'onglet sélectionné."))
         .consoleTarget("bld.seg.\(tab.rawValue)", layer: .build, radius: 18) {
-            withAnimation(.snappy(duration: 0.2)) { activeTab = tab }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) { activeTab = tab }
         }
     }
 

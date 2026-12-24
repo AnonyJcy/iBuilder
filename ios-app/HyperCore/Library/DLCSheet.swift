@@ -484,6 +484,7 @@ struct DLCSheet: View {
                 .padding(.bottom, nasOffer == nil ? 92 : 146)
             }
             .scrollIndicators(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
 
             VStack(spacing: 8) {
                 if nasOffer != nil {
@@ -503,7 +504,9 @@ struct DLCSheet: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
         }
         .preferredColorScheme(.dark)
         .consoleSheetHost(layer: .dlcSheet, onClose: { dismiss() })

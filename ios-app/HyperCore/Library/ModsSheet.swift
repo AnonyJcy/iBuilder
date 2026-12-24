@@ -51,6 +51,7 @@ struct ModsSheet: View {
                 .padding(.bottom, 92)
             }
             .scrollIndicators(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
 
             bottomAddBar
         }
@@ -176,7 +177,9 @@ struct ModsSheet: View {
             .accessibilityIdentifier("mods-add")
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
+            .glassEffect(.regular, in: Capsule())
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
     }
 
     private func card(_ mod: Mods.Mod, index: Int) -> some View {

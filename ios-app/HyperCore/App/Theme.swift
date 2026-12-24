@@ -151,8 +151,7 @@ struct CoverPill: View {
             text.font(Theme.body(13, .semibold)).foregroundStyle(Theme.text)
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(Capsule().fill(Color.black.opacity(0.62)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14)))
+        .glassEffect(.regular, in: Capsule())
     }
 }
 
@@ -196,15 +195,20 @@ struct CapsuleButton: View {
             .padding(.horizontal, 18)
             .frame(maxWidth: expand ? .infinity : nil)
             .frame(height: height)
-            .background(Capsule().fill(fill))
-            .overlay(Capsule().strokeBorder(kind == .primary ? Color.clear : Color.white.opacity(0.12)))
+            .glassEffect(buttonGlass, in: Capsule())
             .opacity(enabled ? 1 : 0.45)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
     }
 
-    private var fill: Color { kind == .primary ? Theme.deepAccent : Theme.raised }
+    private var buttonGlass: Glass {
+        switch kind {
+        case .primary: return .regular.tint(Theme.deepAccent).interactive()
+        case .secondary: return .regular.interactive()
+        case .destructive: return .regular.tint(Theme.error.opacity(0.32)).interactive()
+        }
+    }
     private var foreground: Color {
         switch kind {
         case .primary: Theme.onAccent
@@ -229,8 +233,10 @@ struct RoundIconButton: View {
                 .font(.system(size: size * 0.38, weight: .semibold))
                 .foregroundStyle(filled ? Theme.onAccent : Theme.text)
                 .frame(width: size, height: size)
-                .background(Circle().fill(filled ? Theme.accent : Theme.surface.opacity(0.75)))
-                .overlay(Circle().strokeBorder(Theme.edge))
+                .glassEffect(
+                    filled ? .regular.tint(Theme.accent).interactive() : .regular.interactive(),
+                    in: Circle()
+                )
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

@@ -101,6 +101,7 @@ struct SettingsHome: View {
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
             .onChange(of: consoleFocus.focusedID) { _, id in
                 guard let id, id.hasPrefix("set.") else { return }
                 withAnimation(.easeOut(duration: 0.16)) {

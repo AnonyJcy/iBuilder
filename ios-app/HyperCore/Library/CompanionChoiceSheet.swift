@@ -112,7 +112,9 @@ struct CompanionChoiceSheet: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
         }
         .preferredColorScheme(.dark)
     }

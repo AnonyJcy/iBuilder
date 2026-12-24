@@ -20,6 +20,7 @@ struct ControllersPanelView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
             .onChange(of: coordinator.focusedID) { _, id in
                 guard let id, id.hasPrefix("ctl.") else { return }
                 withAnimation(.easeOut(duration: 0.16)) {
@@ -41,8 +42,7 @@ struct ControllersPanelView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .semibold))
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color.white.opacity(0.09)))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.14)))
+                    .glassEffect(.regular.interactive(), in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(ConsoleStrings.close)
@@ -278,9 +278,7 @@ struct ControllerButtonTestView: View {
         }
         .padding(24)
         .frame(maxWidth: 680)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(red: 0.08, green: 0.08, blue: 0.095)))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
-        .shadow(color: .black.opacity(0.55), radius: 36)
+        .consoleGlassCard(cornerRadius: 28)
         .foregroundStyle(.white)
     }
 
@@ -365,6 +363,7 @@ struct ConsoleQuickMenuView: View {
     @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
     @EnvironmentObject private var shelf: Shelf
     @AppStorage(UIPrefs.consoleHomeKey) private var consoleHome = true
+    @Namespace private var sortGlassNS
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -378,7 +377,7 @@ struct ConsoleQuickMenuView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 14, weight: .semibold))
                         .frame(width: 40, height: 40)
-                        .background(Circle().fill(Color.white.opacity(0.09)))
+                        .glassEffect(.regular.interactive(), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .consoleTarget("qmn.close", layer: .quickMenu, radius: 20) {
@@ -389,22 +388,40 @@ struct ConsoleQuickMenuView: View {
             // Sort selector
             VStack(alignment: .leading, spacing: 8) {
                 sectionTitle(ConsoleStrings.sort)
-                HStack(spacing: 8) {
-                    ForEach(LibrarySort.allCases) { mode in
-                        let active = (LibrarySort(rawValue: UIPrefs.librarySort) ?? .recent) == mode
-                        Button {
-                            UIPrefs.librarySort = mode.rawValue
-                            shelf.prefsVersion &+= 1
-                        } label: {
-                            Text(verbatim: sortLabel(mode))
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(ConsoleChipButtonStyle(active: active))
-                        .consoleTarget("qmn.sort.\(mode.rawValue)", layer: .quickMenu, radius: 20) {
-                            UIPrefs.librarySort = mode.rawValue
-                            shelf.prefsVersion &+= 1
+                GlassEffectContainer(spacing: 6) {
+                    HStack(spacing: 6) {
+                        ForEach(LibrarySort.allCases) { mode in
+                            let active = (LibrarySort(rawValue: UIPrefs.librarySort) ?? .recent) == mode
+                            Button {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                                    UIPrefs.librarySort = mode.rawValue
+                                    shelf.prefsVersion &+= 1
+                                }
+                            } label: {
+                                Text(verbatim: sortLabel(mode))
+                                    .font(Theme.body(13, .semibold))
+                                    .foregroundStyle(active ? Color.black : Color.white.opacity(0.86))
+                                    .frame(maxWidth: .infinity, minHeight: 38)
+                                    .background {
+                                        if active {
+                                            Capsule()
+                                                .fill(.clear)
+                                                .glassEffect(.regular.tint(ConsolePalette.cream).interactive(), in: Capsule())
+                                                .glassEffectID("quickSortLens", in: sortGlassNS)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .consoleTarget("qmn.sort.\(mode.rawValue)", layer: .quickMenu, radius: 19) {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                                    UIPrefs.librarySort = mode.rawValue
+                                    shelf.prefsVersion &+= 1
+                                }
+                            }
                         }
                     }
+                    .padding(4)
+                    .glassEffect(.regular, in: Capsule())
                 }
             }
 
@@ -457,9 +474,7 @@ struct ConsoleQuickMenuView: View {
         }
         .padding(22)
         .frame(maxWidth: 460)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(red: 0.08, green: 0.08, blue: 0.095)))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.11)))
-        .shadow(color: .black.opacity(0.5), radius: 36)
+        .consoleGlassCard(cornerRadius: 28)
         .foregroundStyle(.white)
     }
 
@@ -529,7 +544,7 @@ struct ConsoleChoicePickerView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 14, weight: .semibold))
                         .frame(width: 40, height: 40)
-                        .background(Circle().fill(Color.white.opacity(0.09)))
+                        .glassEffect(.regular.interactive(), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .consoleTarget("pck.close", layer: .choicePicker, radius: 20, action: onClose)
@@ -576,6 +591,7 @@ struct ConsoleChoicePickerView: View {
                     .padding(10)
                 }
                 .scrollIndicators(.hidden)
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
                 .onAppear { proxy.scrollTo("pck.\(request.selectedID)", anchor: .center) }
                 .onChange(of: coordinator.focusedID) { _, id in
                     guard let id, id.hasPrefix("pck.") else { return }
@@ -587,9 +603,7 @@ struct ConsoleChoicePickerView: View {
             .frame(maxHeight: 380)
         }
         .frame(maxWidth: 460)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(red: 0.075, green: 0.075, blue: 0.085)))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.10)))
-        .shadow(color: .black.opacity(0.5), radius: 36)
+        .consoleGlassCard(cornerRadius: 28)
         .foregroundStyle(.white)
     }
 }

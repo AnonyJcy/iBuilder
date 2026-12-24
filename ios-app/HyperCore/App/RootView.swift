@@ -153,16 +153,14 @@ struct RootView: View {
 
                 if consoleFocus.controllersOpen {
                     ZStack(alignment: .trailing) {
-                        Color.black.opacity(0.55)
+                        Color.black.opacity(0.42)
                             .ignoresSafeArea()
                             .onTapGesture { consoleFocus.closeControllers() }
                         ControllersPanelView(onClose: { consoleFocus.closeControllers() })
                             .frame(maxWidth: 480)
                             .frame(maxHeight: .infinity)
-                            .background { ConsolePalette.background.ignoresSafeArea() }
-                            .overlay(alignment: .leading) {
-                                Rectangle().fill(ConsolePalette.hairline).frame(width: 1).ignoresSafeArea()
-                            }
+                            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                            .padding(12)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                     .zIndex(20)
@@ -664,87 +662,86 @@ private struct FluidBottomTabBar: View {
     @Binding var tab: RootView.Tab
     @ObservedObject var chain: ChainRunner
     @State private var dragX: CGFloat? = nil
+    @Namespace private var tabGlassNS
 
     private let tabs = RootView.Tab.allCases
 
     var body: some View {
-        GeometryReader { geo in
-            let count = max(1, tabs.count)
-            let innerW = max(1, geo.size.width - 12)
-            let slotW = innerW / CGFloat(count)
-            let activeIdx = tabs.firstIndex(of: tab) ?? 0
-            let targetX = CGFloat(activeIdx) * slotW
-            let rawX = dragX ?? targetX
-            let clampedX = min(max(0, rawX), innerW - slotW)
+        GlassEffectContainer(spacing: 4) {
+            GeometryReader { geo in
+                let count = max(1, tabs.count)
+                let innerW = max(1, geo.size.width - 12)
+                let slotW = innerW / CGFloat(count)
+                let activeIdx = tabs.firstIndex(of: tab) ?? 0
+                let targetX = CGFloat(activeIdx) * slotW
+                let rawX = dragX ?? targetX
+                let clampedX = min(max(0, rawX), innerW - slotW)
 
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.white.opacity(0.10))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
-                    .frame(width: slotW, height: 50)
-                    .offset(x: clampedX)
-                    .animation(dragX == nil ? .spring(response: 0.28, dampingFraction: 0.78) : nil, value: clampedX)
-
-                HStack(spacing: 0) {
-                    ForEach(Array(tabs.enumerated()), id: \.element.id) { _, item in
-                        let selected = tab == item
-                        HStack(spacing: 5) {
-                            if item == .build {
-                                BuildTabBadgeIcon(symbol: item.symbol, active: selected, chain: chain)
-                            } else {
-                                Image(systemName: item.symbol)
-                                    .font(.system(size: 15, weight: .semibold))
-                            }
-                            Text(item.title)
-                                .font(Theme.body(12, .semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(.clear)
                         .frame(width: slotW, height: 50)
-                        .foregroundStyle(selected ? Theme.accent : Theme.text.opacity(0.82))
-                        .contentShape(Rectangle())
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(item.title)
-                        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-                        .accessibilityAction {
-                            withAnimation(.snappy(duration: 0.18)) { tab = item }
+                        .glassEffect(.regular.tint(Theme.accent.opacity(0.28)).interactive(), in: Capsule())
+                        .glassEffectID("activeTabLens", in: tabGlassNS)
+                        .offset(x: clampedX)
+                        .animation(dragX == nil ? .spring(response: 0.30, dampingFraction: 0.78) : nil, value: clampedX)
+
+                    HStack(spacing: 0) {
+                        ForEach(Array(tabs.enumerated()), id: \.element.id) { _, item in
+                            let selected = tab == item
+                            HStack(spacing: 5) {
+                                if item == .build {
+                                    BuildTabBadgeIcon(symbol: item.symbol, active: selected, chain: chain)
+                                } else {
+                                    Image(systemName: item.symbol)
+                                        .font(.system(size: 15, weight: .semibold))
+                                }
+                                Text(item.title)
+                                    .font(Theme.body(12, .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+                            .frame(width: slotW, height: 50)
+                            .foregroundStyle(selected ? Theme.accent : Theme.text.opacity(0.84))
+                            .contentShape(Rectangle())
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel(item.title)
+                            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityAction {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) { tab = item }
+                            }
+                            .accessibilityIdentifier("tab-" + item.rawValue.lowercased())
                         }
-                        .accessibilityIdentifier("tab-" + item.rawValue.lowercased())
                     }
                 }
+                .padding(6)
+                .contentShape(Capsule())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let localX = value.location.x - 6
+                            let idx = min(count - 1, max(0, Int(floor(localX / slotW))))
+                            if tabs[idx] != tab {
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                tab = tabs[idx]
+                            }
+                            if abs(value.translation.width) > 4 {
+                                dragX = localX - slotW / 2
+                            }
+                        }
+                        .onEnded { value in
+                            let localX = value.location.x - 6
+                            let idx = min(count - 1, max(0, Int(floor(localX / slotW))))
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
+                                dragX = nil
+                                tab = tabs[idx]
+                            }
+                        }
+                )
             }
-            .padding(6)
-            .contentShape(Capsule())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        let localX = value.location.x - 6
-                        let idx = min(count - 1, max(0, Int(floor(localX / slotW))))
-                        if tabs[idx] != tab {
-                            UISelectionFeedbackGenerator().selectionChanged()
-                            tab = tabs[idx]
-                        }
-                        if abs(value.translation.width) > 4 {
-                            dragX = localX - slotW / 2
-                        }
-                    }
-                    .onEnded { value in
-                        let localX = value.location.x - 6
-                        let idx = min(count - 1, max(0, Int(floor(localX / slotW))))
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                            dragX = nil
-                            tab = tabs[idx]
-                        }
-                    }
-            )
+            .frame(height: 62)
+            .glassEffect(.regular.interactive(), in: Capsule())
         }
-        .frame(height: 62)
-        .background(
-            Capsule()
-                .fill(Color(red: 0.09, green: 0.09, blue: 0.115).opacity(0.97))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.14)))
-        )
-        .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
         .frame(maxWidth: 420)
         .padding(.horizontal, 20)
         .padding(.bottom, 4)
@@ -818,9 +815,7 @@ private struct BackgroundActivityPill: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.35), lineWidth: 1))
-                .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+                .glassEffect(.regular.tint(Theme.accent.opacity(0.22)).interactive(), in: Capsule())
             }
             .buttonStyle(.plain)
             .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -851,7 +846,7 @@ struct DeleteAndUpdate: ViewModifier {
                             .font(Theme.body(12, .semibold)).foregroundStyle(Theme.text)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .glassEffect(.regular, in: Capsule())
                     .padding(.top, 8)
                     .allowsHitTesting(false)
                     .transition(.opacity)

@@ -52,6 +52,7 @@ struct ControlsSheet: View {
                 .padding(.bottom, 30)
             }
             .scrollIndicators(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
         }
         .preferredColorScheme(.dark)
         .consoleSheetHost(layer: .controlsSheet, onClose: { dismiss() })

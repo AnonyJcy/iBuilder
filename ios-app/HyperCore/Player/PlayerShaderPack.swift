@@ -275,12 +275,7 @@ struct PlayerShaderCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.surface.opacity(0.65)))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.warn.opacity(0.45), lineWidth: 1))
-        )
+        .glassEffect(.regular.tint(Theme.warn.opacity(0.14)), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .safeFileImporter(isPresented: $picking, allowedContentTypes: [.data]) { result in
             switch result {
             case .success(let url):

@@ -84,6 +84,7 @@ struct ExportSheet: View {
                 .padding(.bottom, 96)
             }
             .scrollIndicators(.hidden)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
 
             bottomCTA
         }
@@ -851,7 +852,9 @@ struct ExportSheet: View {
         }
         .padding(.horizontal, Theme.inset)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
     }
 
     // MARK: - Logic

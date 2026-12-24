@@ -13,7 +13,7 @@ enum ConsolePalette {
     static let hairline = Color.white.opacity(0.08)
 }
 
-/// A small capsule chip floating over cover art (S2Arm `ChipButtonStyle`).
+/// A small capsule chip floating over cover art (native iOS 26 Liquid Glass).
 struct ConsoleChipButtonStyle: ButtonStyle {
     var active = false
 
@@ -23,22 +23,20 @@ struct ConsoleChipButtonStyle: ButtonStyle {
             .padding(.horizontal, 13)
             .frame(minHeight: 40)
             .foregroundStyle(active ? Color.black : Color.white)
-            .background {
-                if active {
-                    Capsule().fill(ConsolePalette.cream.opacity(configuration.isPressed ? 0.82 : 1.0))
-                } else {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(Capsule().fill(Color.black.opacity(configuration.isPressed ? 0.62 : 0.46)))
-                }
-            }
-            .overlay(Capsule().strokeBorder(Color.white.opacity(active ? 0.0 : 0.14)))
+            .glassEffect(
+                active
+                    ? .regular.tint(ConsolePalette.cream).interactive()
+                    : .regular.interactive(),
+                in: Capsule()
+            )
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
             .environment(\.colorScheme, .dark)
             .contentShape(Capsule())
     }
 }
 
-/// The one primary action of a screen: S2Arm cream capsule with dark ink.
+/// The one primary action of a screen: native iOS 26 tinted Liquid Glass capsule.
 struct ConsolePrimaryPillStyle: ButtonStyle {
     var expands = false
     var tint: Color = ConsolePalette.cream
@@ -50,13 +48,27 @@ struct ConsolePrimaryPillStyle: ButtonStyle {
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, 26)
-            .frame(minHeight: 46)
+            .frame(minHeight: 48)
             .frame(maxWidth: expands ? .infinity : nil)
             .foregroundStyle(ink)
-            .background(Capsule().fill(tint))
-            .opacity(configuration.isPressed ? 0.78 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
+            .opacity(configuration.isPressed ? 0.86 : 1)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
             .contentShape(Capsule())
+    }
+}
+
+/// Reusable iOS 26 Liquid Glass surface modifier for floating cards, toolbars, and panels.
+extension View {
+    func consoleGlassCard(cornerRadius: CGFloat = 24, tint: Color? = nil, interactive: Bool = false) -> some View {
+        let base: Glass = {
+            var g: Glass = .regular
+            if let tint { g = g.tint(tint) }
+            if interactive { g = g.interactive() }
+            return g
+        }()
+        return self.glassEffect(base, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
 

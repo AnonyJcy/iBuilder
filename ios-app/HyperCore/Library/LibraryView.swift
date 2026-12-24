@@ -137,6 +137,7 @@ struct LibraryView: View {
             }
         }
         .scrollIndicators(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
         // over the games, as in landscape: at the end of the page, under every game and export, nobody saw why a launch was refused
         .overlay(alignment: .bottom) {
             if let notice = shelf.notice {

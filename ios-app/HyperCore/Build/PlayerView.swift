@@ -122,7 +122,7 @@ struct PlayerView: View {
                             .foregroundStyle(activeAmiibo != nil ? Theme.accent : Theme.text.opacity(0.85))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(.ultraThinMaterial, in: Capsule())
+                            .glassEffect(activeAmiibo != nil ? .regular.tint(Theme.accent.opacity(0.24)).interactive() : .regular.interactive(), in: Capsule())
                         }
                         .accessibilityIdentifier("player-amiibo-btn")
                         .padding(.top, counterMode == .hud ? 48 : (counterMode == .fps ? 36 : 12))
@@ -147,8 +147,7 @@ struct PlayerView: View {
                                     .font(.system(size: 12, weight: .bold))
                                     .foregroundStyle(Theme.text.opacity(0.9))
                                     .frame(width: TouchLayoutLogic.barButton.width, height: TouchLayoutLogic.barButton.height)
-                                    .background(.ultraThinMaterial, in: Capsule())
-                                    .overlay(Capsule().strokeBorder(Theme.line))
+                                    .glassEffect(.regular.interactive(), in: Capsule())
                                     .opacity(0.62)
                             }
                             .buttonStyle(.plain)
@@ -211,8 +210,7 @@ struct PlayerView: View {
                         .foregroundStyle(Theme.text)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.line))
+                        .glassEffect(.regular, in: Capsule())
                         .padding(.horizontal, 12)
                         .padding(.top, 14)
                     Spacer()
@@ -829,9 +827,7 @@ private struct PlayerGameBarOverlay: View {
         }
         .padding(.horizontal, iconsOnly ? 6 : 8)
         .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.line))
-        .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+        .glassEffect(.regular.interactive(), in: Capsule())
     }
 
     private func barButton(symbol: String, label: LocalizedStringKey, iconsOnly: Bool, active: Bool, action: @escaping () -> Void) -> some View {
@@ -883,9 +879,7 @@ private struct PlayerGameBarOverlay: View {
         .frame(maxWidth: maxW)
         .frame(maxHeight: maxH)
         .fixedSize(horizontal: false, vertical: true)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.line))
-        .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     @ViewBuilder

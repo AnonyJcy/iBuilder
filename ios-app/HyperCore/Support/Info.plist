@@ -48,7 +48,7 @@
 	<key>GCSupportsGameMode</key>
 	<true/>
 	<key>MinimumOSVersion</key>
-	<string>17.0</string>
+	<string>26.0</string>
 	<!-- Documents is where the chain works: the user must be able to drop prod.keys and a dump
 	     there from the Files app, and a build must keep running when the app is left. -->
 	<key>UIFileSharingEnabled</key>
