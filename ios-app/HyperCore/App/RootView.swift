@@ -231,19 +231,13 @@ struct RootView: View {
                 consoleFocus.startAdapter()
             }
             .onDisappear {
-                consoleFocus.stopAdapter()
+                // The iPad detail covers the root, but shares its input adapter.
+                if shelf.sheet == nil { consoleFocus.stopAdapter() }
             }
             .onChange(of: tab) { _, _ in syncConsoleTabLayer() }
             .onChange(of: pad) { _, newPad in consoleFocus.sidebarVisible = newPad }
             .onChange(of: shelf.playing?.id) { _, playing in
                 consoleFocus.isGamePlaying = (playing != nil)
-            }
-            .onChange(of: shelf.sheet?.id) { _, id in
-                if id != nil {
-                    consoleFocus.pushOverlay(.gameSheet)
-                } else {
-                    consoleFocus.popOverlay(.gameSheet)
-                }
             }
         )
     }
@@ -294,8 +288,16 @@ struct RootView: View {
         }
     }
 
+    private func detail(_ item: ShelfItem) -> some View {
+        GameSheet(item: item).id(item.id)
+            .onAppear { sources.deferCompanionChoice = true }
+            .environmentObject(library).environmentObject(chain).environmentObject(sources)
+            .environmentObject(queue).environmentObject(shelf).environmentObject(consoleFocus)
+    }
+
     private func applyRootPresenters(to view: AnyView, pad: Bool) -> AnyView {
-        AnyView(
+        let tablet = UIDevice.current.userInterfaceIdiom == .pad
+        return AnyView(
             view
                 .onOpenURL { url in
                     if SideStoreCertImport.shared.handle(url: url) { return }
@@ -303,12 +305,8 @@ struct RootView: View {
                     IncomingFileRouter.shared.handle(url: url, openInPlace: !inbox)
                     library.refresh()
                 }
-                .sheet(item: pad ? .constant(nil) : $shelf.sheet, onDismiss: { sources.deferCompanionChoice = false }) { item in
-                    GameSheet(item: item).id(item.id)
-                        .onAppear { if !pad { sources.deferCompanionChoice = true } }
-                        .environmentObject(library).environmentObject(chain).environmentObject(sources)
-                        .environmentObject(queue).environmentObject(shelf).environmentObject(consoleFocus)
-                }
+                .sheet(item: pad || tablet ? .constant(nil) : $shelf.sheet, onDismiss: { sources.deferCompanionChoice = false }) { detail($0) }
+                .fullScreenCover(item: !pad && tablet ? $shelf.sheet : .constant(nil), onDismiss: { sources.deferCompanionChoice = false }) { detail($0) }
                 .sheet(item: $shelf.exporting) { game in ExportSheet(game: game).environmentObject(consoleFocus) }
                 .alert("Fichier copié, pas ouvert en place", isPresented: Binding(
                     get: { router.pendingInbox != nil },

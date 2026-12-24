@@ -283,7 +283,8 @@ final class ConsoleFocusCoordinator: ObservableObject {
     var onGlobalBack: (() -> Void)?
     var onGlobalSettings: (() -> Void)?
     var onBuildOptions: ((String?) -> Void)?
-    var onGameTabDelta: ((Int) -> Void)?
+    /// The detail owns its tab strip, section shortcuts and content focus independently of the library.
+    var onGameInput: ((ConsoleInputAction) -> Bool)?
     var settingsDetailActive = false
     var onGlobalQuickMenu: (() -> Void)?
     var onLibraryHorizontal: ((Int) -> Bool)? // returns true if Cover Flow consumed left/right
@@ -332,7 +333,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
     // MARK: Adapter lifecycle
 
     func startAdapter() {
-        guard !isGamePlaying else { return }
+        guard !isGamePlaying, !adapter.isRunning else { return }
         adapter.onControllersChange = { [weak self] list in
             self?.controllers = list
             if let first = list.first, let self, self.device == .touch {
@@ -480,6 +481,9 @@ final class ConsoleFocusCoordinator: ObservableObject {
     // MARK: Input Routing
 
     func handle(_ action: ConsoleInputAction, from source: ConsoleInputDevice) {
+        // SwiftUI can deliver the same physical press as Return/Escape after GameController.
+        // Check before `handling` is set, otherwise the echo gate always allows it.
+        if source == .keyboard, gate.isSystemEcho { return }
         gate.handling = true
         defer { gate.handling = false }
 
@@ -512,8 +516,10 @@ final class ConsoleFocusCoordinator: ObservableObject {
             return
         }
 
-        if (action == .tabPrev || action == .tabNext), topOverlayLayer == .gameSheet {
-            onGameTabDelta?(action == .tabPrev ? -1 : 1)
+        if topOverlayLayer == .gameSheet, onGameInput?(action) == true { return }
+        if action == .groupPrev || action == .groupNext {
+            guard topOverlayLayer == nil else { return }
+            jumpFormSection(forward: action == .groupNext)
             return
         }
         // Tab cycling via L1 / R1 when no modal overlay is active.
@@ -592,6 +598,25 @@ final class ConsoleFocusCoordinator: ObservableObject {
         }
     }
 
+    /// Triggers select a build pane or skip whole settings sections without toggling anything.
+    private func jumpFormSection(forward: Bool) {
+        let rows = buffer.targets(for: activeTabLayer)
+        if activeTabLayer == .build {
+            let key = forward ? "bld.seg.transfers" : "bld.seg.builds"
+            guard let pane = rows.first(where: { $0.id == key }) else { return }
+            focusedID = key
+            pane.activate()
+        } else if activeTabLayer == .settings && !settingsDetailActive {
+            let anchors: Set<String> = ["set.tile.keys", "set.storage", "set.console.controllers", "set.pace.balanced", "set.advanced", "set.experimental", "set.sources", "set.log"]
+            let stops = rows.filter { anchors.contains($0.id) }
+            guard !stops.isEmpty else { return }
+            let y = rows.first(where: { $0.id == focusedID })?.frame.midY ?? stops[0].frame.midY
+            if forward { focusedID = (stops.first { $0.frame.midY > y + 8 } ?? stops[0]).id }
+            else { focusedID = (stops.last { $0.frame.midY < y - 8 } ?? stops[stops.count - 1]).id }
+        } else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
     func registerDismiss(layer: ConsoleFocusLayer, handler: @escaping () -> Void) {
         dismissHandlers[layer] = handler
     }
@@ -635,6 +660,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
             let rows = buffer.targets(for: .settings)
             return rows.first { $0.id == "set.tile.keys" }?.id ?? rows.first?.id
         case .controlsSheet: return "ctr.close"
+        case .gameSheet: return "gsh.tab.Perf"
         case .controllers:
             return "ctl.close"
         case .buttonTest:
@@ -749,6 +775,10 @@ private struct ConsoleSheetHostModifier: ViewModifier {
             .onKeyPress(.return) { coordinator.handle(.activate, from: .keyboard); return .handled }
             .onKeyPress(.space) { coordinator.handle(.activate, from: .keyboard); return .handled }
             .onKeyPress(.escape) { coordinator.handle(.back, from: .keyboard); return .handled }
+            .onKeyPress("q") { guard layer == .gameSheet else { return .ignored }; coordinator.handle(.tabPrev, from: .keyboard); return .handled }
+            .onKeyPress("e") { guard layer == .gameSheet else { return .ignored }; coordinator.handle(.tabNext, from: .keyboard); return .handled }
+            .onKeyPress("[") { guard layer == .gameSheet else { return .ignored }; coordinator.handle(.groupPrev, from: .keyboard); return .handled }
+            .onKeyPress("]") { guard layer == .gameSheet else { return .ignored }; coordinator.handle(.groupNext, from: .keyboard); return .handled }
             .onAppear {
                 sheetKeyFocus = true
                 coordinator.pushOverlay(layer)
@@ -764,7 +794,7 @@ private struct ConsoleSheetHostModifier: ViewModifier {
 // MARK: - Dynamic Brand-Aware Button Glyphs (ported from S2Arm ShellStyle.swift)
 
 enum ConsoleGlyphRole {
-    case activate, back, settings, controllers, tabs, menu, dpad
+    case activate, back, settings, controllers, tabs, groups, menu, dpad
 }
 
 struct ConsoleButtonGlyph: View {
@@ -797,6 +827,7 @@ struct ConsoleButtonGlyph: View {
         case .settings: symbolBox("square")
         case .controllers: symbolBox("triangle")
         case .tabs: chipText("L1/R1", minWidth: 42)
+        case .groups: chipText("L2/R2", minWidth: 42)
         case .menu: chipText("Opt", minWidth: 32)
         case .dpad: symbolBox("dpad")
         }
@@ -810,6 +841,7 @@ struct ConsoleButtonGlyph: View {
         case .settings: chipText("O", minWidth: 20)
         case .controllers: chipText("Y", minWidth: 20)
         case .tabs: chipText("Q/E", minWidth: 34)
+        case .groups: chipText("[ / ]", minWidth: 34)
         case .menu: chipText("M", minWidth: 20)
         case .dpad: symbolBox("arrowkeys")
         }
@@ -822,6 +854,7 @@ struct ConsoleButtonGlyph: View {
         case .settings: return "X"
         case .controllers: return "Y"
         case .tabs: return "LB/RB"
+        case .groups: return "LT/RT"
         case .menu: return "☰"
         case .dpad: return "✚"
         }
@@ -834,6 +867,7 @@ struct ConsoleButtonGlyph: View {
         case .settings: return "X"
         case .controllers: return "Y"
         case .tabs: return "L/R"
+        case .groups: return "ZL/ZR"
         case .menu: return "+"
         case .dpad: return "✚"
         }
@@ -872,6 +906,7 @@ struct ConsoleGlyphHint: View {
 
 struct ConsoleFormHints: View {
     let shortcut: Text
+    @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
 
     var body: some View {
         HStack(spacing: 14) {
@@ -883,6 +918,9 @@ struct ConsoleFormHints: View {
             }
             if UIDevice.current.userInterfaceIdiom == .pad {
                 ConsoleGlyphHint(role: .tabs, label: ConsoleStrings.tabs)
+                if coordinator.device != .keyboard {
+                    ConsoleGlyphHint(role: .groups, label: ConsoleStrings.groups)
+                }
             }
         }.foregroundStyle(Theme.muted).minimumScaleFactor(0.75)
     }

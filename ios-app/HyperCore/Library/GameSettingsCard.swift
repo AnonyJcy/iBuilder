@@ -541,8 +541,49 @@ enum GameSettingsFile {
     }
 }
 
+enum GameOptionGroup: String, CaseIterable, Identifiable {
+    case profiles, essentials, controls, advanced, experimental
+
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .profiles: return "Profil rapide"
+        case .essentials: return "Essentiels"
+        case .controls: return "Commandes"
+        case .advanced: return "Avancé"
+        case .experimental: return "Expérimental"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .profiles: return "square.stack.3d.up"
+        case .essentials: return "slider.horizontal.3"
+        case .controls: return "gamecontroller"
+        case .advanced: return "gearshape.2"
+        case .experimental: return "flask"
+        }
+    }
+}
+
 extension EnvironmentValues {
     @Entry var consoleGameOptions = false
+    @Entry var consoleOptionGroup: GameOptionGroup? = nil
+    @Entry fileprivate var gameSettingsRevision = 0
+}
+
+/// The exported player also hosts these controls, without the library's focus coordinator.
+private struct GameOptionTarget: ViewModifier {
+    @Environment(\.consoleGameOptions) private var gameOptions
+    let key: String
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        if gameOptions && !ExportedGame.isPlayer {
+            content.consoleTarget("gsh.option.\(key)", layer: .gameSheet, radius: 10, action: action)
+        } else {
+            content
+        }
+    }
 }
 
 /// A segmented choice, in the app's own look: written to the game's settings.tsv (`id`, `key`), or bound to any value (`selection`).
@@ -559,8 +600,8 @@ struct Segmented: View {
     private let implied: (() -> Bool)?
     private let binding: Binding<String>?
     @Environment(\.consoleGameOptions) private var gameOptions
-    @State private var rowID = UUID()
-    private var consoleID: String?
+    @Environment(\.gameSettingsRevision) private var revision
+    private let consoleID: String?
     @State private var value = ""
     @State private var isImplied = false
     /// the shown value comes from the game's profile, not from a row the player set
@@ -570,7 +611,7 @@ struct Segmented: View {
 
     init(label: LocalizedStringKey, caption: LocalizedStringKey? = nil, options: [(String, LocalizedStringKey)], id: String, key: String, fallback: String,
          implied: (() -> Bool)? = nil, after: (() -> Void)? = nil, consoleID: String? = nil) {
-        self.consoleID = consoleID
+        self.consoleID = consoleID ?? "gsh.option.\(key)"
         self.label = label
         self.caption = caption
         self.options = options
@@ -634,7 +675,7 @@ struct Segmented: View {
                             .background(active == opt.0 ? gameAccent : Color.clear)
                     }
                     .buttonStyle(.plain)
-                    if let prefix = consoleID ?? (gameOptions ? "gsh.option.\(rowID)" : nil) {
+                    if let prefix = consoleID, !ExportedGame.isPlayer, gameOptions || !prefix.hasPrefix("gsh.") {
                         let layer: ConsoleFocusLayer = prefix.hasPrefix("ctr.") ? .controlsSheet : (prefix.hasPrefix("set.") ? .settings : .gameSheet)
                         button.consoleTarget("\(prefix).\(opt.0)", layer: layer, enabled: opt.0 != "custom" || prefix != "ctr.layout", radius: 5, action: select)
                     } else { button }
@@ -643,7 +684,11 @@ struct Segmented: View {
             .background(Theme.ground)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .onAppear { (value, fromProfile) = read(); isImplied = value.isEmpty && implied?() == true }
+        .onChange(of: revision, initial: true) { _, _ in
+            guard binding == nil else { return }
+            (value, fromProfile) = read()
+            isImplied = value.isEmpty && implied?() == true
+        }
     }
 }
 
@@ -654,6 +699,7 @@ struct GameLanguagePicker: View {
     @State private var row: GameLanguageLogic.Row?
     @State private var availability: GameLanguageLogic.Availability = .notBuilt
     @State private var chosen: String?
+    @Environment(\.gameSettingsRevision) private var revision
     @Environment(\.gameAccent) private var gameAccent
 
     private var locale: Locale { Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en") }
@@ -717,7 +763,7 @@ struct GameLanguagePicker: View {
                 .accessibilityIdentifier("game-language-unavailable")
             }
         }
-        .onAppear {
+        .onChange(of: revision, initial: true) { _, _ in
             availability = GameSettingsFile.languageAvailability(id)
             if case .choice(let r) = availability { row = r } else { row = nil }
             chosen = GameSettingsFile.value(id, GameLanguageLogic.key).flatMap { c in row?.codes.contains(c) == true ? c : nil }
@@ -967,21 +1013,20 @@ struct ProfilePicker: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("profile-\(p.key)")
+                    .modifier(GameOptionTarget(key: "profile.\(p.key)") { applyBuiltIn(p.key) })
                 }
             }
 
             HStack {
                 Text("Profils personnalisés").font(Theme.body(13, .medium)).foregroundStyle(Theme.muted)
                 Spacer()
-                Button {
-                    newProfileName = ""
-                    creatingProfile = true
-                } label: {
+                Button(action: startSaving) {
                     Label("Enregistrer", systemImage: "plus.circle.fill")
                         .font(Theme.body(12, .semibold)).foregroundStyle(gameAccent)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("profile-custom-add")
+                .modifier(GameOptionTarget(key: "profile.save", action: startSaving))
             }
             .padding(.top, 2)
 
@@ -1064,15 +1109,23 @@ struct ProfilePicker: View {
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? gameAccent.opacity(0.14) : Theme.ground))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? gameAccent.opacity(0.7) : Theme.line))
         .contentShape(Rectangle())
-        .onTapGesture {
-            _ = GameSettingsFile.applyCustomProfile(cp, to: id)
-            value = cp.basePreset
-            refresh += 1
-        }
+        .onTapGesture { applyCustom(cp) }
+        .modifier(GameOptionTarget(key: "custom.\(cp.id)") { applyCustom(cp) })
+    }
+
+    private func startSaving() {
+        newProfileName = ""
+        creatingProfile = true
+    }
+
+    private func applyCustom(_ cp: CustomProfile) {
+        guard GameSettingsFile.applyCustomProfile(cp, to: id) else { return }
+        value = cp.basePreset
+        refresh += 1
     }
 
     private func applyBuiltIn(_ key: String) {
-        _ = GameSettingsFile.applyBuiltInPreset(key, to: id)
+        guard GameSettingsFile.applyBuiltInPreset(key, to: id) else { return }
         value = key
         refresh += 1
     }
@@ -1112,6 +1165,7 @@ private final class GameSettingsViewModel: ObservableObject {
 /// « Réglages de ce jeu »: Essentiel, then Avancé (grouped & merged), then Expérimental (collapsed), then advice.
 struct GameSettingsCard: View {
     let id: String
+    @Environment(\.consoleOptionGroup) private var optionGroup
     @StateObject private var vm = GameSettingsViewModel()
     @State private var advancedOpen = false
     @State private var controlsOpen = false
@@ -1138,13 +1192,14 @@ struct GameSettingsCard: View {
     @State private var answered: SessionHistory.Answer?
     @Environment(\.gameAccent) private var gameAccent
 
-    private func row(_ label: LocalizedStringKey, caption: LocalizedStringKey? = nil, key: String, fallback: String,
+    private func row(_ label: LocalizedStringKey, caption: LocalizedStringKey? = nil, key: String, focusKey: String? = nil, fallback: String,
                      implied: (() -> Bool)? = nil, after: (() -> Void)? = nil, _ options: [(String, LocalizedStringKey)]) -> AnyView {
         let usable = options.filter { GameSettingsFile.accepts(key: key, value: $0.0) }
         guard usable.count >= 2 else { return AnyView(EmptyView()) }
         let onDone = after ?? { refresh += 1 }
         return AnyView(found(label, caption, options: usable, key: key) {
-            Segmented(label: label, caption: caption, options: usable, id: id, key: key, fallback: fallback, implied: implied, after: onDone)
+            Segmented(label: label, caption: caption, options: usable, id: id, key: key, fallback: fallback, implied: implied, after: onDone,
+                      consoleID: focusKey.map { "gsh.option.\($0)" })
         })
     }
 
@@ -1163,8 +1218,10 @@ struct GameSettingsCard: View {
     }
 
     /// A « Segmented » bound to several rows at once, searchable like the others.
-    private func boundRow(_ label: LocalizedStringKey, caption: LocalizedStringKey, options: [(String, LocalizedStringKey)], selection: Binding<String>) -> some View {
-        found(label, caption, options: options) { Segmented(label: label, caption: caption, options: options, selection: selection) }
+    private func boundRow(_ label: LocalizedStringKey, caption: LocalizedStringKey, options: [(String, LocalizedStringKey)], selection: Binding<String>, focusKey: String) -> some View {
+        found(label, caption, options: options) {
+            Segmented(label: label, caption: caption, options: options, selection: selection, consoleID: "gsh.option.\(focusKey)")
+        }
     }
 
     /// A row on one of the engine's own switches: shown only when the game's launcher.json offers it on this device (the engine keeps the row for the
@@ -1384,6 +1441,7 @@ struct GameSettingsCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("game-settings-controls")
+        .modifier(GameOptionTarget(key: "expand.controls") { controlsOpen.toggle() })
         if controlsOpen {
             Hairline()
             VStack(alignment: .leading, spacing: 16) { controlsRows(lr) }.padding(16)
@@ -1402,6 +1460,7 @@ struct GameSettingsCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("game-settings-advanced")
+        .modifier(GameOptionTarget(key: "expand.advanced") { advancedOpen.toggle() })
         if advancedOpen {
             Hairline()
             VStack(alignment: .leading, spacing: 16) { advancedRows }.padding(16)
@@ -1420,19 +1479,33 @@ struct GameSettingsCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("game-settings-experimental")
+        .modifier(GameOptionTarget(key: "expand.experimental") { experimentalOpen.toggle() })
         if experimentalOpen {
             Hairline()
             VStack(alignment: .leading, spacing: 16) { experimentalRows }.padding(16)
         }
     }
 
+    // Build only the visible group. The large row builders stay behind a type boundary
+    // so switching categories does not put the complete settings tree on the main stack.
+    private func selectedRows(_ group: GameOptionGroup, _ lr: [String: LauncherRow]) -> AnyView {
+        switch group {
+        case .profiles: return AnyView(ProfilePicker(id: id, refresh: $refresh))
+        case .essentials: return AnyView(essentialRows(lr))
+        case .controls: return AnyView(controlsRows(lr))
+        case .advanced: return AnyView(advancedRows)
+        case .experimental: return AnyView(experimentalRows)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(title: "Réglages de ce jeu")
+            if optionGroup == nil { SectionLabel(title: "Réglages de ce jeu") }
             if id.isEmpty {
                 Text("Ce fichier n'a pas d'identifiant de titre : ses réglages ne peuvent pas être enregistrés.").font(Theme.body(12)).foregroundStyle(Theme.warn)
             } else {
-                let lr = GameSettingsFile.launcherRows(id)
+                let needsLauncher = searching || optionGroup == nil || optionGroup == .essentials || optionGroup == .controls
+                let lr = needsLauncher ? GameSettingsFile.launcherRows(id) : [:]
                 SettingsSearchField(query: $query)
                 GroupCard {
                     if searching {
@@ -1451,13 +1524,20 @@ struct GameSettingsCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
                         .onPreferenceChange(SettingsMatchCount.self) { matchCount = $0 }
+                    } else if let optionGroup {
+                        VStack(alignment: .leading, spacing: 12) { selectedRows(optionGroup, lr) }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
                     } else {
                         sections(lr)
                     }
                 }
-                .id(refresh)
-                comparisonBlock
-                adviceBlock
+                // Refresh values without invalidating row identities, text edits or gamepad focus.
+                .environment(\.gameSettingsRevision, refresh)
+                if optionGroup == nil || (optionGroup == .profiles && !searching) {
+                    comparisonBlock
+                    adviceBlock
+                }
                 Text("Les réglages s'appliquent au prochain lancement du jeu.").font(Theme.body(11)).foregroundStyle(Theme.dim)
             }
         }
@@ -1469,6 +1549,9 @@ struct GameSettingsCard: View {
             loadHistory()
         }
         .onChange(of: refresh) { _, _ in advice = QualityAdvisor.recommend(for: id) }
+        .onChange(of: optionGroup) { old, new in
+            if old != nil, new != nil { query = "" }
+        }
     }
 
     /// How the setting changes during a game with the engine examined (`HostCapabilities`): never « ça marche », only what is known.
@@ -1693,7 +1776,7 @@ struct GameSettingsCard: View {
             "Compilation sans blocage",
             caption: "Auto : l'app choisit pour ce jeu (elle attend les pipelines, sauf pour les très grosses listes de shaders). 16 / 33 / 50 ms : l'image continue sans figer pendant qu'un pipeline compile, avec ce budget par image ; un dessin peut manquer le temps de la compilation.",
             options: [("off", "Non"), ("auto", "Auto"), ("16", "16 ms"), ("33", "33 ms"), ("50", "50 ms")],
-            selection: psoNoWaitSelection
+            selection: psoNoWaitSelection, focusKey: "psoNoWait"
         )
         row("Mode mémoire GPU basse (anti-Jetsam)", caption: "Réduit les buffers d'upload (8/16 Mo), libère les cibles inutilisées au bout d'1 s et limite à 2 allocators. Très recommandé si tu actives Metal 4 ou si un gros jeu ferme par manque de RAM.",
             key: "low_memory", fallback: "auto", [("auto", "Auto"), ("1", "Activé"), ("0", "Non")])
@@ -1709,7 +1792,7 @@ struct GameSettingsCard: View {
             "Présentation & latence",
             caption: "Fluide (3×) lisse les mouvements (+1 frame de latence). Basse / Min 1f réduit le délai commandes → écran (~16 ms à 60 i/s) ; Min 1f est la basse latence à 2 images.",
             options: [("auto", "Auto"), ("smooth", "Fluide (3×)"), ("low", "Basse"), ("min", "Min 1f")],
-            selection: presentLatencySelection
+            selection: presentLatencySelection, focusKey: "presentLatency"
         )
         row("Bridage thermique 30 FPS", caption: "Quand l'\(DeviceCompat.deviceWord) chauffe, le moteur allège d'abord l'image si le jeu le permet, puis limite à 30 FPS une minute après. « Coupé » lève ce bridage pour garder 40/60 FPS si tu joues avec un ventilateur MagSafe.",
             key: "thermal_cap", fallback: "auto", [("auto", "Auto"), ("1", "Activé"), ("0", "Coupé")])
@@ -1733,13 +1816,10 @@ struct GameSettingsCard: View {
         LazyVGrid(columns: cols, spacing: 8) {
             ForEach(ProfilePicker.experimentalProfiles, id: \.key) { p in
                 let on = currentPreset == p.key
-                Button {
-                    let clearKeys = Set(GameSettingsFile.presetRows(currentPreset, for: id).keys)
-                        .union(GameSettingsFile.presetRows(p.key, for: id).keys)
-                    GameSettingsFile.remove(id, keys: Array(clearKeys))
-                    GameSettingsFile.set(id, "DM_PRESET", p.key)
-                    refresh += 1
-                } label: {
+                let apply: () -> Void = {
+                    if GameSettingsFile.applyBuiltInPreset(p.key, to: id) { refresh += 1 }
+                }
+                Button(action: apply) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(p.title).font(Theme.body(13, .semibold)).foregroundStyle(on ? Theme.warn : Theme.text)
                         Text(p.line).font(Theme.body(10)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -1751,6 +1831,7 @@ struct GameSettingsCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("profile-\(p.key)")
+                .modifier(GameOptionTarget(key: "profile.\(p.key)", action: apply))
             }
         }
         }
@@ -1777,7 +1858,7 @@ struct GameSettingsCard: View {
             "CoolBoost & cœurs éco",
             caption: "Réduit l'attente active des threads. « Cœurs éco » (DM_QOS_MAP) peut ralentir le jeu à chaud (mesuré : 0,58× à l'état thermique sérieux).",
             options: [("off", "Non"), ("balanced", "Équilibré"), ("max", "Max Éco"), ("qos", "Cœurs éco")],
-            selection: coolBoostSelection
+            selection: coolBoostSelection, focusKey: "coolBoost"
         )
         row("Ignorer textures libérées (expérimental)", caption: "Expérimental, gain non mesuré : évite de recréer les textures libérées par le jeu. Peut causer des artefacts.",
             key: "skip_retired", fallback: "0", [("0", "Non"), ("1", "Oui")])
@@ -1820,7 +1901,7 @@ struct GameSettingsCard: View {
             key: "fps_hold", fallback: "1", [("1", "Oui"), ("0", "Non")])
         if GameSettingsFile.supportsSupersample(id) || ["1.25", "1.5", "2.0"].contains(rows["render_scale"] ?? "") {
             row("Suréchantillonnage (expérimental)", caption: "Rend la 3D plus grande que l'écran du jeu pour une image plus fine : bien plus de GPU, de chaleur et de mémoire. Seulement Tears of the Kingdom, Breath of the Wild 1.9.0 et Hades II.",
-                key: "render_scale", fallback: "auto", after: { refresh += 1 },
+                key: "render_scale", focusKey: "supersample", fallback: "auto", after: { refresh += 1 },
                 [("auto", "Auto"), ("1.25", "125 %"), ("1.5", "150 %"), ("2.0", "200 %")])
         }
         row("MetalFX temporel (expérimental)", caption: "Avec un mode MetalFX : remplace l'agrandissement par sa version temporelle. Les jeux Switch ne donnent pas leurs mouvements : traînées possibles quand ça bouge.",

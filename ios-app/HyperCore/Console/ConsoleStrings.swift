@@ -66,6 +66,9 @@ enum ConsoleStrings {
     static var select: String { pick(zh: "选择", hant: "選擇", fr: "Sélectionner", en: "Select") }
     static var menu: String { pick(zh: "菜单", hant: "選單", fr: "Menu", en: "Menu") }
     static var tabs: String { pick(zh: "切换页面", hant: "切換頁面", fr: "Onglets", en: "Tabs") }
+    static var groups: String { pick(zh: "切换分组", hant: "切換群組", fr: "Sections", en: "Groups") }
+    static var shortcuts: String { pick(zh: "设置快捷入口", hant: "設定捷徑", fr: "Accès rapide", en: "Quick settings") }
+    static var focusPrimary: String { pick(zh: "定位主操作", hant: "定位主要操作", fr: "Action principale", en: "Focus action") }
     static var details: String { pick(zh: "详情", hant: "詳情", fr: "Détails", en: "Details") }
     static var move: String { pick(zh: "移动焦点", hant: "移動焦點", fr: "Déplacer", en: "Move") }
 

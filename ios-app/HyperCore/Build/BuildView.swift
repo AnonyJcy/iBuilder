@@ -73,7 +73,7 @@ struct BuildView: View {
                     }
                 }
                 .padding(.horizontal, Theme.inset).padding(.top, 8).padding(.bottom, 24)
-                .frame(maxWidth: 700).frame(maxWidth: .infinity)
+                .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 1120 : 700).frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .vertical)

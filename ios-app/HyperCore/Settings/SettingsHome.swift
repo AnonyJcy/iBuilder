@@ -67,6 +67,7 @@ struct SettingsHome: View {
     @State private var showCompatible = false
     /// the card of the « Avancé » sheet to open on (its `.id`), nil: its top
     @State private var advancedSection: String?
+    @State private var wideTiles = false
 
     var body: some View {
         NavigationStack {
@@ -102,8 +103,9 @@ struct SettingsHome: View {
                     if !note.isEmpty { Text(note).font(Theme.body(12)).foregroundStyle(Theme.ok) }
                 }
                 .padding(.horizontal, Theme.inset).padding(.top, 8).padding(.bottom, 24)
-                .frame(maxWidth: 700).frame(maxWidth: .infinity)
+                .frame(maxWidth: wideTiles ? 1080 : 700).frame(maxWidth: .infinity)
             }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 940 } action: { wideTiles = $0 }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
@@ -203,7 +205,7 @@ struct SettingsHome: View {
     // MARK: Tiles
 
     private var tiles: some View {
-        let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 12), count: wideTiles ? 4 : 2)
         return LazyVGrid(columns: cols, spacing: 12) {
             tile(String(localized: "Clés"), "key.fill", library.keysPresent ? String(localized: "Importées") : String(localized: "Manquantes"), library.keysPresent ? Theme.ok : Theme.error,
                  library.keysPresent ? String(localized: "prod.keys, sur cet \(DeviceCompat.deviceWord) seulement") : String(localized: "Touche pour importer ton prod.keys")) { page = "cles" }

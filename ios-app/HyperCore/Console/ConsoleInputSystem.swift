@@ -53,6 +53,7 @@ enum ConsoleInputAction: Equatable, Sendable {
     case activate, back
     case settings, controllers
     case tabPrev, tabNext
+    case groupPrev, groupNext
     case quickMenu
 }
 
@@ -96,6 +97,7 @@ struct ConsolePadSnapshot: Equatable, Sendable {
 
 enum ConsolePadButton: Hashable, Sendable {
     case a, b, x, y, menu, options, leftShoulder, rightShoulder
+    case leftTrigger, rightTrigger
 }
 
 /// Handles a single Joy-Con held sideways (GameController reports face buttons by place, not printed label).
@@ -144,6 +146,8 @@ struct ConsolePadMapper: Sendable {
         case .options: return .settings
         case .leftShoulder: return .tabPrev
         case .rightShoulder: return .tabNext
+        case .leftTrigger: return .groupPrev
+        case .rightTrigger: return .groupNext
         }
     }
 
@@ -476,6 +480,8 @@ final class ConsoleGamepadAdapter {
             (GCInputButtonOptions, .options),
             (GCInputLeftShoulder, .leftShoulder),
             (GCInputRightShoulder, .rightShoulder),
+            (GCInputLeftTrigger, .leftTrigger),
+            (GCInputRightTrigger, .rightTrigger),
         ]
         for (name, button) in names where pressed(name) {
             buttons.insert(singleJoyCon ? SingleJoyCon.byPlace(button) : button)
