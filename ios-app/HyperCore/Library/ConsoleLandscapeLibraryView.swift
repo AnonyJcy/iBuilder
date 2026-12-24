@@ -23,6 +23,7 @@ struct ConsoleLandscapeLibraryView: View {
     @ObservedObject private var games = GamesFolder.shared
     @ObservedObject private var remoteCovers = RemoteCovers.shared
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.displayScale) private var displayScale
     @AppStorage("libraryFocusID") private var persistedFocusID = ""
     @State private var selectedID: String?
 
@@ -68,61 +69,61 @@ struct ConsoleLandscapeLibraryView: View {
         let cur = current
 
         GeometryReader { geo in
-            let width = geo.size.width
-            let height = geo.size.height
-            let short = height < 520
-            let barTop: CGFloat = short ? 8 : 16
-            let barHeight: CGFloat = 42
-            let topChromeClearance = barTop + barHeight + (short ? 8 : 14)
-            let bottomChromeClearance: CGFloat = short ? 10 : 18
-            let gap: CGFloat = short ? 12 : 22
-            let infoReserve: CGFloat = short ? 100 : 138
-            let usableHeight = max(200, height - topChromeClearance - bottomChromeClearance)
-            let maxSideByHeight = max(124, (usableHeight - gap - infoReserve) / 1.04)
-            let maxSideByWidth = width * (isPadIdiom ? 0.34 : 0.30)
-            let maxSideAbsolute: CGFloat = isPadIdiom ? 380 : 224
-            let cover = max(124, min(maxSideByHeight, maxSideByWidth, maxSideAbsolute))
-            let estimatedGroupHeight = cover * 1.04 + gap + infoReserve
-            let centeredTop = (height - estimatedGroupHeight) / 2
-            // Center the entire (Cover Flow + title + status + CTA) group within the safe area;
-            // only nudge downward on very short phone landscape viewports so it never touches the top bar.
-            let extraTopNudge = max(0, topChromeClearance - centeredTop)
+            let profile = ConsoleDeviceProfile.capture(
+                windowSize: geo.size,
+                displayScale: displayScale,
+                safeAreaInsets: geo.safeAreaInsets
+            )
+            let metrics = ConsoleCoverFlowLayoutMetrics.compute(for: profile)
+            let short = profile.isCompactHeight
 
-            ZStack(alignment: .center) {
-                ConsoleCoverFlowBackdrop(item: cur)
-
+            Group {
                 if let cur, !list.isEmpty {
+                    // Sole foreground layout child: the complete (Cover Flow + Title + Status + CTA) group.
+                    // Backdrop and chrome live strictly in .background/.overlay so neither can ever shift its center.
                     VStack(spacing: 0) {
                         ConsoleCoverFlowDeck(
                             items: list,
                             selectedID: $selectedID,
-                            cover: cover,
-                            width: width,
+                            cover: metrics.coverSize,
+                            width: profile.windowSize.width,
+                            strideRatio: metrics.strideRatio,
+                            perspective: metrics.perspective,
+                            tiltDegrees: metrics.tiltDegrees,
+                            nearScaleDrop: metrics.nearScaleDrop,
                             onPrimary: { triggerPrimary(for: $0) },
                             onContextMenuOpen: { shelf.sheet = $0 },
                             onRequestStep: nil
                         )
-                        .frame(height: cover * 1.04)
+                        .frame(width: profile.windowSize.width, height: metrics.deckHeight)
 
-                        infoBlock(item: cur, short: short, width: width)
-                            .padding(.top, gap)
-                            .padding(.horizontal, 28)
+                        infoBlock(item: cur, metrics: metrics)
+                            .padding(.top, metrics.coverToTitleSpacing)
+                            .padding(.horizontal, max(20, metrics.topBarHorizontalPadding))
                     }
-                    .padding(.top, extraTopNudge)
-                    .padding(.bottom, extraTopNudge > 0 ? bottomChromeClearance : 0)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .padding(.top, metrics.extraTopNudge > 0 ? (metrics.topBarTopPadding + metrics.topBarHeight + 8) : 0)
+                    .frame(
+                        width: profile.windowSize.width,
+                        height: profile.windowSize.height,
+                        alignment: metrics.extraTopNudge > 0 ? .top : .center
+                    )
                 } else {
                     emptyState
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                        .frame(width: profile.windowSize.width, height: profile.windowSize.height, alignment: .center)
                 }
-
+            }
+            .frame(width: profile.windowSize.width, height: profile.windowSize.height, alignment: .center)
+            .background {
+                ConsoleCoverFlowBackdrop(item: cur)
+            }
+            .overlay(alignment: .top) {
                 VStack(spacing: 8) {
-                    topBar(short: short, total: list.count, position: currentIndex)
-                        .padding(.horizontal, isPadIdiom ? 30 : 20)
-                        .padding(.top, barTop)
+                    topBar(short: short, total: list.count, position: currentIndex, height: metrics.topBarHeight)
+                        .padding(.horizontal, metrics.topBarHorizontalPadding)
+                        .padding(.top, metrics.topBarTopPadding)
 
                     ResumeBanner()
-                        .padding(.horizontal, isPadIdiom ? 30 : 20)
+                        .padding(.horizontal, metrics.topBarHorizontalPadding)
 
                     if let notice = shelf.notice {
                         Text(notice)
@@ -136,15 +137,21 @@ struct ConsoleLandscapeLibraryView: View {
                             .transition(.opacity.combined(with: .scale(scale: 0.94)))
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-                if !short {
+                .frame(maxWidth: .infinity, alignment: .top)
+            }
+            .overlay(alignment: .bottom) {
+                if metrics.showsBottomHintBar {
                     hintBar(current: cur)
                         .opacity(coordinator.showsHints ? 1 : 0)
-                        .padding(.bottom, 12)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, metrics.bottomHintPadding)
                         .animation(.easeInOut(duration: 0.18), value: coordinator.showsHints)
                 }
+            }
+            .onAppear {
+                ConsoleLayoutLogger.record(phase: "appear", metrics: metrics, itemCount: list.count)
+            }
+            .onChange(of: metrics) { _, next in
+                ConsoleLayoutLogger.record(phase: "resize", metrics: next, itemCount: list.count)
             }
         }
         .sensoryFeedback(.selection, trigger: selectedID)
@@ -190,7 +197,7 @@ struct ConsoleLandscapeLibraryView: View {
 
     // MARK: - Minimal Top Toolbar (3 calm Liquid Glass actions only)
 
-    private func topBar(short: Bool, total: Int, position: Int) -> some View {
+    private func topBar(short: Bool, total: Int, position: Int, height: CGFloat = 42) -> some View {
         HStack(alignment: .center, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: ConsoleStrings.yourGames.uppercased())
@@ -287,7 +294,7 @@ struct ConsoleLandscapeLibraryView: View {
                 }
             }
         }
-        .frame(height: 42)
+        .frame(height: height)
     }
 
     private func filterLabel(_ f: LibraryView.LibraryFilter) -> String {
@@ -301,13 +308,13 @@ struct ConsoleLandscapeLibraryView: View {
 
     // MARK: - Minimal Cohesive Bottom Info (Title + Playable Status + Launch Button only)
 
-    private func infoBlock(item: ShelfItem, short: Bool, width: CGFloat) -> some View {
+    private func infoBlock(item: ShelfItem, metrics: ConsoleCoverFlowLayoutMetrics) -> some View {
         let displayTitle = ChineseGameTitleDB.displayName(for: item)
-        let titleSize: CGFloat = short ? 19 : (isPadIdiom ? 26 : 22)
+        let short = metrics.profile.isCompactHeight
 
-        return VStack(spacing: short ? 6 : 8) {
+        return VStack(spacing: metrics.titleToStatusSpacing) {
             Text(verbatim: displayTitle)
-                .font(Theme.display(titleSize, .bold))
+                .font(Theme.display(metrics.titleFontSize, .bold))
                 .foregroundStyle(.white)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
@@ -320,16 +327,16 @@ struct ConsoleLandscapeLibraryView: View {
                     .fill(statusColor(for: item))
                     .frame(width: 7, height: 7)
                 Text(verbatim: statusText(for: item))
-                    .font(Theme.body(short ? 12 : 13, .semibold))
+                    .font(Theme.body(metrics.statusFontSize, .semibold))
                     .foregroundStyle(statusColor(for: item).opacity(0.95))
             }
             .lineLimit(1)
 
             primaryCTA(item: item, short: short)
-                .frame(minWidth: short ? 156 : 186, maxWidth: short ? 200 : 228)
-                .padding(.top, short ? 4 : 8)
+                .frame(minWidth: metrics.buttonMinWidth, maxWidth: metrics.buttonMaxWidth)
+                .padding(.top, max(0, metrics.statusToButtonSpacing - metrics.titleToStatusSpacing))
         }
-        .frame(maxWidth: min(560, width - 56))
+        .frame(maxWidth: min(600, max(240, metrics.profile.windowSize.width - 56)))
         .animation(.easeOut(duration: 0.18), value: item.id)
     }
 

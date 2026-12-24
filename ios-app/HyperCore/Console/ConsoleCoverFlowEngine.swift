@@ -115,6 +115,9 @@ struct ConsoleDeckCardTransform: ViewModifier, Animatable {
     let cover: CGFloat
     let areaH: CGFloat
     let radius: CGFloat
+    let perspective: CGFloat
+    let tiltDegrees: CGFloat
+    let nearScaleDrop: CGFloat
     let displayScale: CGFloat
     let reduceMotion: Bool
 
@@ -130,7 +133,7 @@ struct ConsoleDeckCardTransform: ViewModifier, Animatable {
         let far = place > 1 ? place - 1 : place < -1 ? place + 1 : 0
         let edgeOpacity = min(1, max(0, (2.8 - Double(abs(place))) / 0.8))
         let isSettledCenter = abs(place) < 0.001
-        let angle = (reduceMotion || isSettledCenter) ? 0 : -tilt * 28
+        let angle = (reduceMotion || isSettledCenter) ? 0 : -tilt * tiltDegrees
         let dimOpacity = isSettledCenter ? 0 : (Double(abs(near)) * 0.28 + Double(min(abs(far), 1)) * 0.12)
         let rawX = width / 2 + place * stride - near * cover * 0.22 - far * cover * 0.46
         let rawY = areaH / 2
@@ -148,8 +151,8 @@ struct ConsoleDeckCardTransform: ViewModifier, Animatable {
                 }
             }
             // Drop perspective warping when settled at center so the active cover stays 1:1 pixel sharp.
-            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: isSettledCenter ? 0 : 0.45)
-            .scaleEffect(isSettledCenter ? 1.0 : (1 - abs(near) * 0.20))
+            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: isSettledCenter ? 0 : perspective)
+            .scaleEffect(isSettledCenter ? 1.0 : (1 - abs(near) * nearScaleDrop))
             .position(x: posX, y: posY)
             .zIndex(-Double(abs(place)))
             .opacity(edgeOpacity)
@@ -275,44 +278,57 @@ struct ConsoleCoverFlowBackdrop: View {
         }()
         let fallbackPalette = item.map { CoverPalette.forItem(name: $0.name, iconData: $0.icon) } ?? CoverPalette.defaultFallback
 
-        ZStack {
-            ConsolePalette.background
-            Group {
-                if let resolved {
-                    Image(uiImage: resolved)
-                        .resizable()
-                        .interpolation(.medium)
-                        .scaledToFill()
-                } else {
-                    LinearGradient(
-                        colors: [fallbackPalette.glow.opacity(0.65), ConsolePalette.background],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+        // Strictly isolate the backdrop inside a clipped GeometryReader so a 1:1 square
+        // thumbnail using `.scaledToFill()` can NEVER report width×width back to a parent ZStack
+        // (the exact root cause of the post-load downward jump in landscape Cover Flow).
+        GeometryReader { bgGeo in
+            let w = bgGeo.size.width
+            let h = bgGeo.size.height
+            ZStack {
+                ConsolePalette.background
+                Group {
+                    if let resolved {
+                        Image(uiImage: resolved)
+                            .resizable()
+                            .interpolation(.medium)
+                            .scaledToFill()
+                            .frame(width: w, height: h)
+                            .clipped()
+                    } else {
+                        LinearGradient(
+                            colors: [fallbackPalette.glow.opacity(0.65), ConsolePalette.background],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        .frame(width: w, height: h)
+                    }
                 }
-            }
-            .scaleEffect(1.3)
-            .blur(radius: 60, opaque: true)
-            .saturation(1.25)
-            .opacity(0.75)
-            .id(item?.id ?? "empty")
-            .transition(.opacity)
+                .scaleEffect(1.3)
+                .blur(radius: 60, opaque: true)
+                .saturation(1.25)
+                .opacity(0.75)
+                .id(item?.id ?? "empty")
+                .transition(.opacity)
 
-            // Exact S2Arm contrast vignettes
-            RadialGradient(
-                colors: [.clear, ConsolePalette.background.opacity(0.75)],
-                center: .init(x: 0.5, y: 0.4),
-                startRadius: 80,
-                endRadius: 900
-            )
-            LinearGradient(
-                colors: [.black.opacity(0.25), .clear, ConsolePalette.background.opacity(0.85)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+                // Exact S2Arm contrast vignettes
+                RadialGradient(
+                    colors: [.clear, ConsolePalette.background.opacity(0.75)],
+                    center: .init(x: 0.5, y: 0.4),
+                    startRadius: 80,
+                    endRadius: max(600, max(w, h) * 0.78)
+                )
+                LinearGradient(
+                    colors: [.black.opacity(0.25), .clear, ConsolePalette.background.opacity(0.85)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .frame(width: w, height: h)
+            .clipped()
         }
         .animation(reduceMotion ? .linear(duration: 0.2) : .easeInOut(duration: 0.45), value: item?.id)
         .ignoresSafeArea()
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task(id: key) {
             guard let key, let data = item?.icon else { return }
@@ -572,6 +588,10 @@ struct ConsoleCoverFlowDeck: View {
     @Binding var selectedID: String?
     let cover: CGFloat
     let width: CGFloat
+    var strideRatio: CGFloat = 1.06
+    var perspective: CGFloat = 0.45
+    var tiltDegrees: CGFloat = 28
+    var nearScaleDrop: CGFloat = 0.20
     let onPrimary: (ShelfItem) -> Void
     let onContextMenuOpen: (ShelfItem) -> Void
     let onRequestStep: (() -> Int?)? // optional external trigger hook
@@ -596,7 +616,7 @@ struct ConsoleCoverFlowDeck: View {
         items.firstIndex { $0.id == selectedID } ?? 0
     }
 
-    private var stride: CGFloat { cover * 1.06 }
+    private var stride: CGFloat { cover * strideRatio }
     private var areaH: CGFloat { cover * 1.04 }
 
     var body: some View {
@@ -624,6 +644,9 @@ struct ConsoleCoverFlowDeck: View {
                             cover: cover,
                             areaH: areaH,
                             radius: cover * 0.13,
+                            perspective: perspective,
+                            tiltDegrees: tiltDegrees,
+                            nearScaleDrop: nearScaleDrop,
                             displayScale: displayScale,
                             reduceMotion: reduceMotion
                         ))

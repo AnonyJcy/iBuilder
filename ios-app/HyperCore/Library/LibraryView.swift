@@ -717,6 +717,7 @@ struct CoverFlowStage: View {
     @EnvironmentObject private var queue: BuildQueue
     @EnvironmentObject private var shelf: Shelf
     @EnvironmentObject private var consoleFocus: ConsoleFocusCoordinator
+    @Environment(\.displayScale) private var displayScale
     @AppStorage("libraryFocusID") private var focusID = ""
     @State private var scrolledID: String?
 
@@ -727,19 +728,29 @@ struct CoverFlowStage: View {
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { geometry in
-                let cover = min(max(196, geometry.size.width * 0.56), 240)
+                let profile = ConsoleDeviceProfile.capture(
+                    windowSize: CGSize(width: geometry.size.width, height: max(420, geometry.size.height + 240)),
+                    displayScale: displayScale,
+                    safeAreaInsets: geometry.safeAreaInsets
+                )
+                let metrics = ConsoleCoverFlowLayoutMetrics.compute(for: profile)
+                let cover = min(max(196, geometry.size.width * (profile.isPad ? 0.44 : 0.56)), profile.isPad ? 320 : 248)
                 ConsoleCoverFlowDeck(
                     items: items,
                     selectedID: $scrolledID,
-                    cover: cover,
+                    cover: ConsoleCoverFlowLayoutMetrics.snap(cover, scale: displayScale),
                     width: geometry.size.width,
+                    strideRatio: metrics.strideRatio,
+                    perspective: metrics.perspective,
+                    tiltDegrees: metrics.tiltDegrees,
+                    nearScaleDrop: metrics.nearScaleDrop,
                     onPrimary: { shelf.sheet = $0 },
                     onContextMenuOpen: { shelf.sheet = $0 },
                     onRequestStep: nil
                 )
                 .frame(maxHeight: .infinity)
             }
-            .frame(height: 262)
+            .frame(height: UIDevice.current.userInterfaceIdiom == .pad ? 336 : 268)
             .padding(.horizontal, -Theme.inset)
             .onAppear {
                 syncFocus()
