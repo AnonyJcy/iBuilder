@@ -1,0 +1,178 @@
+workflows:
+  build-ipa:
+    name: iBuilder device IPA (build only)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: latest
+      vars:
+        TAG: "v0.2.7"
+        VERSION: "0.2.7"
+        RUST_TOOLCHAIN: "1.100.0"
+        CARGO_INCREMENTAL: "0"
+        CARGO_TERM_COLOR: always
+    scripts:
+      - name: Check version and preflight the app icon
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ && "$TAG" == "v$VERSION" ]] || {
+            echo "Invalid tag/version: $TAG / $VERSION" >&2; exit 1;
+          }
+          have="$(awk -F'"' '/MARKETING_VERSION:/ { print $2; exit }' ios-app/project.yml)"
+          [ "$have" = "$VERSION" ] || { echo "MARKETING_VERSION $have does not match $VERSION" >&2; exit 1; }
+          xcodebuild -version
+
+          # Steps run in separate shells. Share the per-build directory, not the runner's PATH.
+          IBUILDER_TMP="$(mktemp -d "${TMPDIR:-/tmp}/ibuilder.XXXXXX")"
+          printf 'IBUILDER_TMP=%s\n' "$IBUILDER_TMP" >> "$CM_ENV"
+          OUT="$IBUILDER_TMP/icon-preflight"
+          mkdir -p "$OUT"
+          killall ibtoold >/dev/null 2>&1 || true
+          xcrun actool "$PWD/ios-app/HyperCore/AppIcon.icon" "$PWD/ios-app/HyperCore/Assets.xcassets" \
+            --compile "$OUT" --output-format human-readable-text --notices --warnings \
+            --output-partial-info-plist "$OUT/info.plist" --app-icon AppIcon \
+            --development-region en --target-device iphone --target-device ipad \
+            --minimum-deployment-target 26.0 --platform iphoneos </dev/null
+          [ -f "$OUT/Assets.car" ] || { echo 'actool did not produce Assets.car' >&2; exit 1; }
+          xcrun --sdk iphoneos assetutil --info "$OUT/Assets.car" | grep -E '"Name"|"Appearance"|"PixelWidth"|"RenditionName"' | head -n 40 || true
+
+      - name: Install XcodeGen 2.49.1 and ldid v2.1.5-procursus8
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          TOOLS_DIR="$IBUILDER_TMP/ibuilder-tools"
+          mkdir -p "$TOOLS_DIR/bin" "$TOOLS_DIR/share"
+          curl -fsSL --retry 3 -o "$IBUILDER_TMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q "$IBUILDER_TMP/xcodegen.zip" -d "$IBUILDER_TMP/xg"
+          install -m 755 "$IBUILDER_TMP/xg/xcodegen/bin/xcodegen" "$TOOLS_DIR/bin/xcodegen"
+          cp -R "$IBUILDER_TMP/xg/xcodegen/share/xcodegen" "$TOOLS_DIR/share/xcodegen"
+          arch="$(uname -m)"
+          curl -fsSL --retry 3 -o "$TOOLS_DIR/bin/ldid" \
+            "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_${arch}"
+          chmod 755 "$TOOLS_DIR/bin/ldid"
+          export PATH="$TOOLS_DIR/bin:$PATH"
+          xcodegen --version
+          command -v ldid
+
+      - name: Install Rust with the iOS device target
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+          if ! command -v rustup >/dev/null; then
+            brew install rustup
+          fi
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target aarch64-apple-ios --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+          rustc --version
+
+      - name: Fetch app dependencies
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          export PATH="$IBUILDER_TMP/ibuilder-tools/bin:/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+          scripts/fetch-deps.sh device --app-only
+
+      - name: Fetch pinned engine inputs or extract the verified upstream engine
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          if scripts/fetch-engine-inputs.sh; then
+            X="$CM_BUILD_DIR/target/engine-inputs"
+          else
+            echo "Pinned engine inputs unavailable; using official Absenti/iBuilder $TAG" >&2
+            DL="$IBUILDER_TMP/downloads"
+            mkdir -p "$DL"
+            IPA_URL="https://github.com/Absenti/iBuilder/releases/download/$TAG/iBuilder-$VERSION.ipa"
+            curl -fsSL --retry 3 -o "$DL/base.ipa" "$IPA_URL"
+            curl -fsSL --retry 3 -o "$DL/base.ipa.sha256" "$IPA_URL.sha256"
+            EXPECTED_SHA="$(awk '{print $1}' "$DL/base.ipa.sha256")"
+            ACTUAL_SHA="$(shasum -a 256 "$DL/base.ipa" | awk '{print $1}')"
+            [ "$EXPECTED_SHA" = "$ACTUAL_SHA" ] || { echo "Base IPA SHA-256 mismatch: expected $EXPECTED_SHA got $ACTUAL_SHA" >&2; exit 1; }
+
+            # Never mix a partially extracted archive with the release fallback.
+            X="$(mktemp -d "$IBUILDER_TMP/engine-inputs.XXXXXX")"
+            mkdir -p "$X/engine" dist/host-next dist/frameworks/device dist/font
+            unzip -q "$DL/base.ipa" 'Payload/HyperCore.app/host-prebuilt.dylib' \
+              'Payload/HyperCore.app/HyperBuild.plist' 'Payload/HyperCore.app/Frameworks/RyujinxShaderBridge.framework/*' \
+              'Payload/HyperCore.app/dm/*' -d "$X"
+            APP_X="$X/Payload/HyperCore.app"
+            CHAIN="$(plutil -extract shader_chain raw "$APP_X/HyperBuild.plist")"
+            RUST_CHAIN="$(awk '!/^#/ && NF {print $1; exit}' scripts/rust-shader-chain.txt)"
+            [ -n "$CHAIN" ] && [ "$CHAIN" = "$RUST_CHAIN" ] || {
+              echo "Base IPA shader_chain '$CHAIN' does not match '$RUST_CHAIN'" >&2; exit 1;
+            }
+            cp "$APP_X/host-prebuilt.dylib" dist/host-next/host-prebuilt-loadable-ios.dylib
+            # The manifest prefixes (including 'paches') must match package-ipa.sh.
+            {
+              echo "# derived from verified Absenti/iBuilder $TAG (shader_chain $CHAIN)"
+              for p in engine-patches-next/0[4567]*.patch; do
+                [ -f "$p" ] || continue
+                printf '  engine-patches/%s  %s\n' "${p##*/}" "$(shasum -a 256 "$p" | awk '{print $1}')"
+              done
+              for p in engine-patches-next/host/00[0-9][0-9]-*.patch; do
+                [ -f "$p" ] || continue
+                printf '  paches/%s  %s\n' "${p##*/}" "$(shasum -a 256 "$p" | awk '{print $1}')"
+              done
+              for sub in load base; do
+                for p in "engine-patches-next/$sub"/*.patch; do
+                  [ -f "$p" ] || continue
+                  printf '  %s/%s  %s\n' "$sub" "${p##*/}" "$(shasum -a 256 "$p" | awk '{print $1}')"
+                done
+              done
+            } > dist/host-next/HOST-MANIFEST.txt
+            rm -rf dist/frameworks/device/RyujinxShaderBridge.framework
+            cp -R "$APP_X/Frameworks/RyujinxShaderBridge.framework" dist/frameworks/device/
+            cp "$APP_X/dm/font/"* dist/font/
+            cp -R "$APP_X/dm" "$X/engine/dm"
+            mkdir -p "$X/engine/dm/gfx/nvn"
+            printf '#define DMSH_CHAIN "%s"\n' "$CHAIN" > "$X/engine/dm/gfx/nvn/dmsh_chain.h"
+            . scripts/lib-bridge-stamp.sh
+            bridge_stamp "$CM_BUILD_DIR" "$X/engine" 1 > dist/frameworks/device/.bridge-stamp
+            echo "Extracted verified engine half from $TAG (shader_chain $CHAIN)"
+          fi
+          printf 'IBUILDER_ENGINE_NEXT_DM=%s/engine\n' "$X" >> "$CM_ENV"
+
+      - name: Package device IPA
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          export PATH="$IBUILDER_TMP/ibuilder-tools/bin:/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+          export RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN"
+          export IBUILDER_ENGINE_NEXT_DM="${IBUILDER_ENGINE_NEXT_DM:?Missing engine inputs}"
+          scripts/package-ipa.sh device
+
+      - name: Stage and verify the IPA and checksum
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          export PATH="$IBUILDER_TMP/ibuilder-tools/bin:$PATH"
+          src="$(find dist -maxdepth 1 -type f -name 'iBuilderNX-[0-9]*.ipa' | LC_ALL=C sort | tail -1)"
+          [ -n "$src" ] || { echo 'No device IPA produced by package-ipa.sh' >&2; exit 1; }
+          mkdir -p dist/release
+          name="iBuilder-$VERSION.ipa"
+          IPA="dist/release/$name"
+          cp "$src" "$IPA"
+          (cd dist/release && shasum -a 256 "$name" > "$name.sha256")
+          plist="$IBUILDER_TMP/Info.plist"
+          unzip -p "$IPA" 'Payload/*.app/Info.plist' > "$plist"
+          short="$(plutil -extract CFBundleShortVersionString raw "$plist")"
+          [ "$short" = "$VERSION" ] || { echo "IPA has version $short, expected $VERSION" >&2; exit 1; }
+          bid="$(plutil -extract CFBundleIdentifier raw "$plist")"
+          build="$(plutil -extract CFBundleVersion raw "$plist")"
+          echo "$name: $bid, version $short, build $build"
+          scripts/verify-ipa.sh "$IPA" device
+          app="$(mktemp -d "$IBUILDER_TMP/app.XXXXXX")"
+          unzip -q "$IPA" -d "$app"
+          scripts/check-no-spawn.sh "$app"/Payload/*.app
+          (cd dist/release && shasum -a 256 -c "$name.sha256")
+    artifacts:
+      - dist/release/*.ipa
+      - dist/release/*.sha256
