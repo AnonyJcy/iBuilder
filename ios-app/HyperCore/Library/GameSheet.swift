@@ -754,6 +754,7 @@ struct GameSheet: View {
             presetStrip {
                 HStack(spacing: 8) {
                     ForEach([
+                        ("stable", ConsoleStrings.stableTitle),
                         ("standard", String(localized: "Standard")),
                         ("memory", String(localized: "Mémoire")),
                         ("performance_8gb", String(localized: "Éco 8 Go")),

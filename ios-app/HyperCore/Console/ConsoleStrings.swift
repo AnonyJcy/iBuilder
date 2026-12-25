@@ -70,6 +70,32 @@ enum ConsoleStrings {
     static var shortcuts: String { pick(zh: "设置快捷入口", hant: "設定捷徑", fr: "Accès rapide", en: "Quick settings") }
     static var focusPrimary: String { pick(zh: "定位主操作", hant: "定位主要操作", fr: "Action principale", en: "Focus action") }
     static var resetPreset: String { pick(zh: "恢复默认", hant: "恢復預設", fr: "Profil par défaut", en: "Reset to default") }
+    static var globalPreset: String { pick(zh: "全局游戏预设", hant: "全域遊戲預設", fr: "Profil global des jeux", en: "Global game preset") }
+    static var globalPresetNote: String { pick(zh: "下次启动游戏生效。单款游戏的预设和手动设置优先。", hant: "下次啟動遊戲生效。個別遊戲的預設與手動設定優先。", fr: "Au prochain lancement. Les profils et réglages propres à chaque jeu restent prioritaires.", en: "Applies next launch. Per-game profiles and manual settings take priority.") }
+    static var followGlobal: String { pick(zh: "跟随全局", hant: "跟隨全域", fr: "Suivre le profil global", en: "Follow global") }
+    static var globalWriteFailed: String { pick(zh: "全局预设未保存，请检查存储空间。", hant: "全域預設未儲存，請檢查儲存空間。", fr: "Profil non enregistré. Vérifie l’espace disponible.", en: "Preset not saved. Check available storage.") }
+    static var stableTitle: String { pick(zh: "稳定优先", hant: "穩定優先", fr: "Stabilité", en: "Stability") }
+    static func globalTitle(_ key: String) -> String {
+        switch key {
+        case "stable": return stableTitle
+        case "performance_8gb": return pick(zh: "8 GB 均衡", hant: "8 GB 均衡", fr: "Équilibré 8 Go", en: "Balanced 8 GB")
+        case "memory": return pick(zh: "低内存", hant: "低記憶體", fr: "Mémoire réduite", en: "Low memory")
+        case "standard": return pick(zh: "原版", hant: "原版", fr: "Standard", en: "Standard")
+        default: return pick(zh: "智能推荐", hant: "智慧推薦", fr: "Recommandé", en: "Recommended")
+        }
+    }
+    static func globalDetail(_ key: String) -> String {
+        switch key {
+        case "stable": return pick(zh: "30 FPS · 不插帧 · 关闭游戏中批量预热，保留画质", hant: "30 FPS · 不補幀 · 關閉遊戲中批次預熱，保留畫質", fr: "30 i/s, sans interpolation ni préchauffage en jeu. Résolution conservée.", en: "30 FPS, no frame generation or bulk prewarming during play. Keeps resolution.")
+        case "performance_8gb": return pick(zh: "30 FPS · 59% 渲染 · MetalFX 平衡 · 轻度预热", hant: "30 FPS · 59% 算繪 · MetalFX 平衡 · 輕度預熱", fr: "30 i/s, rendu 59 %, MetalFX équilibré, préchauffage doux.", en: "30 FPS, 59% scale, MetalFX Balanced, light prewarming.")
+        case "memory": return pick(zh: "30 FPS · 50% 渲染 · 减少纹理和显存占用", hant: "30 FPS · 50% 算繪 · 減少紋理和記憶體用量", fr: "30 i/s, rendu 50 %, textures allégées et mémoire GPU réduite.", en: "30 FPS, 50% scale, lighter textures and lower GPU memory use.")
+        case "standard": return pick(zh: "不额外限制帧率、分辨率或预热策略", hant: "不額外限制幀率、解析度或預熱策略", fr: "Aucune limite supplémentaire de cadence, de résolution ou de préchauffage.", en: "No extra frame rate, resolution or prewarming overrides.")
+        default: return pick(zh: "动森使用稳定优先，其他游戏沿用各自的推荐设置", hant: "動森使用穩定優先，其他遊戲沿用各自的推薦設定", fr: "Stabilité pour Animal Crossing, réglages recommandés pour les autres jeux.", en: "Stability for Animal Crossing, existing defaults for other games.")
+        }
+    }
+    static var saveBeforeQuit: String { pick(zh: "退出不会替你存档。请先在游戏内保存，否则可能丢失进度。", hant: "離開不會自動存檔。請先在遊戲內儲存，否則可能遺失進度。", fr: "Quitter ne garantit pas une sauvegarde. Enregistre d’abord dans le jeu.", en: "Quitting does not guarantee a save. Save in the game first or you may lose progress.") }
+    static var islandSaveWarning: String { pick(zh: "尚未检测到完整的岛屿主存档。序章请先睡醒、从狸克处拿到手机，再按 − 保存。现在退出可能要重新登岛。", hant: "尚未偵測到完整的島嶼主存檔。序章請先睡醒、向狸克領取手機，再按 − 儲存。現在離開可能要重新登島。", fr: "Sauvegarde de l’île non détectée. Après la première nuit, récupère le NookPhone et utilise − pour sauvegarder. Quitter maintenant peut effacer ta progression.", en: "Island save not detected. After the first night, get the NookPhone and save with −. Quitting now may lose your progress.") }
+    static var waitingForExit: String { pick(zh: "正在等待游戏退出，请勿强制关闭…", hant: "正在等待遊戲結束，請勿強制關閉…", fr: "Fermeture en cours, ne force pas l’arrêt…", en: "Waiting for the game to close. Don’t force quit…") }
     static var confirmPreset: String { pick(zh: "再次按下，恢复默认预设", hant: "再按一次，恢復預設設定", fr: "Confirmer le profil par défaut", en: "Press again to reset this profile") }
     static var presetRestored: String { pick(zh: "已恢复此游戏的默认运行预设，下次启动生效。", hant: "已恢復此遊戲的預設設定，下次啟動生效。", fr: "Profil par défaut rétabli pour le prochain lancement.", en: "Default profile restored for next launch.") }
     static var presetFailure: String { pick(zh: "无法保存此游戏的运行设置，请检查可用空间。", hant: "無法儲存此遊戲的設定，請檢查可用空間。", fr: "Enregistrement impossible. Vérifie l’espace libre.", en: "Could not save game settings. Check available storage.") }

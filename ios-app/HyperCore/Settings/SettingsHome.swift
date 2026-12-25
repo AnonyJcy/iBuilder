@@ -91,6 +91,7 @@ struct SettingsHome: View {
                     } else {
                         AnyView(tiles)
                         AnyView(storageCard)
+                        AnyView(GlobalPresetCard())
                         AnyView(consoleExperienceCard)
                         AnyView(buildGroup)
                         AnyView(sourcesCard)
@@ -770,6 +771,9 @@ struct SettingsHome: View {
     private var searchResults: some View {
         VStack(alignment: .leading, spacing: 10) {
             GroupCard {
+                found("Profil rapide", names: [ConsoleStrings.globalPreset, "ACNH", "动森", "FPS"] + GlobalGamePreset.allCases.map { ConsoleStrings.globalTitle($0.rawValue) }) {
+                    GlobalPresetCard()
+                }
                 Group {
                     place("Clés", "Touche pour importer ton prod.keys", "key.fill") { page = "cles" }
                     place("Certificat", "pour jouer dans l'app", "checkmark.seal.fill", names: CertStore.allCases.map(\.name) + ["p12"]) { openAdvanced("certificat") }
@@ -1110,6 +1114,71 @@ struct SettingsHome: View {
                     shareURL = payload.url
                 }
             }
+        }
+    }
+}
+
+private struct GlobalPresetCard: View {
+    @State private var selection = GameSettingsFile.globalPreset
+    @State private var expanded = false
+    @State private var failed = false
+    @EnvironmentObject private var focus: ConsoleFocusCoordinator
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(title: Text(verbatim: ConsoleStrings.globalPreset))
+            GroupCard {
+                Button { if focus.allowsDirectPress() { expanded.toggle() } } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "slider.horizontal.3").foregroundStyle(Theme.accent)
+                        labels(selection)
+                        Spacer(minLength: 4)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down").foregroundStyle(Theme.muted)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .consoleTarget("set.globalPreset", layer: .settings, radius: 14) { expanded.toggle() }
+                if expanded {
+                    ForEach(GlobalGamePreset.allCases, id: \.rawValue) { option in
+                        Hairline()
+                        Button { if focus.allowsDirectPress() { choose(option) } } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: selection == option ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selection == option ? Theme.accent : Theme.muted)
+                                labels(option)
+                                Spacer(minLength: 4)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 11).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selection == option ? .isSelected : [])
+                        .consoleTarget("set.globalPreset.\(option.rawValue)", layer: .settings, radius: 12) { choose(option) }
+                    }
+                }
+            }
+            Text(verbatim: failed ? ConsoleStrings.globalWriteFailed : ConsoleStrings.globalPresetNote)
+                .font(Theme.body(12)).foregroundStyle(failed ? Theme.warn : Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear { selection = GameSettingsFile.globalPreset }
+    }
+
+    private func labels(_ option: GlobalGamePreset) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: ConsoleStrings.globalTitle(option.rawValue)).font(Theme.body(15, .semibold)).foregroundStyle(Theme.text)
+            Text(verbatim: ConsoleStrings.globalDetail(option.rawValue)).font(Theme.body(12)).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func choose(_ option: GlobalGamePreset) {
+        AppSettings.set(GlobalGamePreset.key, string: option.rawValue)
+        failed = AppSettings.string(GlobalGamePreset.key) != option.rawValue
+        selection = GameSettingsFile.globalPreset
+        if !failed {
+            if focus.focusVisible { focus.focusedID = "set.globalPreset" }
+            expanded = false
         }
     }
 }

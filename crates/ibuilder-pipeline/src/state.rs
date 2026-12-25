@@ -252,6 +252,8 @@ fn is_run_line(line: &str) -> bool {
     !(line.trim().is_empty()
         || line.starts_with("[gameapp] as-census ")
         || line.starts_with("[gameapp] as-reserve:")
+        // The exit-request wait reports progress after the player's Quit, not the cause of exit.
+        || line.starts_with("[gameapp] quit: the game was asked to leave first (dm_oe_request_exit): ")
         || line.starts_with("[app] "))
 }
 
@@ -1610,6 +1612,30 @@ mod tests {
     }
 
     #[test]
+    fn exit_request_progress_is_not_itself_a_quit_or_a_clean_exit() {
+        use PreviousRun::*;
+        let quit = "[gameapp] the player ended the game: sending SIGTERM to self";
+        let ack = "[gameapp] quit: the game was asked to leave first (dm_oe_request_exit): it acknowledged the exit request, 0.01 s";
+        let clean = "[dm] graceful exit done (2.469 s)";
+        let fault = "[gameapp] received SIGSEGV: the process is terminating here";
+        let boot = "[gameapp] dm_host_probe_boot(...)";
+        let verdict = |lines: &[&str], guest: &str| {
+            classify_previous_run(
+                Some("5/5 booting the guest"),
+                Some(&last_run_line(lines)),
+                Some(guest),
+            )
+        };
+        assert_eq!(verdict(&[quit, ack], clean), PlayerEnd);
+        assert_eq!(
+            verdict(&[quit, ack], "[dm] received SIGTERM: graceful exit"),
+            DesignedEndWithoutCleanExit
+        );
+        assert_eq!(verdict(&[quit, fault, ack], clean), FaultInGuest);
+        assert_eq!(verdict(&[quit, boot, ack], clean), KilledOrUnknown);
+    }
+
+    #[test]
     fn last_run_line_skips_this_launchs_own_lines() {
         let limit = "[gameapp] boot time limit 30 s reached: sending SIGTERM to self";
         let after = [
@@ -1852,9 +1878,12 @@ mod tests {
         write(docs.stage_file(), "stage 5/5: booting the guest (x)\n");
         write(
             docs.chain_log(),
-            "[gameapp] the player ended the game: sending SIGTERM to self\n[gameapp] as-census at launch, before the .NET runtime: a\n",
+            "[gameapp] the player ended the game: sending SIGTERM to self (the CAUSE of this exit, not a crash)\n\
+             [gameapp] Documents/gameapp.boot-only consumed: the player ended the game, the designed end\n\
+             [gameapp] quit: the game was asked to leave first (dm_oe_request_exit): it is done with its save, 0.01 s\n\
+             [gameapp] as-census at launch, before the .NET runtime: a\n",
         );
-        write(docs.guest_log(), "[dm] graceful exit done\n");
+        write(docs.guest_log(), "[dm] graceful exit done (2.469 s)\n");
         let r = report_interrupted_run(&docs).unwrap();
         assert!(!r.interrupted && r.kind == PreviousRun::PlayerEnd);
         assert!(r.notes.iter().any(|n| n.contains("quit the game")));

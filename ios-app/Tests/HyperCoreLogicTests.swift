@@ -6912,6 +6912,14 @@ private func testBuildScreensAndGamePageC2() {
     let blocker = hyperCoreSourceSlice("Library/Shelf.swift", from: "func deleteBlocker(_ item: ShelfItem, chain: ChainRunner) -> String? {", to: "func delete(_ item: ShelfItem")
     check(blocker.contains("IPAExport.isExporting || exporting != nil"), "no deletion under an IPA export")
 
+    let island = "01006f8002326000"
+    checkEqual(GlobalGamePreset(setting: nil).resolved(for: island), "stable", "smart default for the first island night")
+    checkEqual(GlobalGamePreset(setting: "invalid").resolved(for: "0400486024DEC000"), "memory", "smart fallback preserves low-memory default")
+    checkEqual(GlobalGamePreset.standard.resolved(for: island), "standard", "global stock mode disables the smart override")
+    checkEqual(GlobalGamePreset.auto.resolved(for: "0100000000000000"), "standard", "other games keep their defaults")
+    checkEqual(GlobalGamePreset.explicitPreset(in: [("DM_PRESET", "memory"), ("PRESET", "standard")]), "standard", "explicit profile beats global, last alias wins")
+    check(GlobalGamePreset.explicitPreset(in: [("fps", "60")]) == nil, "manual rows can still inherit a profile")
+
     // 4.5: the account is the player's, under either name
     let legacy = ["DM_LIVE_SHADERS": "live_shaders", "user": "DM_USER"], kept = ["user", "audio_mute"]
     checkEqual(ExplicitRowsLogic.rows([("DM_PRESET", "memory"), ("DM_USER", "2"), ("audio_mute", "1"), ("fps", "40")], legacyKeys: legacy, kept: kept), ["fps": "40"], "« Standard » does not take `DM_USER` for a profile's row")

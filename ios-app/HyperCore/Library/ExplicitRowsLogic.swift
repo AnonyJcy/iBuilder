@@ -1,5 +1,32 @@
 import Foundation
 
+/// Mirrors `global_game_preset` in the boot chain. `auto` is never written to a game's profile.
+enum GlobalGamePreset: String, CaseIterable {
+    case auto, stable, balanced = "performance_8gb", memory, standard
+
+    static let key = "global_game_preset"
+    static let islandID = "01006F8002326000"
+
+    init(setting: String?) {
+        let raw = setting?.prefix { $0 != "#" }.trimmingCharacters(in: .whitespaces) ?? ""
+        self = Self(rawValue: raw) ?? .auto
+    }
+
+    func resolved(for id: String) -> String {
+        guard self == .auto else { return rawValue }
+        switch id.uppercased() {
+        case Self.islandID: return Self.stable.rawValue
+        case "0400486024DEC000": return Self.memory.rawValue
+        default: return Self.standard.rawValue
+        }
+    }
+
+    static func explicitPreset(in rows: [(String, String)]) -> String? {
+        guard let row = rows.last(where: { ["DM_PRESET", "PRESET"].contains($0.0.uppercased()) }), !row.1.isEmpty else { return nil }
+        return row.1
+    }
+}
+
 /// The rows of a game's settings.tsv a profile covers (`GameSettingsFile.allExplicitRows`; pure: in the logic tests).
 enum ExplicitRowsLogic {
     /// `legacyKeys`: current name → older name.  A row is brought to its current name BEFORE the kept keys are left out: « Standard » took `DM_USER` for a

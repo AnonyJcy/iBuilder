@@ -559,7 +559,7 @@ final class GameScreenController: UIViewController {
 
     private func askToQuit() {
         guard presentedViewController == nil else { return }
-        let alert = UIAlertController(title: Engine.quitAlertTitle, message: Engine.quitAlertMessage, preferredStyle: .alert)
+        let alert = UIAlertController(title: Engine.quitAlertTitle, message: Engine.quitAlertMessage(for: gameID), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Quitter"), style: .destructive) { [weak self] _ in self?.onQuit() })
         alert.addAction(UIAlertAction(title: String(localized: "Continuer à jouer"), style: .cancel))
         present(alert, animated: true)

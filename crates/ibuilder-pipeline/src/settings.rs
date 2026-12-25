@@ -787,6 +787,15 @@ pub const DYNAMIC_RESOLUTION_GAMES: [&str; 3] =
 /// Each row stays editable: a row the player set wins.
 pub const PRESET_ENV: &str = "DM_PRESET";
 pub const PRESET_STANDARD: &str = "standard";
+pub const PRESET_STABLE: &str = "stable";
+// Keep the existing archive and the game's render scale. Do not bulk-compile the
+// remaining seed list alongside a running game. Allow repeated yields to sleep.
+const STABLE_VALUES: [(&str, &str); 4] = [
+    ("DM_FPS_TARGET", "30"),
+    ("DM_FRAMEGEN", "0"),
+    ("DM_PSO_PREPARE_TAIL", "0"),
+    ("DM_YIELD_BACKOFF", "500:300"),
+];
 pub const PRESET_MEMORY: &str = "memory";
 pub const PRESET_PERF_8GB: &str = "performance_8gb";
 pub const PRESET_QUALITY_40: &str = "quality_40";
@@ -939,9 +948,23 @@ pub fn preset_default(tid: &str) -> &'static str {
     }
 }
 
+/// Resolve at boot rather than copying a default into every game's settings.tsv.
+/// The launcher's original profile list and exported profile metadata stay intact.
+fn global_game_preset(ctx: &Ctx, tid: &str) -> &'static str {
+    match crate::shaders::app_setting(ctx, "global_game_preset").as_deref() {
+        Some(PRESET_STANDARD) => PRESET_STANDARD,
+        Some(PRESET_STABLE) => PRESET_STABLE,
+        Some(PRESET_PERF_8GB) => PRESET_PERF_8GB,
+        Some(PRESET_MEMORY) => PRESET_MEMORY,
+        _ if tid.eq_ignore_ascii_case("01006F8002326000") => PRESET_STABLE,
+        _ => preset_default(tid),
+    }
+}
+
 /// The values a profile sets, by its name (`standard` and any unknown name: none).
 pub fn preset_values(name: &str) -> &'static [(&'static str, &'static str)] {
     match name {
+        PRESET_STABLE => &STABLE_VALUES,
         PRESET_MEMORY => &PRESET_MEMORY_VALUES,
         PRESET_PERF_8GB => &PRESET_PERF_8GB_VALUES,
         PRESET_QUALITY_40 => &PRESET_QUALITY_40_VALUES,
@@ -1306,7 +1329,7 @@ pub fn add_preset_row(rows: &mut Vec<Value>, tid: &str) {
 }
 
 /// `apply_preset`: the profile's values for the switches that nothing chose yet (the environment, a row of settings.tsv, env.txt: each wins over it), after the settings and env.txt.
-/// The profile is settings.tsv's `DM_PRESET` row, else the game's default ([`preset_default`]). Returns {env: value} set.
+/// An explicit game profile wins over the global selection (including Standard).
 pub fn apply_preset(ctx: &Ctx) -> BTreeMap<String, String> {
     let Some(tid) = ctx.title_id() else {
         return BTreeMap::new();
@@ -1340,7 +1363,15 @@ fn apply_preset_values(ctx: &Ctx, tid: &str) -> BTreeMap<String, String> {
     }
     let (name, why) = match chosen {
         Some(c) if !c.is_empty() => (c, "chosen in the game's settings"),
-        _ => (preset_default(&tid).to_string(), "this game's default"),
+        _ => {
+            let profile = global_game_preset(ctx, &tid);
+            let source = if profile == preset_default(&tid) {
+                "this game's default"
+            } else {
+                "global game preset"
+            };
+            (profile.to_string(), source)
+        }
     };
     let values = preset_values_for(&tid, &name);
     if values.is_empty() {
@@ -1752,13 +1783,20 @@ pub fn apply_game_settings(ctx: &Ctx) -> BTreeMap<String, String> {
 pub fn launcher_default_language(ctx: &Ctx, tid: &str) -> Option<String> {
     let text = read_text(&launcher_json_path(ctx, tid)).ok()?;
     let doc = serde_json::from_str::<Value>(&text).ok()?;
-    let row = doc.get("settings")?
+    let row = doc
+        .get("settings")?
         .as_array()?
         .iter()
         .find(|r| r.get("env").and_then(|e| e.as_str()) == Some("DM_LANG"))?;
-    if row.get("options").and_then(Value::as_array).is_some_and(|options| {
-        options.iter().any(|o| o.get(0).and_then(Value::as_str) == Some("zh-Hans"))
-    }) {
+    if row
+        .get("options")
+        .and_then(Value::as_array)
+        .is_some_and(|options| {
+            options
+                .iter()
+                .any(|o| o.get(0).and_then(Value::as_str) == Some("zh-Hans"))
+        })
+    {
         return Some("zh-Hans".to_string());
     }
     row.get("default")?
@@ -1773,7 +1811,8 @@ pub fn apply_default_pad_letters(ctx: &Ctx) {
     if ctx.env.get(KEY).is_none()
         && let Some(tid) = ctx.title_id()
         && let Some(values) = launcher_choices(ctx, &tid).get(KEY)
-        && values.contains("1") && values.contains("0")
+        && values.contains("1")
+        && values.contains("0")
     {
         ctx.env.set(KEY, "1");
     }
@@ -2208,7 +2247,21 @@ mod generic_settings_tests {
 
     /// `apply_game_settings` then `apply_preset` for a game with these settings.tsv rows
     fn boot_env(tid: &str, settings: &str) -> std::sync::Arc<crate::env::MapEnv> {
+        boot_env_with_global(tid, settings, "")
+    }
+
+    fn boot_env_with_global(
+        tid: &str,
+        settings: &str,
+        global: &str,
+    ) -> std::sync::Arc<crate::env::MapEnv> {
         let d = crate::testutil::TempDir::new("settings-preset");
+        if !global.is_empty() {
+            crate::testutil::write(
+                d.join("gameapp.settings.tsv"),
+                format!("global_game_preset\t{global}\n"),
+            );
+        }
         crate::testutil::write(d.join("profile.tsv"), format!("title_id\t{tid}\n"));
         crate::testutil::write(d.join(format!("games/{tid}/settings.tsv")), settings);
         let env = std::sync::Arc::new(crate::env::MapEnv::new());
@@ -2222,6 +2275,53 @@ mod generic_settings_tests {
         apply_game_settings(&ctx);
         apply_preset(&ctx);
         env
+    }
+
+    #[test]
+    fn global_defaults_are_reversible_and_never_override_game_choices() {
+        use crate::env::Env;
+        const ISLAND: &str = "01006F8002326000";
+        const OTHER: &str = "0100ABCD12340000";
+        for global in ["", "auto", "unknown"] {
+            let e = boot_env_with_global(ISLAND, "", global);
+            assert_eq!(e.get("DM_PSO_PREPARE_TAIL").as_deref(), Some("0"));
+            assert_eq!(e.get("DM_YIELD_BACKOFF").as_deref(), Some("500:300"));
+            assert_eq!(e.get("DM_FPS_TARGET").as_deref(), Some("30"));
+            assert_eq!(e.get("DM_FRAMEGEN").as_deref(), Some("0"));
+            assert_eq!(e.get("DM_RENDER_SCALE"), None);
+            assert_eq!(
+                boot_env_with_global(OTHER, "", global).get("DM_FPS_TARGET"),
+                None
+            );
+        }
+        assert_eq!(
+            boot_env_with_global(ISLAND, "", "standard").get("DM_YIELD_BACKOFF"),
+            None
+        );
+        assert_eq!(
+            boot_env_with_global(OTHER, "", "memory")
+                .get("DM_LOW_MEMORY")
+                .as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            boot_env_with_global(OTHER, "", "performance_8gb")
+                .get("DM_RENDER_SCALE")
+                .as_deref(),
+            Some("0.59")
+        );
+        assert_eq!(
+            boot_env_with_global(ISLAND, "DM_PRESET\tstandard\n", "stable").get("DM_FPS_TARGET"),
+            None
+        );
+        let e = boot_env_with_global(OTHER, "fps\t60\nprewarm\tlow\ncoolboost\toff\n", "stable");
+        assert_eq!(e.get("DM_FPS_TARGET").as_deref(), Some("60"));
+        assert_eq!(e.get("DM_PSO_PREPARE_TAIL").as_deref(), Some("1"));
+        assert_eq!(e.get("DM_YIELD_BACKOFF"), None);
+        assert_eq!(e.get("DM_FRAMEGEN").as_deref(), Some("0"));
+        let ui = preset_rows(PRESET_STABLE, ISLAND);
+        assert!(ui.contains(&("prewarm", "off".into())));
+        assert!(ui.contains(&("fps", "30".into())));
     }
 
     /// C-3.13: « Frame generation: Off » beside the 8 GB profile keeps the profile's MetalFX, whose 3D is drawn at 59 %.

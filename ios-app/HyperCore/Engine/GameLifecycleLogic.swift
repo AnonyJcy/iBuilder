@@ -94,6 +94,6 @@ enum GameQuitLogic {
     /// Past it the app closes itself. Room for the host's saves to go out (5 s), the iCloud comparison (3 s), the save some games write only when they are asked to leave
     /// (`dm_oe_request_exit`, 15 s in sys/boot.rs), the host's saves again (5 s), then the engine's teardown (a few seconds: the GPU drained, the game's threads ended).
     static let inAppLimit = 45
-    /// Seconds after which the curtain says that the game is saving.
-    static let savingNotice = 2
+    /// Seconds before the reminder not to force close the app.
+    static let waitingNotice = 2
 }

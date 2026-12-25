@@ -184,7 +184,7 @@ unsafe fn ask_game_to_leave(
     let mut st = BOOT_STATE.lock().unwrap_or_else(|e| e.into_inner());
     let end = loop {
         if EXIT_DONE.load(Ordering::SeqCst) {
-            break "it is done with its save";
+            break "it acknowledged the exit request";
         }
         if st.returned.is_some() {
             break "it ended by itself";
@@ -1375,7 +1375,8 @@ mod tests {
         assert!(!waited && text.is_empty() && ASKED.load(Ordering::SeqCst) == 1);
         for f in [leaves_soon as *mut c_void, leaves_at_once as *mut c_void] {
             let (waited, text, took) = ask(f, long);
-            assert!(waited && text.contains("done with its save"), "{text}");
+            assert!(waited && text.contains("acknowledged"), "{text}");
+            assert!(!text.contains("save"), "{text}");
             assert!(took < Duration::from_secs(30), "{took:?}");
         }
         let (waited, text, _) = ask(never_leaves as *mut c_void, Duration::from_millis(150));

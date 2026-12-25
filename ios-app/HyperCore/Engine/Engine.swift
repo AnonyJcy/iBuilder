@@ -722,11 +722,27 @@ enum Engine {
     static var quitAlertTitle: String {
         UIPrefs.quitClosesApp ? String(localized: "Quitter ferme l'app") : String(localized: "Quitter le jeu")
     }
-    static var quitAlertMessage: String {
-        UIPrefs.quitClosesApp
+    /// Only check committed files, never save.work. Presence is not a guarantee that this session saved.
+    static func quitAlertMessage(for titleID: String?, relaunch: Bool = false) -> String {
+        var warning = ConsoleStrings.saveBeforeQuit
+        if let id = titleID, id.uppercased() == GlobalGamePreset.islandID {
+            let account = Saves.liveSave(id)
+            let device = Saves.deviceSave(id)
+            let detected = [account, device].contains { folder in
+                ["main.dat", "mainHeader.dat"].allSatisfy { name in
+                    let file = folder.appendingPathComponent(name)
+                    guard let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]) else { return false }
+                    return info.isRegularFile == true && (info.fileSize ?? 0) > 0
+                }
+            }
+            if !detected { warning = ConsoleStrings.islandSaveWarning }
+        }
+        if relaunch { return warning }
+        let destination = UIPrefs.quitClosesApp
             ? String(localized: "Le jeu s'arrête et l'app se ferme : iOS ne laisse pas une app se relancer seule. Un nouveau lancement repart du build déjà fait.")
             : ExportedGame.isPlayer ? String(localized: "Le jeu s'arrête et tu reviens à l'accueil de l'app. Pour rejouer ensuite, il faudra la fermer puis la rouvrir.")
             : String(localized: "Le jeu s'arrête et tu reviens dans Switch Play. Pour lancer un autre jeu ensuite, il faudra fermer puis rouvrir l'app.")
+        return warning + "\n\n" + destination
     }
 
     /// The in-process quit under way (its watchdog stands down when this changes).

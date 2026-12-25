@@ -54,6 +54,8 @@ struct PlayerView: View {
     @State private var controls = false
     @State private var hasFailure = false
     @State private var askQuit = false
+    @State private var quitForRelaunch = false
+    @State private var quitMessage = ""
     @State private var quitting = false
     @State private var amiiboSheet = false
     @State private var activeAmiibo: String? = nil
@@ -161,13 +163,13 @@ struct PlayerView: View {
                             takeSaveCheckpoint()
                         },
                         onApplyAndQuit: {
-                            applyAndQuitForRelaunch()
+                            confirmQuit(relaunch: true)
                         },
                         onGuide: {
                             openGuide()
                         },
                         onQuit: {
-                            askQuit = true
+                            confirmQuit(relaunch: false)
                         }
                     )
                     .ignoresSafeArea()
@@ -286,18 +288,28 @@ struct PlayerView: View {
             counterMode = next
             InGameLiveBridge.setCounterMode(next, gameID: gameID)
         }
-        .alert(Engine.quitAlertTitle, isPresented: $askQuit) {
-            Button("Quitter", role: .destructive) {
+        .alert(quitForRelaunch ? String(localized: "Appliquer et quitter") : Engine.quitAlertTitle, isPresented: $askQuit) {
+            Button(role: .destructive) {
+                if quitForRelaunch { applyAndQuitForRelaunch(); return }
                 quitting = true
                 onQuit()
+            } label: {
+                Text(quitForRelaunch ? "Appliquer et quitter" : "Quitter")
             }
             Button("Continuer à jouer", role: .cancel) {}
         } message: {
-            Text(Engine.quitAlertMessage)
+            Text(verbatim: quitMessage)
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .all)   // as the engine's own screen (front_ios.m): a control near an edge is played, not taken for a swipe out of the game
+    }
+
+    private func confirmQuit(relaunch: Bool) {
+        guard !quitting, !askQuit else { return }
+        quitForRelaunch = relaunch
+        quitMessage = Engine.quitAlertMessage(for: gameID, relaunch: relaunch)
+        askQuit = true
     }
 
     private func openDrawer() {
@@ -525,23 +537,22 @@ struct PlayerView: View {
     }
 }
 
-/// Over the game from the player's Quit until the app is back.  Some games write their save only when they are asked to leave: past two seconds it says so,
-/// a frozen « Fermeture du jeu… » would invite the player to kill the app.
+/// Elapsed time is not evidence that the game is writing a save.
 private struct QuitCurtain: View {
-    @State private var saving = false
+    @State private var waiting = false
 
     var body: some View {
         ZStack {
             Color.black.opacity(0.75).ignoresSafeArea()
             VStack(spacing: 12) {
                 ProgressView().tint(.white)
-                Text(saving ? "Le jeu enregistre…" : "Fermeture du jeu…").font(.hyper(14, .medium)).foregroundStyle(Theme.text)
+                Text(verbatim: waiting ? ConsoleStrings.waitingForExit : String(localized: "Fermeture du jeu…"))
+                    .font(.hyper(14, .medium)).foregroundStyle(Theme.text)
             }
         }
         .task {
-            try? await Task.sleep(for: .seconds(GameQuitLogic.savingNotice))
-            // a launch given up before the engine ran has nothing to save
-            if !Task.isCancelled, Engine.engineLoaded { saving = true }
+            try? await Task.sleep(for: .seconds(GameQuitLogic.waitingNotice))
+            if !Task.isCancelled, Engine.engineLoaded { waiting = true }
         }
     }
 }
