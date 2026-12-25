@@ -6927,6 +6927,15 @@ private func testBuildScreensAndGamePageC2() {
     }
     checkEqual(GlobalGamePreset.explicitPreset(in: [("DM_PRESET", "memory"), ("PRESET", "standard")]), "standard", "explicit profile beats global, last alias wins")
     check(GlobalGamePreset.explicitPreset(in: [("fps", "60")]) == nil, "manual rows can still inherit a profile")
+    checkEqual(StartupWarmup.global(nil), .full, "full known list on upgrade")
+    checkEqual(StartupWarmup.game(nil), .follow, "game follows the app by default")
+    checkEqual(StartupWarmup.game("auto"), .smart, "explicit auto is not inheritance")
+    checkEqual(StartupWarmup.game("8"), .legacyEight, "retain old percentage")
+    checkEqual(StartupWarmup.follow.stepped(-1), .full, "in-game controller wraps to full")
+    checkEqual(StartupWarmup.full.stepped(1), .follow, "restore inheritance from the in-game bar")
+    let warmKeys = ExplicitRowsLogic.resetKeys([("pso_head", "5"), ("fps", "60")], known: ["pso_head", "fps"], legacyKeys: [:], kept: [StartupWarmup.gameKey])
+    check(!warmKeys.contains("pso_head") && warmKeys.contains("fps"), "warmup is independent of preset reset")
+    check(hyperCoreSourceSlice("Library/GameSettingsCard.swift", from: "static let keptAcrossProfiles", to: "SessionHistory.cosmeticKeys").contains("\"pso_head\""), "preset changes retain warmup")
 
     // 4.5: the account is the player's, under either name
     let legacy = ["DM_LIVE_SHADERS": "live_shaders", "user": "DM_USER"], kept = ["user", "audio_mute"]

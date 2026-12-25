@@ -22,6 +22,7 @@ enum OverlayFocusItem: Equatable, Hashable {
     case amiibo
     case saveCheckpoint
     case preset(Int)
+    case startupWarmup
     case applyAndQuit
 }
 
@@ -53,6 +54,7 @@ enum OverlayGamepadAction: Equatable {
     case openAmiibo
     case saveCheckpoint
     case selectPreset(Int)
+    case stepWarmup(Int)
     case applyAndQuit
 }
 
@@ -115,6 +117,7 @@ struct OverlayGamepadState: Equatable {
                 for i in 0..<max(0, caps.presetCount) {
                     out.append(.preset(i))
                 }
+                out.append(.startupWarmup)
                 if caps.showApplyAndQuit {
                     out.append(.applyAndQuit)
                 }
@@ -205,6 +208,7 @@ struct OverlayGamepadState: Equatable {
             case .padLayout: return .stepPadLayout(delta)
             case .gameRumble: return .toggleGameRumble
             case .touchFeedback: return .toggleTouchFeedback
+            case .startupWarmup: return .stepWarmup(delta)
             case .preset(let i):
                 if caps.presetCount == GlobalGamePreset.overlayCount {
                     guard i < GlobalGamePreset.resetIndex else { return nil }
@@ -234,6 +238,7 @@ struct OverlayGamepadState: Equatable {
             case .touchFeedback: return .toggleTouchFeedback
             case .amiibo: return .openAmiibo
             case .saveCheckpoint: return .saveCheckpoint
+            case .startupWarmup: return .stepWarmup(1)
             case .preset(let i): return .selectPreset(i)
             case .applyAndQuit: return .applyAndQuit
             }

@@ -289,6 +289,10 @@ private func testCustomProfilesDropSupersampleElsewhere() {
     let there = CustomProfilesStore.applicableRows(for: p, supports40: false, supportsSwitch2: false, supportsUnreal: false, supportsDynRes: false,
                                                    supportsSupersample: true, accepted: accepted)
     fcheckEqual(there["render_scale"], "1.5", "custom profile: 150 % kept on a supersampling game")
+    let legacy = CustomProfile(name: "Legacy", basePreset: "standard", rows: ["fps": "60", "pso_head": "8"])
+    let applied = CustomProfilesStore.applicableRows(for: legacy, supports40: false, supportsSwitch2: false,
+        supportsUnreal: false, supportsDynRes: false, accepted: ["fps": ["60"], "pso_head": ["8"]])
+    fcheckEqual(applied, ["fps": "60"], "legacy profiles no longer replace a game's startup warmup")
 }
 
 private func testPreLaunchMemoryPurgeAndInGameMenuL10n() {
@@ -435,6 +439,10 @@ private func testOverlayGamepadNavigation() {
     fcheckEqual(st.focusedItem(caps: caps), .preset(4), "up from reset reaches the bottom row")
     _ = st.handle(.down, caps: caps)
     fcheckEqual(st.handle(.confirm, caps: caps), .selectPreset(GlobalGamePreset.resetIndex), "reset delivers a confirmation request")
+    _ = st.handle(.down, caps: caps)
+    fcheckEqual(st.focusedItem(caps: caps), .startupWarmup, "prewarming is a separate control after reset")
+    fcheckEqual(st.handle(.left, caps: caps), .stepWarmup(-1), "previous launch policy")
+    fcheckEqual(st.handle(.confirm, caps: caps), .stepWarmup(1), "next launch policy")
     _ = st.handle(.down, caps: caps)
     fcheckEqual(st.focusedItem(caps: caps), .applyAndQuit, "down reaches applyAndQuit")
     fcheckEqual(st.handle(.confirm, caps: caps), .applyAndQuit, "A triggers applyAndQuit")

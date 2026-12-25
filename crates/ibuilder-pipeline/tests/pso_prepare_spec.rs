@@ -1,4 +1,4 @@
-//! `DM_PSO_PREPARE_PERCENT` (engine patch 0412): the share of the host's pipeline prewarm built BEFORE the first frame. The app sets, by itself, the share that makes about 500 lines of the seed
+//! `DM_PSO_PREPARE_PERCENT` (engine patch 0412): the share of the host's pipeline prewarm built BEFORE the first frame. Full by default; smart mode aims at about 500 lines of the seed
 //! list (`pso_head_percent`: Ocarina of Time 25,163 lines -> 2, Mario Kart 8 Deluxe 1,516 -> 33) and leaves a list of 500 lines or fewer alone, unless an env.txt line / the environment or the config says otherwise.
 //! These tests run on hand-made seed lists (every machine), plus checks on the engine's own `pso_manifest.tsv` files that skip, loudly, when the engine checkout is not there (`ibuilder_testkit::skip`, docs/CONVENTIONS.md).
 
@@ -514,6 +514,70 @@ fn dm_pso_manifest_names_the_list_the_host_reads() {
 }
 
 #[test]
+fn startup_policy_is_independent_of_presets_and_preserves_the_archive() {
+    for (global, local, want) in [
+        ("", "", "100"),
+        ("5", "", "5"),
+        ("auto", "", "26"),
+        ("100", "auto", "26"),
+        ("100", "5", "5"),
+        ("100", "8", "8"),
+        ("5", "100", "100"),
+        ("auto", "100", "100"),
+        ("invalid", "bad", "100"),
+    ] {
+        let fx = game(Some(1954));
+        // prepare_boot resolves the active pack itself; a manifest alone isn't a pack.
+        let pack = fx.p(&format!("shaders/{TID}"));
+        write(pack.join("shader_map.tsv"), rows(3));
+        write(pack.join("b-19d183a2b462.img"), "library");
+        fx.env.remove("DM_NVN_SHMAP");
+        if !global.is_empty() {
+            write(
+                fx.p("gameapp.settings.tsv"),
+                format!("global_pso_head\t{global}\n"),
+            );
+        }
+        let dir = fx.p(&format!("games/{TID}"));
+        let mut rows = String::from("DM_PRESET\tframegen_2x\n");
+        if !local.is_empty() {
+            rows.push_str(&format!("pso_head\t{local}\n"));
+        }
+        write(dir.join("settings.tsv"), &rows);
+        write(dir.join("pso_user.tsv"), "learned\n");
+        write(dir.join("pso_archive/previous.mtl4a"), "existing");
+        prepare_boot(&fx.ctx);
+        assert_eq!(
+            fx.env.get(VAR).as_deref(),
+            Some(want),
+            "global={global} game={local}: {:?}",
+            fx.log.lines()
+        );
+        assert_eq!(fx.env.get("DM_FRAMEGEN_ENGINE").as_deref(), Some("auto"));
+        assert_eq!(fx.env.get("DM_PSO_PREPARE_TAIL").as_deref(), Some("0"));
+        assert_eq!(fs::read_to_string(dir.join("settings.tsv")).unwrap(), rows);
+        assert_eq!(
+            fs::read_to_string(dir.join("pso_user.tsv")).unwrap(),
+            "learned\n"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("pso_archive/previous.mtl4a")).unwrap(),
+            "existing"
+        );
+    }
+    let fx = game(Some(1954));
+    fx.env.set(VAR, "100"); // one-shot archive preparation
+    write(fx.p(&format!("games/{TID}/settings.tsv")), "pso_head\t5\n");
+    prepare_boot(&fx.ctx);
+    assert_eq!(fx.env.get(VAR).as_deref(), Some("100"));
+    assert_eq!(fx.env.get("DM_PSO_PREPARE_TAIL").as_deref(), Some("0"));
+    let fx = game(Some(1954));
+    write(fx.p("env.txt"), "DM_PSO_PREPARE_PERCENT=25\n");
+    prepare_boot(&fx.ctx);
+    assert_eq!(fx.env.get(VAR).as_deref(), Some("25"));
+}
+
+#[test]
 fn the_boot_sequence_sets_it_after_env_txt_and_the_shader_pack() {
     // prepare_boot: env.txt, then the pack (DM_NVN_SHMAP), then set_game_env: the pack's list is found and an env.txt line still wins
     let build = |env_txt: Option<&str>| {
@@ -523,6 +587,7 @@ fn the_boot_sequence_sets_it_after_env_txt_and_the_shader_pack() {
         write(pack.join("b-19d183a2b462.img"), "library");
         write(pack.join("pso_manifest.tsv"), seed(14_753));
         fx.env.remove("DM_NVN_SHMAP"); // the boot sets it itself, from the pack
+        write(fx.p("gameapp.settings.tsv"), "global_pso_head\tauto\n");
         if let Some(t) = env_txt {
             write(fx.p(&format!("games/{TID}/env.txt")), t);
         }

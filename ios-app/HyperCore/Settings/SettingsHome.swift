@@ -92,6 +92,7 @@ struct SettingsHome: View {
                         AnyView(tiles)
                         AnyView(storageCard)
                         AnyView(GlobalPresetCard())
+                        AnyView(GroupCard { StartupWarmupPicker().padding(16) })
                         AnyView(consoleExperienceCard)
                         AnyView(buildGroup)
                         AnyView(sourcesCard)
@@ -773,6 +774,9 @@ struct SettingsHome: View {
             GroupCard {
                 found("Profil rapide", names: [ConsoleStrings.globalPreset, "CoolBoost", "FPS", "60", "高画质", "高帧"] + GlobalGamePreset.allCases.map { ConsoleStrings.globalTitle($0.rawValue) }) {
                     GlobalPresetCard()
+                }
+                found("Pré-compilation au lancement", names: ConsoleStrings.warmupSearch) {
+                    StartupWarmupPicker().padding(16)
                 }
                 Group {
                     place("Clés", "Touche pour importer ton prod.keys", "key.fill") { page = "cles" }

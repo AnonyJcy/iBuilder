@@ -1085,8 +1085,11 @@ pub fn boot_head(docs: &Path, shaders_root: &Path, tid: &str, chain: &str) -> Bo
     let user_text = read_text(&l.game.join("pso_user.tsv"));
     let seed_text = crate::seedlist::read_list_text(&crate::seedlist::seed_in(&l.pack));
     let seen = names_from_seen(&read_text(&l.pack.join("shader_seen.tsv")));
-    let (mut names, lines) =
-        boot_head_names(&user_text, &seed_text, &seen, percent_from_environment());
+    // Match the host's launch policy in the bounded cache refill only. Leave the
+    // separate offline preparation plan, its priority groups and cache stamp alone.
+    let percent = percent_from_environment()
+        .or_else(|| crate::settings::startup_prewarm_percent(docs, &l.game));
+    let (mut names, lines) = boot_head_names(&user_text, &seed_text, &seen, percent);
     // the compute kernels this device played (`C` rows of its own list) and the ones the playtests saw
     let facts = read_text(&l.pack.join("shader_facts.tsv"));
     let map = read_text(&l.pack.join("shader_map.tsv"));

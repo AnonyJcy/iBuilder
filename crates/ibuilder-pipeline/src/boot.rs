@@ -41,6 +41,7 @@ pub fn prepare_boot(ctx: &Ctx) {
     apply_heap_check(ctx);
     apply_game_settings(ctx);
     apply_env_files(ctx);
+    crate::settings::apply_startup_prewarm(ctx);
     apply_default_language(ctx); // a language nobody chose: the one the settings sheet shows (an exported game too: its launcher.json travels with it)
     apply_default_pad_letters(ctx);
     apply_preset(ctx); // the settings' Profile (Memory saver): its values for what the settings and env.txt left unset

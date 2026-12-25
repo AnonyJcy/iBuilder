@@ -650,6 +650,7 @@ private struct PlayerGameBarOverlay: View {
     @State private var offeredLayouts: [Int] = []
     @State private var activePreset = ""
     @State private var resetRequest = 0
+    @State private var warmupStep = 0
     @State private var customProfiles: [CustomProfile] = []
     @State private var toast: String? = nil
     /// the game has a guide to show (read once when the bar opens)
@@ -1256,6 +1257,10 @@ private struct PlayerGameBarOverlay: View {
                 }
                 .overlay(focusRing(for: .preset(GlobalGamePreset.resetIndex)))
                 .id(OverlayFocusItem.preset(GlobalGamePreset.resetIndex))
+                StartupWarmupPicker(gameID: gid, inGame: true, stepRequest: warmupStep)
+                    .padding(8)
+                    .overlay(focusRing(for: .startupWarmup))
+                    .id(OverlayFocusItem.startupWarmup)
                 if !customProfiles.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
@@ -1437,6 +1442,8 @@ private struct PlayerGameBarOverlay: View {
             onOpenAmiibo()
         case .saveCheckpoint:
             onSaveCheckpoint()
+        case .stepWarmup(let delta):
+            warmupStep &+= delta
         case .selectPreset(let idx):
             guard let gid = gameID, !gid.isEmpty else { return }
             if idx == GlobalGamePreset.resetIndex { resetRequest &+= 1; return }

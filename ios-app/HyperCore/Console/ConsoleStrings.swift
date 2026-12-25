@@ -73,6 +73,31 @@ enum ConsoleStrings {
     static var globalPreset: String { pick(zh: "全局游戏预设", hant: "全域遊戲預設", fr: "Profil global des jeux", en: "Global game preset") }
     static var globalPresetNote: String { pick(zh: "下次启动游戏生效。单款游戏的预设和手动设置优先。", hant: "下次啟動遊戲生效。個別遊戲的預設與手動設定優先。", fr: "Au prochain lancement. Les profils et réglages propres à chaque jeu restent prioritaires.", en: "Applies next launch. Per-game profiles and manual settings take priority.") }
     static var followGlobal: String { pick(zh: "跟随全局", hant: "跟隨全域", fr: "Suivre le profil global", en: "Follow global") }
+    static var startupWarmup: String { pick(zh: "启动预热", hant: "啟動預熱", fr: "Préchauffage au lancement", en: "Startup prewarming") }
+    static var warmupFailed: String { pick(zh: "预热设置未保存，请检查存储空间。", hant: "預熱設定未儲存，請檢查儲存空間。", fr: "Préchauffage non enregistré. Vérifie l’espace libre.", en: "Could not save prewarming settings. Check free space.") }
+    static func warmupTitle(_ mode: StartupWarmup) -> String {
+        switch mode {
+        case .follow: return pick(zh: "跟随全局", hant: "跟隨全域", fr: "Global", en: "Global")
+        case .fast: return pick(zh: "快速", hant: "快速", fr: "Rapide", en: "Fast")
+        case .smart: return pick(zh: "智能", hant: "智慧", fr: "Auto", en: "Smart")
+        case .full: return pick(zh: "完整", hant: "完整", fr: "Complet", en: "Full")
+        case .legacyEight: return "8%"
+        }
+    }
+    static func warmupNote(_ mode: StartupWarmup) -> String {
+        switch mode {
+        case .follow: return followGlobal
+        case .fast, .legacyEight:
+            return pick(zh: "下次启动先预热 \(mode.rawValue)%，进入新场景可能卡顿。", hant: "下次啟動先預熱 \(mode.rawValue)%，進入新場景可能卡頓。", fr: "Au prochain lancement : \(mode.rawValue) %. Des saccades restent possibles dans de nouvelles scènes.", en: "Prewarm \(mode.rawValue)% next launch. New scenes may stutter.")
+        case .smart:
+            return pick(zh: "下次启动按清单大小自动决定预热比例。", hant: "下次啟動依清單大小自動決定預熱比例。", fr: "Au prochain lancement, la taille de la liste détermine le pourcentage.", en: "Choose the share automatically from the list size next launch.")
+        case .full:
+            return pick(zh: "下次启动预热已知管线的 100%，复用已有缓存。首次等待可能较长。", hant: "下次啟動預熱已知管線的 100%，沿用現有快取。首次等待可能較久。", fr: "Au prochain lancement : 100 % des pipelines connus, avec le cache existant. Le premier démarrage peut être long.", en: "Prewarm 100% of known pipelines next launch, reusing cached work. The first run may take longer.")
+        }
+    }
+    static var warmupSearch: [String] {
+        [startupWarmup, "PSO", "shader", "着色器预热", "管线预热", "预编译", "100%"] + StartupWarmup.gameOptions.map { warmupTitle($0) }
+    }
     static var globalWriteFailed: String { pick(zh: "全局预设未保存，请检查存储空间。", hant: "全域預設未儲存，請檢查儲存空間。", fr: "Profil non enregistré. Vérifie l’espace disponible.", en: "Preset not saved. Check available storage.") }
     static var stableTitle: String { pick(zh: "稳定优先", hant: "穩定優先", fr: "Stabilité", en: "Stability") }
     static var lowMemoryPreset: String { pick(zh: "低内存预设", hant: "低記憶體預設", fr: "Profil mémoire réduite", en: "Low memory preset") }

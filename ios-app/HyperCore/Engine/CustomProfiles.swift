@@ -90,7 +90,7 @@ enum CustomProfilesStore {
     static func canonicalNonDefaultRows(_ rows: [String: String]) -> [String: String] {
         var out: [String: String] = [:]
         for (k, v) in rows {
-            if k == "DM_PRESET" { continue }
+            if k == "DM_PRESET" || k == StartupWarmup.gameKey { continue }
             if defaultValuesByKey[k]?.contains(v) == true { continue }
             out[k] = v
         }
@@ -190,7 +190,8 @@ enum CustomProfilesStore {
         let isAccepted: (String, String) -> Bool = accepts ?? { k, v in accepted[k]?.contains(v) == true }
         var out: [String: String] = [:]
         for (k, rawVal) in profile.rows {
-            if k == "DM_PRESET" { continue }
+            // Older saved/imported graphics profiles could include the launch percentage.
+            if k == "DM_PRESET" || k == StartupWarmup.gameKey { continue }
             var v = rawVal
             if !supports40 && k == "fps" && v == "40" {
                 v = "30"

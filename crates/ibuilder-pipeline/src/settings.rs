@@ -91,8 +91,7 @@ pub fn game_setting(key: &str, value: &str) -> Option<(&'static str, String)> {
         ("fps_payback", "on" | "1") => hit("DM_FPS_PAYBACK", "on"),
         ("present_snap", "1") => hit("DM_PRESENT_SNAP", "1"),
         ("present_snap", "0") => hit("DM_PRESENT_SNAP", "0"),
-        ("pso_head", "5") => hit("DM_PSO_PREPARE_PERCENT", "5"),
-        ("pso_head", "8") => hit("DM_PSO_PREPARE_PERCENT", "8"),
+        ("pso_head", p @ ("5" | "8" | "100")) => hit("DM_PSO_PREPARE_PERCENT", p),
         ("pso_mtl4", "bases" | "full") => hit("DM_PSO_MTL4", "1"),
         ("pso_mtl4", "off") => hit("DM_PSO_MTL4", "0"),
         ("low_latency", "on" | "min") => hit("DM_PRESENT_DRAIN", "1"),
@@ -554,7 +553,7 @@ pub const GAME_SETTING_CHOICES: [(&str, &[&str]); 90] = [
     ("qos_map", &["1", "0"]),
     ("live_shaders", &["pause", "skip", "off"]),
     ("prewarm", &["off", "user", "low", "fast"]),
-    ("pso_head", &["auto", "5", "8"]),
+    ("pso_head", &["auto", "5", "8", "100"]),
     ("pso_mtl4", &["bases", "full", "off"]),
     ("skip_shadows", &["0", "rate2", "rate3", "1"]),
     ("no_trilinear", &["0", "1"]),
@@ -1233,7 +1232,7 @@ pub fn preset_rows(name: &str, tid: &str) -> Vec<(&'static str, String)> {
         Some("1") => rows.push(("present_snap", "1".into())),
         _ => {}
     }
-    if let Some(v @ ("5" | "8")) = env.get("DM_PSO_PREPARE_PERCENT").copied() {
+    if let Some(v @ ("5" | "8" | "100")) = env.get("DM_PSO_PREPARE_PERCENT").copied() {
         rows.push(("pso_head", v.into()));
     }
     match env.get("DM_PSO_MTL4").copied() {
@@ -1381,6 +1380,48 @@ pub fn add_preset_row(rows: &mut Vec<Value>, tid: &str) {
         "presets": {PRESET_STANDARD: standard, PRESET_MEMORY: memory},
         "note": format!("Sets several rows at once; each can still be changed below. Memory saver: handheld mode, dynamic resolution, 30 fps, 3D at half size, no pipeline prebuild before the first frame and a light shader pass in the background while you play. Less memory and a cooler phone, at the cost of a blurrier 3D image and less fluid motion. Applies the next time the game starts. ({})", covered.join(", ")),
     }));
+}
+
+/// The preference applies only to launch, not the shader pack's build or cache identity.
+/// Missing per-game row = inherit. Explicit `auto` uses the existing seed-size heuristic,
+/// even when the app defaults to full. Keep 8% from older game sheets.
+pub(crate) fn startup_prewarm_percent(docs: &Path, game: &Path) -> Option<u32> {
+    let row = |path: &Path, key: &str| {
+        let text = read_text(path).ok()?;
+        text.lines()
+            .filter_map(|l| l.split_once('\t'))
+            .find_map(|(k, v)| {
+                (k.trim() == key).then(|| v.split('#').next().unwrap_or_default().trim().to_owned())
+            })
+    };
+    match row(&game.join("settings.tsv"), "pso_head").as_deref() {
+        Some("auto") => None,
+        Some("5") => Some(5),
+        Some("8") => Some(8),
+        Some("100") => Some(100),
+        _ => match row(&docs.join(crate::layout::APP_SETTINGS), "global_pso_head").as_deref() {
+            Some("auto") => None,
+            Some("5") => Some(5),
+            _ => Some(100),
+        },
+    }
+}
+
+/// After explicit settings, one-shot requests and env files, before performance presets.
+/// With a full head there is no batch left for background workers. Keep stall recovery.
+pub(crate) fn apply_startup_prewarm(ctx: &Ctx) {
+    let Some(tid) = ctx.title_id() else { return };
+    const KEY: &str = "DM_PSO_PREPARE_PERCENT";
+    if ctx.env.get(KEY).is_none_or(|s| s.is_empty())
+        && ctx.cfg.get_nonempty("pso_prepare_percent").is_none()
+        && let Some(p) = startup_prewarm_percent(ctx.docs.root(), &ctx.docs.game_dir(&tid))
+    {
+        ctx.env.set(KEY, &p.to_string());
+        ctx.log(&format!("startup prewarm: {tid} {KEY}={p}"));
+    }
+    if ctx.env.get(KEY).as_deref() == Some("100") && ctx.env.get("DM_PSO_PREPARE_TAIL").is_none() {
+        ctx.env.set("DM_PSO_PREPARE_TAIL", "0");
+    }
 }
 
 /// `apply_preset`: the profile's values for the switches that nothing chose yet (the environment, a row of settings.tsv, env.txt: each wins over it), after the settings and env.txt.

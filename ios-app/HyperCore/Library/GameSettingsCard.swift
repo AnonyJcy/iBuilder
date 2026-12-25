@@ -32,7 +32,7 @@ enum GameSettingsFile {
         "memless": ["0", "1"],
         "DM_LIVE_SHADERS": ["pause", "skip", "off"],
         "prewarm": ["auto", "off", "user", "low", "fast"],
-        "pso_head": ["auto", "5", "8"],
+        "pso_head": ["auto", "5", "8", "100"],
         "pso_mtl4": ["auto", "bases", "full", "off"],
         "skip_retired": ["0", "1"],
         "skip_shadows": ["0", "rate2", "rate3", "1"],
@@ -488,7 +488,7 @@ enum GameSettingsFile {
     /// Rows no profile covers nor clears (`replaceAll`).
     static let keptAcrossProfiles = [GameLanguageLogic.key, GameHDRLogic.key, "touch_size", "touch_stick", "touch_size_portrait", "touch_stick_portrait", "audio_mute",
                                      "audio_mix", "rotation", "stick_deadzone_l", "stick_deadzone_r", "sw2_controllers", "motion", "phone_motion", "metal_hud",
-                                     "virtual_nmouse", "no_bc_astc", "mem_purge_mb",
+                                     "virtual_nmouse", "no_bc_astc", "mem_purge_mb", "pso_head",
                                      "DM_RUMBLE", "DM_RUMBLE_GAIN", "DM_RUMBLE_MIN", "DM_TOUCH_HAPTICS", "DM_PAD_PRESS_TO_JOIN", "DM_MENU_BUTTON",
                                      "DM_SCREEN_ASPECT", "DM_PAD_LETTERS", "pad_back",
                                      "sw2_motion", "sw2_motion_side", "pad_merge", "stick_motion", "shake_g", "pad_layout_preset", "audio_channels",
@@ -695,6 +695,92 @@ private struct GameOptionTarget: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// One preference across Settings, game detail and the in-game bar. Never touch
+/// the running engine or change a game's graphics profile from this control.
+struct StartupWarmupPicker: View {
+    var gameID: String? = nil
+    var inGame = false
+    var stepRequest = 0
+    @Environment(\.gameAccent) private var accent
+    @Environment(\.gameInputGate) private var gate
+    @State private var global: StartupWarmup = .full
+    @State private var local: StartupWarmup = .follow
+    @State private var failed = false
+
+    private var selection: StartupWarmup { gameID == nil ? global : local }
+    private var effective: StartupWarmup { selection == .follow ? global : selection }
+    private var options: [StartupWarmup] {
+        guard gameID != nil else { return StartupWarmup.globalOptions }
+        return local == .legacyEight ? [.follow, .legacyEight, .fast, .smart, .full] : StartupWarmup.gameOptions
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(verbatim: ConsoleStrings.startupWarmup).font(Theme.body(14, .semibold)).foregroundStyle(Theme.text)
+                Spacer()
+                if selection == .follow {
+                    Text(verbatim: ConsoleStrings.warmupTitle(effective)).font(Theme.body(12, .medium)).foregroundStyle(accent)
+                }
+            }
+            HStack(spacing: 4) {
+                ForEach(options, id: \.rawValue) { mode in
+                    choice(mode)
+                }
+            }
+            Text(verbatim: failed ? ConsoleStrings.warmupFailed : ConsoleStrings.warmupNote(effective))
+                .font(Theme.body(11)).foregroundStyle(failed ? Theme.error : Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onChange(of: gameID, initial: true) { _, _ in reload() }
+        .onChange(of: stepRequest) { old, new in
+            if inGame { save(local.stepped(new < old ? -1 : 1)) }
+        }
+    }
+
+    @ViewBuilder private func choice(_ mode: StartupWarmup) -> some View {
+        let selected = mode == selection
+        let button = Button { if gate?.isSystemEcho != true { save(mode) } } label: {
+            Text(verbatim: ConsoleStrings.warmupTitle(mode))
+                .font(Theme.body(13, .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                .foregroundStyle(selected ? Theme.onAccent : Theme.text)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .background(Capsule().fill(selected ? Theme.accent : Theme.raised))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("startup-warmup-\(mode.rawValue)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        if inGame {
+            button
+        } else if gameID != nil {
+            button.modifier(GameOptionTarget(key: "warmup.\(mode.rawValue)", action: { save(mode) }))
+        } else {
+            button.consoleTarget("set.warmup.\(mode.rawValue)", layer: .settings, radius: 18) { save(mode) }
+        }
+    }
+
+    private func reload() {
+        global = StartupWarmup.global(AppSettings.string(StartupWarmup.appKey))
+        local = StartupWarmup.game(gameID.flatMap { GameSettingsFile.value($0, StartupWarmup.gameKey) })
+    }
+
+    private func save(_ mode: StartupWarmup) {
+        guard mode != selection else { return }
+        if let gameID {
+            guard !gameID.isEmpty else { return }
+            let ok = mode == .follow
+                ? GameSettingsFile.remove(gameID, keys: [StartupWarmup.gameKey])
+                : GameSettingsFile.set(gameID, StartupWarmup.gameKey, mode.rawValue)
+            failed = !ok
+        } else {
+            AppSettings.set(StartupWarmup.appKey, string: mode.rawValue)
+            failed = AppSettings.string(StartupWarmup.appKey) != mode.rawValue
+        }
+        reload()
     }
 }
 
@@ -1753,6 +1839,9 @@ struct GameSettingsCard: View {
                 let needsLauncher = searching || optionGroup == nil || optionGroup == .essentials || optionGroup == .controls
                 let lr = needsLauncher ? GameSettingsFile.launcherRows(id) : [:]
                 SettingsSearchField(query: $query)
+                if !searching && optionGroup == nil {
+                    GroupCard { StartupWarmupPicker(gameID: id).padding(16) }
+                }
                 GroupCard {
                     if searching {
                         VStack(alignment: .leading, spacing: 16) {
@@ -2038,8 +2127,11 @@ struct GameSettingsCard: View {
             key: "prewarm", fallback: "auto", [("auto", "Auto"), ("off", "Aucune"), ("user", "Vus"), ("low", "Douce"), ("fast", "Rapide")])
         row("Pré-chargement des shaders", caption: "Activé : charge les bibliothèques en arrière-plan dès qu'une scène se crée. Coupé : économise CPU et RAM au lancement (utile sur les gros jeux).",
             key: "shader_prefetch", fallback: "auto", [("auto", "Auto"), ("1", "Activé"), ("0", "Coupé")])
-        row("Pré-compilation au lancement", caption: "Part des pipelines compilés avant la première image (écran de progression). « 5 % » ou « 8 % » évite le figeage écran noir sur les vidéos d'intro des gros jeux comme Ocarina of Time.",
-            key: "pso_head", fallback: "auto", [("auto", "Auto"), ("5", "5 %"), ("8", "8 %")])
+        if searching || optionGroup == .advanced {
+            found("Pré-compilation au lancement", key: ConsoleStrings.warmupSearch.joined(separator: " ")) {
+                StartupWarmupPicker(gameID: id)
+            }
+        }
         boundRow(
             "Compilation sans blocage",
             caption: "Auto : l'app choisit pour ce jeu (elle attend les pipelines, sauf pour les très grosses listes de shaders). 16 / 33 / 50 ms : l'image continue sans figer pendant qu'un pipeline compile, avec ce budget par image ; un dessin peut manquer le temps de la compilation.",

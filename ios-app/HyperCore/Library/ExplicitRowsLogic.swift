@@ -1,5 +1,32 @@
 import Foundation
 
+/// Launch-only pipeline preparation. `auto` means the engine's heuristic, not inheritance.
+/// Only a missing pso_head follows the app setting. The former 8% option is still readable.
+enum StartupWarmup: String {
+    case follow, fast = "5", smart = "auto", full = "100", legacyEight = "8"
+
+    static let appKey = "global_pso_head"
+    static let gameKey = "pso_head"
+    static let globalOptions: [Self] = [.fast, .smart, .full]
+    static let gameOptions: [Self] = [.follow] + globalOptions
+
+    static func global(_ raw: String?) -> Self {
+        let key = raw?.prefix { $0 != "#" }.trimmingCharacters(in: .whitespaces) ?? ""
+        guard let mode = Self(rawValue: key), globalOptions.contains(mode) else { return .full }
+        return mode
+    }
+
+    static func game(_ raw: String?) -> Self {
+        Self(rawValue: raw ?? "") ?? .follow
+    }
+
+    func stepped(_ delta: Int) -> Self {
+        let choices = Self.gameOptions
+        guard let i = choices.firstIndex(of: self) else { return .follow }
+        return choices[(i + (delta < 0 ? -1 : 1) + choices.count) % choices.count]
+    }
+}
+
 /// Mirrors `global_game_preset` in the boot chain. `auto` is never written to a game's profile.
 enum GlobalGamePreset: String, CaseIterable {
     case auto, quality, performance, balanced, stable, eco = "performance_8gb", framegen2x = "framegen_2x", memory, coolboost
