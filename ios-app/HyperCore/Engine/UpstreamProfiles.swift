@@ -133,7 +133,7 @@ enum UpstreamProfiles {
                                    allowConditional: Bool, message: inout String) -> Int32 {
         // Never send the GitHub token to raw.githubusercontent.com or any host other than api.github.com.
         let token = urlString.hasPrefix("https://api.github.com/repos/seedds/nxnative/") ? githubToken : nil
-        UpstreamConditionalGet(session: session, cache: etagCache)
+        return UpstreamConditionalGet(session: session, cache: etagCache)
             .get(url: u, urlString: urlString, accept: accept, maxBytes: maxBytes, outPath: outPath,
                  allowConditional: allowConditional, bearerToken: token, message: &message)
     }
