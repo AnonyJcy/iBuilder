@@ -232,8 +232,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.PUBLISH != 'true'
         with:
-          name: iBuilder-${{ env.VERSION }}-ipa
-          path: dist/release/
+          # The IPA is already packaged. Upload it directly, not a ZIP of the release folder.
+          path: ${{ env.IPA }}
+          archive: false
+          if-no-files-found: error
           retention-days: 7
 
       - name: Attach to the release and publish it
