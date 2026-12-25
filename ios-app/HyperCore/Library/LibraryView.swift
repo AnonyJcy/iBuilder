@@ -576,14 +576,13 @@ struct ItemMenu: View {
             Button { shelf.sheet = item } label: { Label("Fiche Perf & Réglages", systemImage: "slider.horizontal.3") }
             if let tid = item.game?.id ?? item.titleId, !tid.isEmpty {
                 Menu {
-                    Button { GameSettingsFile.applyBuiltInPreset("standard", to: tid); shelf.flashNotice(String(localized: "Profil Standard appliqué.")) } label: { Text("Standard") }
-                    Button { GameSettingsFile.applyBuiltInPreset("memory", to: tid); shelf.flashNotice(String(localized: "Profil Mémoire appliqué.")) } label: { Text("Mémoire") }
-                    Button { GameSettingsFile.applyBuiltInPreset("performance_8gb", to: tid); shelf.flashNotice(String(localized: "Profil Éco 8 Go appliqué.")) } label: { Text("Éco 8 Go") }
-                    if GameSettingsFile.supports40(tid) {
-                        Button { GameSettingsFile.applyBuiltInPreset("quality_40", to: tid); shelf.flashNotice(String(localized: "Profil Fluide 40 appliqué.")) } label: { Text("Fluide 40") }
+                    ForEach(GlobalGamePreset.tiers, id: \.rawValue) { tier in
+                        let name = ConsoleStrings.globalTitle(tier.rawValue)
+                        Button {
+                            let ok = GameSettingsFile.applyBuiltInPreset(tier.rawValue, to: tid)
+                            shelf.flashNotice(ok ? String(localized: "Profil « \(name) » appliqué.") : ConsoleStrings.presetFailure)
+                        } label: { Text(verbatim: name) }
                     }
-                    Button { GameSettingsFile.applyBuiltInPreset("coolboost", to: tid); shelf.flashNotice(String(localized: "Profil CoolBoost appliqué.")) } label: { Text("CoolBoost") }
-                    Button { GameSettingsFile.applyBuiltInPreset("turbo_fps", to: tid); shelf.flashNotice(String(localized: "Profil Turbo FPS appliqué.")) } label: { Text("Turbo FPS") }
                     let customs = CustomProfilesStore.load(from: GameSettingsFile.customProfilesURL)
                     if !customs.isEmpty {
                         Divider()

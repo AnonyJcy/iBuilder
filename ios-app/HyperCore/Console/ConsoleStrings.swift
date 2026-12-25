@@ -77,10 +77,11 @@ enum ConsoleStrings {
     static var stableTitle: String { pick(zh: "稳定优先", hant: "穩定優先", fr: "Stabilité", en: "Stability") }
     static func globalTitle(_ key: String) -> String {
         switch key {
-        case "quality": return pick(zh: "高画质", hant: "高畫質", fr: "Haute qualité", en: "High quality")
-        case "performance": return pick(zh: "高帧流畅", hant: "高幀流暢", fr: "Fluidité 60", en: "High FPS")
+        case "quality": return pick(zh: "画质优先", hant: "畫質優先", fr: "Haute qualité", en: "High quality")
+        case "performance": return pick(zh: "帧率优先", hant: "幀率優先", fr: "Fluidité 60", en: "High FPS")
+        case "balanced": return pick(zh: "均衡模式", hant: "均衡模式", fr: "Équilibré", en: "Balanced")
         case "stable": return stableTitle
-        case "performance_8gb": return pick(zh: "8 GB 均衡", hant: "8 GB 均衡", fr: "Équilibré 8 Go", en: "Balanced 8 GB")
+        case "performance_8gb": return pick(zh: "节能模式", hant: "節能模式", fr: "Économie", en: "Power saver")
         case "memory": return pick(zh: "低内存", hant: "低記憶體", fr: "Mémoire réduite", en: "Low memory")
         case "coolboost": return pick(zh: "节能降温 · 实验性", hant: "節能降溫 · 實驗性", fr: "Économie · expérimental", en: "CoolBoost · experimental")
         default: return pick(zh: "游戏默认", hant: "遊戲預設", fr: "Par défaut du jeu", en: "Game default")
@@ -88,10 +89,11 @@ enum ConsoleStrings {
     }
     static func globalDetail(_ key: String) -> String {
         switch key {
-        case "quality": return pick(zh: "主机模式 · 100% 原始分辨率 · 不插帧 · 关闭批量预热（保留游戏原生帧率）", hant: "主機模式 · 100% 原始解析度 · 不補幀 · 關閉批次預熱（保留遊戲原生幀率）", fr: "Mode Dock · 100 % natif · sans interpolation ni préchauffage en jeu (cadence native).", en: "Docked · 100% native scale · no framegen or bulk prewarming (keeps native FPS).")
-        case "performance": return pick(zh: "目标 60 FPS（视游戏支持）· 75% 渲染 + MetalFX 画质 · 不插帧 · 关闭批量预热", hant: "目標 60 FPS（視遊戲支援）· 75% 算繪 + MetalFX 畫質 · 不補幀 · 關閉批次預熱", fr: "Cible 60 i/s (selon le jeu) · rendu 75 % + MetalFX qualité · sans préchauffage en jeu.", en: "Target 60 FPS (where supported) · 75% scale + MetalFX Quality · no bulk prewarming.")
-        case "stable": return pick(zh: "30 FPS · 不插帧 · 关闭游戏中批量预热，保留画质", hant: "30 FPS · 不補幀 · 關閉遊戲中批次預熱，保留畫質", fr: "30 i/s, sans interpolation ni préchauffage en jeu. Résolution conservée.", en: "30 FPS, no frame generation or bulk prewarming during play. Keeps resolution.")
-        case "performance_8gb": return pick(zh: "30 FPS · 59% 渲染 · MetalFX 平衡 · 轻度预热", hant: "30 FPS · 59% 算繪 · MetalFX 平衡 · 輕度預熱", fr: "30 i/s, rendu 59 %, MetalFX équilibré, préchauffage doux.", en: "30 FPS, 59% scale, MetalFX Balanced, light prewarming.")
+        case "quality": return pick(zh: "原生帧率 · 100% 渲染 · 主机模式", hant: "原生幀率 · 100% 算繪 · 主機模式", fr: "Cadence native · 100 % · Dock", en: "Native FPS · 100% scale · Docked")
+        case "performance": return pick(zh: "目标 60 FPS · 75% 渲染 · MetalFX", hant: "目標 60 FPS · 75% 算繪 · MetalFX", fr: "Cible 60 i/s · 75 % · MetalFX", en: "Target 60 FPS · 75% scale · MetalFX")
+        case "balanced": return pick(zh: "目标 30 FPS · 75% 渲染 · MetalFX", hant: "目標 30 FPS · 75% 算繪 · MetalFX", fr: "Cible 30 i/s · 75 % · MetalFX", en: "Target 30 FPS · 75% scale · MetalFX")
+        case "stable": return pick(zh: "目标 30 FPS · 保留游戏分辨率 · 不插帧", hant: "目標 30 FPS · 保留遊戲解析度 · 不補幀", fr: "Cible 30 i/s · résolution du jeu · sans interpolation", en: "Target 30 FPS · game resolution · no framegen")
+        case "performance_8gb": return pick(zh: "目标 30 FPS · 59% 渲染 · 轻量纹理", hant: "目標 30 FPS · 59% 算繪 · 輕量紋理", fr: "Cible 30 i/s · 59 % · textures allégées", en: "Target 30 FPS · 59% scale · lighter textures")
         case "memory": return pick(zh: "30 FPS · 50% 渲染 · 减少纹理和显存占用", hant: "30 FPS · 50% 算繪 · 減少紋理和記憶體用量", fr: "30 i/s, rendu 50 %, textures allégées et mémoire GPU réduite.", en: "30 FPS, 50% scale, lighter textures and lower GPU memory use.")
         case "coolboost": return pick(zh: "30 FPS · 50% 渲染 · 不插帧 · 减少预取和震动", hant: "30 FPS · 50% 算繪 · 不補幀 · 減少預取和震動", fr: "30 i/s, rendu 50 %, sans interpolation, moins de préchargement et de vibrations.", en: "30 FPS, 50% scale, no frame generation, less prefetching and vibration.")
         default: return pick(zh: "沿用各游戏的默认设置，不额外套用全局参数", hant: "沿用各遊戲的預設設定，不額外套用全域參數", fr: "Conserver les réglages par défaut de chaque jeu.", en: "Keep each game's defaults without additional global overrides.")

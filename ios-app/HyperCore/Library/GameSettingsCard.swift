@@ -10,7 +10,7 @@ enum GameSettingsFile {
 
     /// key of settings.tsv -> the values the core accepts for it (`auto` is « leave it to the game or the profile »: the core ignores it).
     static let accepted: [String: [String]] = [
-        "DM_PRESET": ["standard", "quality", "performance", "stable", "memory", "performance_8gb", "quality_40", "turbo_fps", "coolboost"],
+        "DM_PRESET": ["standard", "quality", "performance", "balanced", "stable", "memory", "performance_8gb", "quality_40", "turbo_fps", "coolboost"],
         "mode": ["auto", "handheld", "docked"],
         "fps": ["auto", "30", "40", "60", "120"],
         "picture": ["fit", "fill", "stretch"],
@@ -325,10 +325,12 @@ enum GameSettingsFile {
     static func explicitPreset(_ id: String) -> String? { GlobalGamePreset.explicitPreset(in: rows(id)) }
     static func preset(_ id: String) -> String { explicitPreset(id) ?? defaultPreset(for: id) }
 
-    /// Unlike Reset, returning to inheritance does not discard any individual overrides.
-    static func followGlobal(_ id: String) -> Bool {
-        guard !id.isEmpty, let all = readRows(id) else { return false }
-        return remove(id, keys: all.map { $0.0 }.filter { ["DM_PRESET", "PRESET"].contains($0.uppercased()) })
+    /// Switch only the profile source. Neither direction clears individual settings.
+    static func setFollowGlobal(_ follow: Bool, for id: String) -> Bool {
+        guard !id.isEmpty, var all = readRows(id) else { return false }
+        all.removeAll { ["DM_PRESET", "PRESET"].contains($0.0.uppercased()) }
+        if !follow { all.append(("DM_PRESET", "standard")) }
+        return writeRows(id, all)
     }
 
     private static var presetRowsCache: [String: [String: String]] = [:]
@@ -642,14 +644,9 @@ enum GameSettingsFile {
 
     static func presetDisplayName(_ key: String) -> String {
         switch key {
-        case "quality", "performance": return ConsoleStrings.globalTitle(key)
-        case "stable": return ConsoleStrings.stableTitle
-        case "memory": return String(localized: "Mémoire")
-        case "performance_8gb": return String(localized: "Éco 8 Go")
         case "quality_40": return String(localized: "Fluide 40")
-        case "coolboost": return "CoolBoost"
         case "turbo_fps": return "Turbo FPS"
-        default: return "Standard"
+        default: return ConsoleStrings.globalTitle(key)
         }
     }
 }
@@ -1131,18 +1128,11 @@ struct ProfilePicker: View {
     @Environment(\.gameAccent) private var gameAccent
 
     fileprivate struct Profile { let key: String; let title: LocalizedStringKey; let line: LocalizedStringKey }
-    private static let coreProfiles: [Profile] = [
-        .init(key: "standard", title: "Standard", line: "Les réglages du jeu tels quels"),
-        .init(key: "memory", title: "Mémoire", line: "30 images/s, 3D à moitié taille, préparation des shaders douce"),
-        .init(key: "performance_8gb", title: "Éco 8 Go", line: "30 images/s, 3D réduite, MetalFX équilibré, préparation des shaders douce"),
-        .init(key: "quality_40", title: "Fluide 40", line: "40 images/s, MetalFX qualité"),
-    ]
     fileprivate static let experimentalProfiles: [Profile] = [
+        .init(key: "quality_40", title: "Fluide 40", line: "MetalFX qualité ; 40 images/s pour les seuls jeux qui le gèrent"),
         .init(key: "turbo_fps", title: "Turbo ×2", line: "FrameGen 2×, MetalFX 50 % (expérimental, gain non mesuré)"),
         .init(key: "coolboost", title: "CoolBoost Éco", line: "Sans FrameGen, 3D à moitié taille, attente réduite, anti-chauffe (expérimental)"),
     ]
-
-    private var profiles: [Profile] { Self.coreProfiles.filter { GameSettingsFile.accepts(key: "DM_PRESET", value: $0.key) } }
 
     private var activeCustomID: String? {
         guard !customProfiles.isEmpty, let support, support.id == id else { return nil }
@@ -1173,31 +1163,26 @@ struct ProfilePicker: View {
         let cols = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
         let matchedCustom = activeCustomID
         let explicit = GameSettingsFile.explicitPreset(id)
+        let inherited = GameSettingsFile.defaultPreset(for: id)
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Profil rapide").font(Theme.body(14, .medium)).foregroundStyle(Theme.text)
-                if matchedCustom == nil && (value == "turbo_fps" || value == "coolboost") {
-                    Text("expérimental actif").font(Theme.body(10, .semibold)).foregroundStyle(Theme.warn)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Capsule().fill(Theme.warn.opacity(0.16)))
+            Toggle(isOn: Binding(get: { explicit == nil }, set: { setInheritance($0) })) {
+                HStack(spacing: 8) {
+                    Text(verbatim: ConsoleStrings.followGlobal).font(Theme.body(14, .medium)).foregroundStyle(Theme.text)
+                    Text(verbatim: GameSettingsFile.presetDisplayName(inherited)).font(Theme.body(12)).foregroundStyle(Theme.muted)
                 }
             }
+            .tint(gameAccent)
+            .accessibilityIdentifier("profile-follow")
+            .modifier(GameOptionTarget(key: "profile.follow", action: { setInheritance(explicit != nil) }))
+            if matchedCustom == nil && (value == "turbo_fps" || value == "coolboost" || value == "quality_40") {
+                Text("expérimental actif").font(Theme.body(11, .semibold)).foregroundStyle(Theme.warn)
+            }
             LazyVGrid(columns: cols, spacing: 8) {
-                profileChoice("follow", title: Text(verbatim: ConsoleStrings.followGlobal),
-                              detail: Text(verbatim: GameSettingsFile.presetDisplayName(GameSettingsFile.defaultPreset(for: id))),
-                              selected: explicit == nil)
-                profileChoice("quality", title: Text(verbatim: ConsoleStrings.globalTitle("quality")),
-                              detail: Text(verbatim: ConsoleStrings.globalDetail("quality")),
-                              selected: matchedCustom == nil && explicit == "quality")
-                profileChoice("performance", title: Text(verbatim: ConsoleStrings.globalTitle("performance")),
-                              detail: Text(verbatim: ConsoleStrings.globalDetail("performance")),
-                              selected: matchedCustom == nil && explicit == "performance")
-                profileChoice("stable", title: Text(verbatim: ConsoleStrings.stableTitle),
-                              detail: Text(verbatim: ConsoleStrings.globalDetail("stable")),
-                              selected: matchedCustom == nil && explicit == "stable")
-                ForEach(profiles, id: \.key) { p in
-                    let caption: LocalizedStringKey = p.key == "quality_40" && GameSettingsFile.fps40IsGeneric(id) ? "MetalFX qualité ; 40 images/s pour les seuls jeux qui le gèrent" : p.line
-                    profileChoice(p.key, title: Text(p.title), detail: Text(caption), selected: matchedCustom == nil && explicit == p.key)
+                ForEach(GlobalGamePreset.tiers, id: \.rawValue) { tier in
+                    let key = tier.rawValue
+                    profileChoice(key, title: Text(verbatim: ConsoleStrings.globalTitle(key)),
+                                  detail: Text(verbatim: ConsoleStrings.globalDetail(key)),
+                                  selected: matchedCustom == nil && (explicit ?? inherited) == key)
                 }
             }
 
@@ -1307,7 +1292,11 @@ struct ProfilePicker: View {
     private func profileChoice(_ key: String, title: Text, detail: Text, selected: Bool) -> some View {
         Button { applyBuiltIn(key) } label: {
             VStack(alignment: .leading, spacing: 2) {
-                title.font(Theme.body(14, .semibold)).foregroundStyle(selected ? gameAccent : Theme.text)
+                HStack {
+                    title.font(Theme.body(14, .semibold)).foregroundStyle(selected ? gameAccent : Theme.text)
+                    Spacer(minLength: 0)
+                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(gameAccent).accessibilityHidden(true) }
+                }
                 detail.font(Theme.body(11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
@@ -1318,6 +1307,7 @@ struct ProfilePicker: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("profile-\(key)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .modifier(GameOptionTarget(key: "profile.\(key)") { applyBuiltIn(key) })
     }
 
@@ -1334,10 +1324,16 @@ struct ProfilePicker: View {
         refresh += 1
     }
 
+    private func setInheritance(_ follow: Bool) {
+        guard gate?.isSystemEcho != true else { return }
+        guard GameSettingsFile.setFollowGlobal(follow, for: id) else { profileMessage = ConsoleStrings.presetFailure; return }
+        profileMessage = nil
+        refresh += 1
+    }
+
     private func applyBuiltIn(_ key: String) {
         guard gate?.isSystemEcho != true else { return }
-        let ok = key == "follow" ? GameSettingsFile.followGlobal(id) : GameSettingsFile.applyBuiltInPreset(key, to: id)
-        guard ok else { profileMessage = ConsoleStrings.presetFailure; return }
+        guard GameSettingsFile.applyBuiltInPreset(key, to: id) else { profileMessage = ConsoleStrings.presetFailure; return }
         profileMessage = nil
         value = GameSettingsFile.preset(id)
         refresh += 1
@@ -2053,7 +2049,7 @@ struct GameSettingsCard: View {
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.warn.opacity(0.12)))
 
         LazyVGrid(columns: cols, spacing: 8) {
-            ForEach(ProfilePicker.experimentalProfiles, id: \.key) { p in
+            ForEach(ProfilePicker.experimentalProfiles.filter { $0.key != "quality_40" || GameSettingsFile.supports40(id) || currentPreset == $0.key }, id: \.key) { p in
                 let on = currentPreset == p.key
                 let apply: () -> Void = {
                     if GameSettingsFile.applyBuiltInPreset(p.key, to: id) { refresh += 1 }

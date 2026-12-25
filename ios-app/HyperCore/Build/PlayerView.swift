@@ -249,7 +249,7 @@ struct PlayerView: View {
                     hasLiveShaders: ExportedGame.translates,
                     hasPadLayouts: !InGameLiveBridge.offeredPadLayouts().isEmpty,
                     hasGameID: !(gameID ?? "").isEmpty,
-                    presetCount: 5,
+                    presetCount: GlobalGamePreset.overlayCount,
                     showApplyAndQuit: !ExportedGame.isPlayer && !hasFailure && !(gameID ?? "").isEmpty
                 )
             }
@@ -905,7 +905,7 @@ private struct PlayerGameBarOverlay: View {
             hasLiveShaders: ExportedGame.translates,
             hasPadLayouts: !offeredLayouts.isEmpty,
             hasGameID: !(gameID ?? "").isEmpty,
-            presetCount: 5,
+            presetCount: GlobalGamePreset.overlayCount,
             showApplyAndQuit: showApplyAndQuit
         )
         guard let focused = gamepad.state.focusedItem(caps: caps) else { return }
@@ -1228,16 +1228,10 @@ private struct PlayerGameBarOverlay: View {
                     .font(Theme.body(11, .semibold))
                     .foregroundStyle(Theme.muted)
                 let cur = activePreset.isEmpty ? GameSettingsFile.preset(gid) : activePreset
-                let options: [(String, String)] = [
-                    ("coolboost", String(localized: "Éco")),
-                    (GameSettingsFile.autoTuneAllows40(gid) ? "quality_40" : "standard",
-                     GameSettingsFile.autoTuneAllows40(gid) ? String(localized: "40 i/s") : "Standard"),
-                    ("turbo_fps", String(localized: "Max")),
-                    ("memory", String(localized: "Mémoire")),
-                ]
-                HStack(spacing: 6) {
-                    ForEach(Array(options.enumerated()), id: \.offset) { idx, opt in
-                        let (key, label) = opt
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible())], spacing: 6) {
+                    ForEach(GlobalGamePreset.tiers.indices, id: \.self) { idx in
+                        let key = GlobalGamePreset.tiers[idx].rawValue
+                        let label = ConsoleStrings.globalTitle(key)
                         let on = cur == key
                         Button {
                             guard GameSettingsFile.applyBuiltInPreset(key, to: gid) else { toast = ConsoleStrings.presetFailure; return }
@@ -1260,8 +1254,8 @@ private struct PlayerGameBarOverlay: View {
                     if ok { activePreset = GameSettingsFile.preset(gid) }
                     toast = ok ? ConsoleStrings.presetRestored : ConsoleStrings.presetFailure
                 }
-                .overlay(focusRing(for: .preset(4)))
-                .id(OverlayFocusItem.preset(4))
+                .overlay(focusRing(for: .preset(GlobalGamePreset.resetIndex)))
+                .id(OverlayFocusItem.preset(GlobalGamePreset.resetIndex))
                 if !customProfiles.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
@@ -1357,7 +1351,7 @@ private struct PlayerGameBarOverlay: View {
             hasLiveShaders: ExportedGame.translates,
             hasPadLayouts: !offeredLayouts.isEmpty,
             hasGameID: !(gameID ?? "").isEmpty,
-            presetCount: 5,
+            presetCount: GlobalGamePreset.overlayCount,
             showApplyAndQuit: showApplyAndQuit
         )
         let active = gamepad.state.isOpen && gamepad.state.focusedItem(caps: caps) == item
@@ -1445,11 +1439,11 @@ private struct PlayerGameBarOverlay: View {
             onSaveCheckpoint()
         case .selectPreset(let idx):
             guard let gid = gameID, !gid.isEmpty else { return }
-            if idx == 4 { resetRequest &+= 1; return }
-            let keys = ["coolboost", GameSettingsFile.autoTuneAllows40(gid) ? "quality_40" : "standard", "turbo_fps", "memory"]
-            guard keys.indices.contains(idx) else { return }
-            guard GameSettingsFile.applyBuiltInPreset(keys[idx], to: gid) else { toast = ConsoleStrings.presetFailure; return }
-            activePreset = keys[idx]
+            if idx == GlobalGamePreset.resetIndex { resetRequest &+= 1; return }
+            guard GlobalGamePreset.tiers.indices.contains(idx) else { return }
+            let key = GlobalGamePreset.tiers[idx].rawValue
+            guard GameSettingsFile.applyBuiltInPreset(key, to: gid) else { toast = ConsoleStrings.presetFailure; return }
+            activePreset = key
             toast = String(localized: "Profil enregistré pour le prochain lancement.")
         case .applyAndQuit:
             onApplyAndQuit()

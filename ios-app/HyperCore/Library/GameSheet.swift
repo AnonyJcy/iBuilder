@@ -753,14 +753,9 @@ struct GameSheet: View {
             // Quick profile pills (with long-press delete on custom profiles)
             presetStrip {
                 HStack(spacing: 8) {
-                    ForEach([
-                        ("stable", ConsoleStrings.stableTitle),
-                        ("standard", String(localized: "Standard")),
-                        ("memory", String(localized: "Mémoire")),
-                        ("performance_8gb", String(localized: "Éco 8 Go")),
-                        ("coolboost", "CoolBoost"),
-                        ("turbo_fps", "Turbo FPS"),
-                    ] + (GameSettingsFile.supports40(id) ? [("quality_40", String(localized: "Fluide 40"))] : []), id: \.0) { key, title in
+                    ForEach(GlobalGamePreset.tiers, id: \.rawValue) { tier in
+                        let key = tier.rawValue
+                        let title = ConsoleStrings.globalTitle(key)
                         let on = matchedCustomID == nil && activePreset == key
                         let apply: () -> Void = {
                             guard GameSettingsFile.applyBuiltInPreset(key, to: id) else { feedback = (ConsoleStrings.presetFailure, false); return }

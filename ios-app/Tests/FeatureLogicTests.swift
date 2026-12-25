@@ -392,7 +392,7 @@ private func testOverlayGamepadNavigation() {
         hasSharpness: true,
         hasPadLayouts: true,
         hasGameID: true,
-        presetCount: 5,
+        presetCount: GlobalGamePreset.overlayCount,
         showApplyAndQuit: true
     )
 
@@ -422,9 +422,19 @@ private func testOverlayGamepadNavigation() {
     fcheckEqual(st.handle(.confirm, caps: caps), .saveCheckpoint, "A triggers save checkpoint")
 
     // Navigate to Apply & Quit.
-    for _ in 0..<5 { _ = st.handle(.down, caps: caps) }
-    fcheckEqual(st.focusedItem(caps: caps), .preset(4), "fifth profile control is reset, not quit")
-    fcheckEqual(st.handle(.confirm, caps: caps), .selectPreset(4), "reset delivers a confirmation request")
+    for row in 0..<3 {
+        _ = st.handle(.down, caps: caps)
+        fcheckEqual(st.handle(.confirm, caps: caps), .selectPreset(row * 2), "left column tier")
+        _ = st.handle(.right, caps: caps)
+        fcheckEqual(st.handle(.confirm, caps: caps), .selectPreset(row * 2 + 1), "right column tier")
+        _ = st.handle(.left, caps: caps)
+    }
+    _ = st.handle(.down, caps: caps)
+    fcheckEqual(st.focusedItem(caps: caps), .preset(6), "seventh profile control is reset, not quit")
+    _ = st.handle(.up, caps: caps)
+    fcheckEqual(st.focusedItem(caps: caps), .preset(4), "up from reset reaches the bottom row")
+    _ = st.handle(.down, caps: caps)
+    fcheckEqual(st.handle(.confirm, caps: caps), .selectPreset(GlobalGamePreset.resetIndex), "reset delivers a confirmation request")
     _ = st.handle(.down, caps: caps)
     fcheckEqual(st.focusedItem(caps: caps), .applyAndQuit, "down reaches applyAndQuit")
     fcheckEqual(st.handle(.confirm, caps: caps), .applyAndQuit, "A triggers applyAndQuit")

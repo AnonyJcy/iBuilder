@@ -64,7 +64,7 @@ struct OverlayGamepadCapabilities: Equatable {
     var hasLiveShaders: Bool = true
     var hasPadLayouts: Bool = false
     var hasGameID: Bool = true
-    var presetCount: Int = 4
+    var presetCount: Int = GlobalGamePreset.overlayCount
     var showApplyAndQuit: Bool = true
 }
 
@@ -176,10 +176,19 @@ struct OverlayGamepadState: Equatable {
             return .setTab(tab)
         case .up:
             guard count > 0 else { return nil }
+            if case .preset(let i) = focusedItem(caps: caps), caps.presetCount == GlobalGamePreset.overlayCount {
+                // Two columns below Checkpoint. Reset spans both columns.
+                focusedIndex = i < 2 ? 0 : i - 1
+                return nil
+            }
             focusedIndex = (focusedIndex - 1 + count) % count
             return nil
         case .down:
             guard count > 0 else { return nil }
+            if case .preset(let i) = focusedItem(caps: caps), caps.presetCount == GlobalGamePreset.overlayCount, i < GlobalGamePreset.resetIndex {
+                focusedIndex = 1 + min(i + 2, GlobalGamePreset.resetIndex)
+                return nil
+            }
             focusedIndex = (focusedIndex + 1) % count
             return nil
         case .left, .right:
@@ -197,6 +206,11 @@ struct OverlayGamepadState: Equatable {
             case .gameRumble: return .toggleGameRumble
             case .touchFeedback: return .toggleTouchFeedback
             case .preset(let i):
+                if caps.presetCount == GlobalGamePreset.overlayCount {
+                    guard i < GlobalGamePreset.resetIndex else { return nil }
+                    focusedIndex = 1 + (i / 2) * 2 + (delta > 0 ? 1 : 0)
+                    return nil
+                }
                 let nextPreset = (i + delta + max(1, caps.presetCount)) % max(1, caps.presetCount)
                 if let idx = list.firstIndex(of: .preset(nextPreset)) {
                     focusedIndex = idx

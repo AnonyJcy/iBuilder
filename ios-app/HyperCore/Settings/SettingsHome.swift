@@ -1140,21 +1140,35 @@ private struct GlobalPresetCard: View {
                 .buttonStyle(.plain)
                 .consoleTarget("set.globalPreset", layer: .settings, radius: 14) { expanded.toggle() }
                 if expanded {
-                    ForEach(GlobalGamePreset.allCases, id: \.rawValue) { option in
-                        Hairline()
-                        Button { if focus.allowsDirectPress() { choose(option) } } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: selection == option ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(selection == option ? Theme.accent : Theme.muted)
-                                labels(option)
-                                Spacer(minLength: 4)
+                    Hairline()
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+                        ForEach(GlobalGamePreset.tiers, id: \.rawValue) { option in
+                            let active = selection == option
+                            Button { if focus.allowsDirectPress() { choose(option) } } label: {
+                                HStack(spacing: 6) {
+                                    labels(option)
+                                    Spacer(minLength: 0)
+                                    if active { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent).accessibilityHidden(true) }
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .background(RoundedRectangle(cornerRadius: 12).fill(active ? Theme.accent.opacity(0.14) : Theme.ground))
+                                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(active ? Theme.accent.opacity(0.7) : Theme.line))
+                                .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 16).padding(.vertical, 11).contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(active ? .isSelected : [])
+                            .consoleTarget("set.globalPreset.\(option.rawValue)", layer: .settings, radius: 12) { choose(option) }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selection == option ? .isSelected : [])
-                        .consoleTarget("set.globalPreset.\(option.rawValue)", layer: .settings, radius: 12) { choose(option) }
                     }
+                    .padding(12)
+                    Button { if focus.allowsDirectPress() { choose(.auto) } } label: {
+                        Label(ConsoleStrings.resetPreset, systemImage: "arrow.counterclockwise")
+                            .font(Theme.body(13, .semibold)).frame(maxWidth: .infinity, minHeight: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .consoleTarget("set.globalPreset.auto", layer: .settings, radius: 12) { choose(.auto) }
                 }
             }
             Text(verbatim: failed ? ConsoleStrings.globalWriteFailed : ConsoleStrings.globalPresetNote)
