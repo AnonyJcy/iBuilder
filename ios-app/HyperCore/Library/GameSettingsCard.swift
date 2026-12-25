@@ -858,8 +858,8 @@ struct GameLanguagePicker: View {
                         openChoice(ConsoleChoiceRequest(
                             title: ConsoleStrings.gameLanguage,
                             note: nil,
-                            options: opts,
-                            selectedID: chosen ?? "__default__"
+                            selectedID: chosen ?? "__default__",
+                            options: opts
                         ) { picked in
                             pick(picked == "__default__" ? nil : picked)
                         })
@@ -1560,7 +1560,7 @@ struct GameSettingsCard: View {
 
     /// Progressive disclosure: every category starts collapsed; tap or press A on one item to expand its details.
     @ViewBuilder private func sections(_ lr: [String: LauncherRow]) -> some View {
-        let activePresetName = GameSettingsFile.presetDisplayName(GameSettingsFile.preset(id), for: id)
+        let activePresetName = GameSettingsFile.presetDisplayName(GameSettingsFile.preset(id))
         disclosureSection(
             group: .profiles,
             title: Text("Profil rapide"),
