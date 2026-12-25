@@ -19,7 +19,7 @@ use crate::profile::{
     prune_orphan_derived_table, set_alias_size, set_game_env,
 };
 use crate::settings::{
-    apply_default_language, apply_env_files, apply_fps40_generic, apply_game_settings,
+    apply_default_language, apply_default_pad_letters, apply_env_files, apply_fps40_generic, apply_game_settings,
     apply_preset, launcher_stale, write_launcher_settings,
 };
 use crate::shaderpack::{set_shader_map, set_shader_pack};
@@ -42,6 +42,7 @@ pub fn prepare_boot(ctx: &Ctx) {
     apply_game_settings(ctx);
     apply_env_files(ctx);
     apply_default_language(ctx); // a language nobody chose: the one the settings sheet shows (an exported game too: its launcher.json travels with it)
+    apply_default_pad_letters(ctx);
     apply_preset(ctx); // the settings' Profile (Memory saver): its values for what the settings and env.txt left unset
     apply_mods(ctx); // the enabled mods' RomFS files and cheats: DM_ROMFS_OVERLAY, DM_CHEATS (a failure never stops the boot)
     crate::romfs_defaults::apply_overlay(ctx); // staged native RomFS defaults (*_defaults.tsv / romfs_defaults/) after user mods

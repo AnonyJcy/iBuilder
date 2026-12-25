@@ -1,4 +1,7 @@
 import CoreGraphics
+#if canImport(CoreHaptics)
+import CoreHaptics
+#endif
 import Foundation
 import GameController
 import SwiftUI
@@ -367,6 +370,117 @@ extension View {
     }
 }
 
+// MARK: - Controller Menu Haptics (CoreHaptics for Xbox / DualSense / Switch)
+
+enum ConsoleHapticKind: Sendable {
+    case move
+    case confirm
+    case back
+    case tab
+}
+
+/// Plays subtle tactile pulses on connected `GCController`s via CoreHaptics while navigating menus.
+/// Tears down all engines via `stop()` before a game launches so the emulator owns controller haptics exclusively.
+@MainActor
+final class ConsolePadHaptics {
+#if canImport(CoreHaptics)
+    private var engines: [ObjectIdentifier: CHHapticEngine] = [:]
+#endif
+    private var lastPlayedAt: TimeInterval = 0
+
+    func play(_ kind: ConsoleHapticKind, source: ConsoleInputDevice) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if kind == .move, now - lastPlayedAt < 0.028 { return }
+        lastPlayedAt = now
+
+        if case .controller = source, UIPrefs.consolePadHaptics {
+            if playOnControllers(kind) { return }
+        }
+        // Fallback to system UIKit haptics (active on iPhone; no-op on iPad).
+        switch kind {
+        case .move, .tab, .back:
+            UISelectionFeedbackGenerator().selectionChanged()
+        case .confirm:
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+    }
+
+    func stop() {
+#if canImport(CoreHaptics)
+        for engine in engines.values {
+            engine.stop(completionHandler: nil)
+        }
+        engines.removeAll()
+#endif
+    }
+
+    func prune(keeping controllers: [GCController]) {
+#if canImport(CoreHaptics)
+        let live = Set(controllers.map(ObjectIdentifier.init))
+        for (key, engine) in engines where !live.contains(key) {
+            engine.stop(completionHandler: nil)
+            engines.removeValue(forKey: key)
+        }
+#endif
+    }
+
+    private func playOnControllers(_ kind: ConsoleHapticKind) -> Bool {
+#if canImport(CoreHaptics)
+        let pads = GCController.controllers().filter { $0.haptics != nil }
+        guard let pad = pads.first, let engine = engine(for: pad) else { return false }
+        let (intensity, sharpness): (Float, Float) = {
+            switch kind {
+            case .move: return (0.28, 0.80)
+            case .confirm: return (0.56, 0.65)
+            case .back: return (0.38, 0.32)
+            case .tab: return (0.42, 0.55)
+            }
+        }()
+        let params = [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
+        ]
+        let event = CHHapticEvent(eventType: .hapticTransient, parameters: params, relativeTime: 0)
+        do {
+            let pattern = try CHHapticPattern(events: [event], parameters: [])
+            let player = try engine.makePlayer(with: pattern)
+            try player.start(atTime: CHHapticTimeImmediate)
+            return true
+        } catch {
+            try? engine.start()
+            return false
+        }
+#else
+        return false
+#endif
+    }
+
+#if canImport(CoreHaptics)
+    private func engine(for pad: GCController) -> CHHapticEngine? {
+        let id = ObjectIdentifier(pad)
+        if let existing = engines[id] { return existing }
+        guard let haptics = pad.haptics,
+              let created = haptics.createEngine(withLocality: .default) else { return nil }
+        created.isAutoShutdownEnabled = true
+        created.stoppedHandler = { [weak self] _ in
+            Task { @MainActor in self?.engines.removeValue(forKey: id) }
+        }
+        created.resetHandler = { [weak self] in
+            Task { @MainActor in
+                try? self?.engines[id]?.start()
+            }
+        }
+        do {
+            try created.start()
+            engines[id] = created
+            return created
+        } catch {
+            return nil
+        }
+    }
+#endif
+}
+
 // MARK: - Live GameController Adapter (ported from S2Arm ShellControllers/GamepadAdapter.swift)
 
 /// Observes every connected `GCController`, supports hot-plugging, single Joy-Con sideways orientation,
@@ -376,6 +490,7 @@ extension View {
 final class ConsoleGamepadAdapter {
     var onInput: (ConsoleInputAction, ConsoleInputDevice) -> Void = { _, _ in }
     var onRelease: (ConsoleInputAction, ConsoleInputDevice) -> Void = { _, _ in }
+    var onRightStickScroll: (Int, ConsoleInputDevice) -> Void = { _, _ in }
     var onControllersChange: ([ConnectedControllerInfo]) -> Void = { _ in }
     var onSnapshot: ((ConsolePadSnapshot?) -> Void)? {
         didSet { reportFirstSnapshot() }
@@ -386,6 +501,8 @@ final class ConsoleGamepadAdapter {
     private var attached: [GCController] = []
     private var repeatTask: Task<Void, Never>?
     private var repeating: (action: ConsoleInputAction, controller: String)?
+    private var scrollTask: Task<Void, Never>?
+    private var scrolling: (direction: Int, controller: String)?
     private var batteryTask: Task<Void, Never>?
     private(set) var isRunning = false
 
@@ -406,6 +523,7 @@ final class ConsoleGamepadAdapter {
                         for action in released { self.onRelease(action, .controller(.neutral)) }
                         self.mapper.reset(controller: id)
                         if self.repeating?.controller == id { self.stopRepeat() }
+                        if self.scrolling?.controller == id { self.stopScroll() }
                     }
                     self.attach()
                 }
@@ -434,6 +552,7 @@ final class ConsoleGamepadAdapter {
         attached.removeAll()
         mapper.resetAll()
         stopRepeat()
+        stopScroll()
         batteryTask?.cancel()
         batteryTask = nil
     }
@@ -472,11 +591,13 @@ final class ConsoleGamepadAdapter {
             // then hop cleanly to main in order.
             pad.physicalInputProfile.valueDidChangeHandler = { [weak self] profile, _ in
                 let state = Self.state(of: profile, singleJoyCon: single)
+                let rightY = profile.dpads[GCInputRightThumbstick]?.yAxis.value ?? 0
                 let snap = Self.snapshot(of: profile, name: name, family: family)
                 let deliver: @MainActor () -> Void = {
                     guard let self, self.isRunning else { return }
                     self.onSnapshot?(snap)
                     self.read(state, controller: id, family: family)
+                    self.readRightStick(y: rightY, controller: id, family: family)
                 }
                 if Thread.isMainThread {
                     MainActor.assumeIsolated { deliver() }
@@ -590,6 +711,32 @@ final class ConsoleGamepadAdapter {
         repeatTask?.cancel()
         repeatTask = nil
         repeating = nil
+    }
+
+    private func readRightStick(y: Float, controller: String, family: ControllerFamily) {
+        let dir: Int = y > 0.38 ? -1 : (y < -0.38 ? 1 : 0)
+        if dir == 0 {
+            if scrolling?.controller == controller { stopScroll() }
+            return
+        }
+        if scrolling?.direction == dir && scrolling?.controller == controller { return }
+        stopScroll()
+        scrolling = (dir, controller)
+        onRightStickScroll(dir, .controller(family))
+        scrollTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(220))
+            while !Task.isCancelled {
+                guard let self, self.isRunning else { break }
+                self.onRightStickScroll(dir, .controller(family))
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+        }
+    }
+
+    private func stopScroll() {
+        scrollTask?.cancel()
+        scrollTask = nil
+        scrolling = nil
     }
 
     private func publish() {

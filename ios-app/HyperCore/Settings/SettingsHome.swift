@@ -45,6 +45,7 @@ struct SettingsHome: View {
     @State private var notify = UIPrefs.notifyOnBuildEnd
     @State private var impactBadges = AppSettings.bool("perf_impact_badges", default: true)
     @State private var quitClosesApp = UIPrefs.quitClosesApp
+    @AppStorage(UIPrefs.consolePadHapticsKey) private var padHaptics = true
     @State private var storage = StorageBar()
     @State private var reloadGen: UInt64 = 0
     /// the app language chosen in the « Langue » row (nil: « Système »), and whether the running app still shows another one
@@ -74,8 +75,7 @@ struct SettingsHome: View {
             ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Réglages").font(Theme.display(28, .bold)).foregroundStyle(Theme.text)
-                        .id("settings.top")
+                    Color.clear.frame(height: 0).id("settings.top")
                     if consoleFocus.showsHints || !consoleFocus.controllers.isEmpty {
                         AnyView(ConsoleFormHints(shortcut: Text("Cadence de build")))
                     }
@@ -84,7 +84,6 @@ struct SettingsHome: View {
                             GamesFolder.shared.openInFiles()
                         }
                     }
-                    SettingsSearchField(query: $query)
                     // `AnyView`, here and in `found`: the nested type of the whole screen took more than the 1 MB stack an iPhone gives the main
                     // thread (the simulator gives 8 MB), so the app crashed at launch in the Swift runtime. Keep each section erased.
                     if searching {
@@ -128,7 +127,20 @@ struct SettingsHome: View {
             // `.accessibilityHidden` set outside it does not reach its content, so VoiceOver read this tab
             // from under Bibliothèque/Build (the tabs stay mounted, RootView).
             .accessibilityHidden(!isActive)
-            .navigationBarHidden(true)
+            .navigationTitle("Réglages")
+            .navigationBarTitleDisplayMode(.large)
+            .searchable(text: $query, prompt: Text(verbatim: ConsoleStrings.searchSettings))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { consoleFocus.openControllers() } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: consoleFocus.controllers.isEmpty ? "gamecontroller" : "gamecontroller.fill")
+                            Text(verbatim: "\(consoleFocus.controllers.count)").monospacedDigit()
+                        }
+                    }
+                    .accessibilityLabel(ConsoleStrings.controllers)
+                }
+            }
             .navigationDestination(item: $page) { p in
                 Group {
                     switch p {
@@ -302,6 +314,40 @@ struct SettingsHome: View {
                     consoleFocus.openControllers()
                 }
 
+                Hairline()
+                HStack(spacing: 12) {
+                    Image(systemName: "waveform.path")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.muted)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: ConsoleStrings.padHaptics)
+                            .font(Theme.body(15, .medium))
+                            .foregroundStyle(Theme.text)
+                        Text(verbatim: ConsoleStrings.padHapticsNote)
+                            .font(Theme.body(12))
+                            .foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle("", isOn: Binding(
+                        get: { padHaptics },
+                        set: { on in
+                            padHaptics = on
+                            UIPrefs.consolePadHaptics = on
+                            if on { consoleFocus.playFeedback(.confirm, source: .controller(.xbox)) }
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(Theme.accent)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 11)
+                .consoleTarget("set.console.haptics", layer: .settings, radius: 14) {
+                    padHaptics.toggle()
+                    UIPrefs.consolePadHaptics = padHaptics
+                    if padHaptics { consoleFocus.playFeedback(.confirm) }
+                }
+
                 if UIDevice.current.userInterfaceIdiom == .pad {
                     Hairline()
                     let on = UIPrefs.consoleHome
@@ -338,25 +384,32 @@ struct SettingsHome: View {
     /// The four strings are already localized (or data): shown as they are.
     private func tile(_ head: String, _ symbol: String, _ value: String, _ tone: Color, _ note: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
                     Image(systemName: symbol)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(tone)
-                    Text(verbatim: head.uppercased()).font(Theme.body(11, .semibold)).foregroundStyle(Theme.muted)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(tone.opacity(0.16)))
+                    Text(verbatim: head.uppercased())
+                        .font(Theme.body(11, .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(Theme.muted)
+                    Spacer(minLength: 0)
                 }
-                Text(verbatim: value).font(Theme.display(17, .semibold)).foregroundStyle(tone)
+                Text(verbatim: value).font(Theme.display(18, .bold)).foregroundStyle(tone)
                 Text(verbatim: note).font(Theme.body(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(14).frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
+            .padding(16).frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
                     .fill(Theme.surface)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
                             .strokeBorder(tone.opacity(0.24), lineWidth: 1)
                     )
             )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -511,8 +564,11 @@ struct SettingsHome: View {
             HStack {
                 Text("Cache de shaders : \(byteText(shaderCache))").font(Theme.display(16, .medium)).foregroundStyle(Theme.text)
                 Spacer()
-                Button("Vider") { confirmClear = true }.font(Theme.body(14, .medium)).foregroundStyle(Theme.muted)
-                    .padding(.horizontal, 14).frame(height: 32).background(Capsule().fill(Theme.raised)).disabled(shaderCache == 0 || busy)
+                Button("Vider") { confirmClear = true }
+                    .font(Theme.body(13, .semibold))
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .disabled(shaderCache == 0 || busy)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }

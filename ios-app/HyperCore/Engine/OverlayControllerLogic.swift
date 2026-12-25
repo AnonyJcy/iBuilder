@@ -8,7 +8,7 @@ enum OverlayGamepadTab: Int, CaseIterable, Equatable {
     case profile = 2
 }
 
-enum OverlayFocusItem: Equatable {
+enum OverlayFocusItem: Equatable, Hashable {
     case counterMode
     case consoleMode
     case heatGears
@@ -239,16 +239,20 @@ import GameController
 @MainActor
 final class OverlayGamepadMonitor: ObservableObject {
     @Published var state = OverlayGamepadState()
+    @Published private(set) var controllerCategory: String?
     var onAction: ((OverlayGamepadAction) -> Void)?
     var capabilitiesProvider: (() -> OverlayGamepadCapabilities)?
     var accessibilityPrefsProvider: (() -> AccessibilityLogic.Prefs)?
     var canOpenOverlay: (() -> Bool)?
+
+    var hasController: Bool { controllerCategory != nil }
 
     private struct SavedHandlers {
         weak var controller: GCController?
         let l3: GCControllerButtonValueChangedHandler?
         let r3: GCControllerButtonValueChangedHandler?
         let dpad: GCControllerDirectionPadValueChangedHandler?
+        let leftStick: GCControllerDirectionPadValueChangedHandler?
         let l1: GCControllerButtonValueChangedHandler?
         let r1: GCControllerButtonValueChangedHandler?
         let l2: GCControllerButtonValueChangedHandler?
@@ -260,6 +264,7 @@ final class OverlayGamepadMonitor: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var attached: [ObjectIdentifier: SavedHandlers] = [:]
     private var dpadLatched = (up: false, down: false, left: false, right: false)
+    private var stickLatched = (up: false, down: false, left: false, right: false)
 
     func start() {
         stop()
@@ -273,6 +278,7 @@ final class OverlayGamepadMonitor: ObservableObject {
             MainActor.assumeIsolated { self?.detach(c) }
         })
         for c in GCController.controllers() { attach(c) }
+        refreshControllerCategory()
     }
 
     func stop() {
@@ -283,6 +289,8 @@ final class OverlayGamepadMonitor: ObservableObject {
         }
         attached.removeAll()
         dpadLatched = (false, false, false, false)
+        stickLatched = (false, false, false, false)
+        controllerCategory = nil
     }
 
     private func detach(_ controller: GCController) {
@@ -290,6 +298,11 @@ final class OverlayGamepadMonitor: ObservableObject {
         if let saved = attached.removeValue(forKey: id) {
             restore(saved)
         }
+        refreshControllerCategory()
+    }
+
+    private func refreshControllerCategory() {
+        controllerCategory = GCController.controllers().first?.productCategory
     }
 
     private func restore(_ saved: SavedHandlers) {
@@ -297,6 +310,7 @@ final class OverlayGamepadMonitor: ObservableObject {
         pad.leftThumbstickButton?.pressedChangedHandler = saved.l3
         pad.rightThumbstickButton?.pressedChangedHandler = saved.r3
         pad.dpad.valueChangedHandler = saved.dpad
+        pad.leftThumbstick.valueChangedHandler = saved.leftStick
         pad.leftShoulder.pressedChangedHandler = saved.l1
         pad.rightShoulder.pressedChangedHandler = saved.r1
         pad.leftTrigger.pressedChangedHandler = saved.l2
@@ -313,6 +327,7 @@ final class OverlayGamepadMonitor: ObservableObject {
             l3: pad.leftThumbstickButton?.pressedChangedHandler,
             r3: pad.rightThumbstickButton?.pressedChangedHandler,
             dpad: pad.dpad.valueChangedHandler,
+            leftStick: pad.leftThumbstick.valueChangedHandler,
             l1: pad.leftShoulder.pressedChangedHandler,
             r1: pad.rightShoulder.pressedChangedHandler,
             l2: pad.leftTrigger.pressedChangedHandler,
@@ -321,6 +336,7 @@ final class OverlayGamepadMonitor: ObservableObject {
             b: pad.buttonB.pressedChangedHandler
         )
         attached[id] = saved
+        refreshControllerCategory()
 
         let checkChord: () -> Void = { [weak self, weak pad] in
             guard let self, let pad else { return }
@@ -359,6 +375,23 @@ final class OverlayGamepadMonitor: ObservableObject {
                 if left && !self.dpadLatched.left { self.dispatch(.left) }
                 if right && !self.dpadLatched.right { self.dispatch(.right) }
                 self.dpadLatched = (up, down, left, right)
+            }
+        }
+
+        pad.leftThumbstick.valueChangedHandler = { [weak self] stick, x, y in
+            Task { @MainActor in
+                guard let self else { return }
+                guard self.state.isOpen else {
+                    self.stickLatched = (false, false, false, false)
+                    saved.leftStick?(stick, x, y)
+                    return
+                }
+                let up = y > 0.58, down = y < -0.58, left = x < -0.58, right = x > 0.58
+                if up && !self.stickLatched.up { self.dispatch(.up) }
+                if down && !self.stickLatched.down { self.dispatch(.down) }
+                if left && !self.stickLatched.left { self.dispatch(.left) }
+                if right && !self.stickLatched.right { self.dispatch(.right) }
+                self.stickLatched = (up, down, left, right)
             }
         }
 

@@ -2946,6 +2946,11 @@ func testLanguageChoice() {
     let row = G.row(launcherJSON: json.data(using: .utf8))
     checkEqual(row?.codes, ["en-US", "en-GB", "fr", "fr-CA", "ja"], "the game's languages, a code with a tab dropped")
     checkEqual(row?.defaultCode, "en-US", "the launcher's default")
+    let chinese = #"{"settings":[{"env":"DM_LANG","kind":"choice","options":[["en-US"],["zh-Hant"],["zh-Hans"]],"default":"en-US"},{"env":"DM_PAD_LETTERS","kind":"toggle","on":"1","off":"0","default":"0"}]}"#.data(using: .utf8)
+    let bilingual = G.row(launcherJSON: chinese)
+    checkEqual(bilingual?.defaultCode, "zh-Hans", "prefer Simplified Chinese even if Traditional comes first")
+    checkEqual(bilingual.map { G.effective(row: $0, chosen: "en-US") }, "en-US", "keep explicit language")
+    checkEqual(LauncherRowLogic.rows(launcherJSON: chinese)["DM_PAD_LETTERS"]?.defaultValue, "1", "match controller letters by default")
     check(G.row(launcherJSON: nil) == nil, "no launcher.json: no row")
     let one = #"{"settings":[{"env":"DM_LANG","options":[["ja","Japanese"]],"default":"ja"}]}"#
     check(G.row(launcherJSON: one.data(using: .utf8)) == nil, "one language: nothing to choose")

@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// Upstream game profiles (docs/UPSTREAM-PROFILES.md): for a game the app does not bundle a profile for, the
 /// chain's profile stage may ask the engine's repository (github.com/seedds/nxnative, `dm/games/<title ID>/`).
@@ -9,6 +10,60 @@ import Foundation
 /// no cache, no credential), no header but `Accept`.
 enum UpstreamProfiles {
     static let defaultsKey = "upstreamProfiles"
+    private static let tokenService = "dev.ibuildernx.upstream-github"
+    private static let tokenAccount = "token"
+    private static let tokenLock = NSLock()
+    private static var memoryToken: String?
+
+    private static var tokenQuery: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: tokenService,
+            kSecAttrAccount as String: tokenAccount,
+        ]
+    }
+
+    static var githubToken: String? {
+        tokenLock.lock()
+        let held = memoryToken
+        tokenLock.unlock()
+        if let held, !held.isEmpty { return held }
+        var q = tokenQuery
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
+              let data = out as? Data,
+              let raw = String(data: data, encoding: .utf8) else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    static var hasGithubToken: Bool { githubToken != nil }
+
+    static func isValidToken(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 512 else { return false }
+        return trimmed.unicodeScalars.allSatisfy { $0.value > 0x20 && $0.value < 0x7F }
+    }
+
+    @discardableResult
+    static func setGithubToken(_ raw: String?) -> Bool {
+        SecItemDelete(tokenQuery as CFDictionary)
+        tokenLock.lock(); memoryToken = nil; tokenLock.unlock()
+        guard let raw else { return true }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return true }
+        guard isValidToken(trimmed) else { return false }
+        var q = tokenQuery
+        q[kSecValueData as String] = Data(trimmed.utf8)
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(q as CFDictionary, nil)
+        if status != errSecSuccess {
+            tokenLock.lock(); memoryToken = trimmed; tokenLock.unlock()
+        }
+        return true
+    }
 
     /// Off until the player turns it on: the app never touched the network before this switch, and a title ID
     /// says which game is being built.  The Build log says when a profile could have been asked for.
@@ -76,9 +131,11 @@ enum UpstreamProfiles {
 
     private static func performGet(url u: URL, urlString: String, accept: String, maxBytes: Int64, outPath: String,
                                    allowConditional: Bool, message: inout String) -> Int32 {
+        // Never send the GitHub token to raw.githubusercontent.com or any host other than api.github.com.
+        let token = urlString.hasPrefix("https://api.github.com/repos/seedds/nxnative/") ? githubToken : nil
         UpstreamConditionalGet(session: session, cache: etagCache)
             .get(url: u, urlString: urlString, accept: accept, maxBytes: maxBytes, outPath: outPath,
-                 allowConditional: allowConditional, message: &message)
+                 allowConditional: allowConditional, bearerToken: token, message: &message)
     }
 }
 

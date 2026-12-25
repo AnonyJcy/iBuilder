@@ -95,44 +95,51 @@ struct RootView: View {
                 if pad {
                     PadShell(tab: $tab)
                 } else {
-                    ZStack {
-                        Group {
-                            if landscapeConsole {
-                                ConsoleLandscapeLibraryHost(tab: $tab)
-                            } else {
-                                LibraryView()
-                            }
-                        }
-                        .opacity(tab == .library ? 1 : 0)
-                        .allowsHitTesting(tab == .library)
-                        .accessibilityHidden(tab != .library)
-                        BuildView()
-                            .opacity(tab == .build ? 1 : 0)
-                            .allowsHitTesting(tab == .build)
-                            .accessibilityHidden(tab != .build)
-                        SettingsHome(isActive: tab == .settings)
-                            .opacity(tab == .settings ? 1 : 0)
-                            .allowsHitTesting(tab == .settings)
-                            .accessibilityHidden(tab != .settings)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, (landscapeConsole && tab == .library) ? 0 : 76)
-
-                    if !(landscapeConsole && tab == .library) {
-                        VStack(spacing: 8) {
-                            if tab != .build {
-                                BackgroundActivityPill(chain: chain) { target in
-                                    switch target {
-                                    // the shaders being prepared: their own sheet (the game's progress, its buttons, the queue), not a tab to search
-                                    case .shaders: showShaderPrep = true
-                                    case .transfers, .build:
-                                        shelf.requestedBuildTab = target == .transfers ? "transfers" : "builds"
-                                        withAnimation(.snappy(duration: 0.18)) { tab = .build }
-                                    }
+                    TabView(selection: $tab) {
+                        SwiftUI.Tab(value: RootView.Tab.library) {
+                            Group {
+                                if landscapeConsole {
+                                    ConsoleLandscapeLibraryHost(tab: $tab)
+                                } else {
+                                    LibraryView()
                                 }
                             }
-                            tabBar
+                            .toolbarVisibility(landscapeConsole ? .hidden : .visible, for: .tabBar)
+                        } label: {
+                            Label(RootView.Tab.library.title, systemImage: RootView.Tab.library.symbol)
+                                .accessibilityIdentifier("tab-" + RootView.Tab.library.rawValue.lowercased())
                         }
+
+                        SwiftUI.Tab(value: RootView.Tab.build) {
+                            BuildView()
+                        } label: {
+                            Label(RootView.Tab.build.title, systemImage: RootView.Tab.build.symbol)
+                                .accessibilityIdentifier("tab-" + RootView.Tab.build.rawValue.lowercased())
+                        }
+                        .badge(chain.running ? 1 : queue.queuedCount)
+
+                        SwiftUI.Tab(value: RootView.Tab.settings) {
+                            SettingsHome(isActive: tab == .settings)
+                        } label: {
+                            Label(RootView.Tab.settings.title, systemImage: RootView.Tab.settings.symbol)
+                                .accessibilityIdentifier("tab-" + RootView.Tab.settings.rawValue.lowercased())
+                        }
+                    }
+                    .tint(Theme.accent)
+                    .tabViewStyle(.tabBarOnly)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    if !(landscapeConsole && tab == .library) && tab != .build {
+                        BackgroundActivityPill(chain: chain) { target in
+                            switch target {
+                            // the shaders being prepared: their own sheet (the game's progress, its buttons, the queue), not a tab to search
+                            case .shaders: showShaderPrep = true
+                            case .transfers, .build:
+                                shelf.requestedBuildTab = target == .transfers ? "transfers" : "builds"
+                                withAnimation(.snappy(duration: 0.18)) { tab = .build }
+                                }
+                            }
+                        .padding(.bottom, UIDevice.current.userInterfaceIdiom == .pad ? 18 : 82)
                     }
                 }
             }
@@ -647,129 +654,6 @@ struct RootView: View {
         UpstreamRefresh.shared.autoIfDue(ids: UpstreamRefresh.ids(library: library), busy: busy)
     }
 
-    private var tabBar: some View {
-        FluidBottomTabBar(tab: $tab, chain: chain)
-    }
-}
-
-private struct FluidBottomTabBar: View {
-    @Binding var tab: RootView.Tab
-    @ObservedObject var chain: ChainRunner
-    @State private var dragX: CGFloat? = nil
-    @Namespace private var tabGlassNS
-
-    private let tabs = RootView.Tab.allCases
-
-    var body: some View {
-        GlassEffectContainer(spacing: 4) {
-            GeometryReader { geo in
-                let count = max(1, tabs.count)
-                let innerW = max(1, geo.size.width - 12)
-                let slotW = innerW / CGFloat(count)
-                let activeIdx = tabs.firstIndex(of: tab) ?? 0
-                let targetX = CGFloat(activeIdx) * slotW
-                let rawX = dragX ?? targetX
-                let clampedX = min(max(0, rawX), innerW - slotW)
-
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(.clear)
-                        .frame(width: slotW, height: 50)
-                        .glassEffect(.regular.tint(Theme.accent.opacity(0.28)).interactive(), in: Capsule())
-                        .glassEffectID("activeTabLens", in: tabGlassNS)
-                        .offset(x: clampedX)
-                        .animation(dragX == nil ? .spring(response: 0.30, dampingFraction: 0.78) : nil, value: clampedX)
-
-                    HStack(spacing: 0) {
-                        ForEach(Array(tabs.enumerated()), id: \.element.id) { _, item in
-                            let selected = tab == item
-                            HStack(spacing: 5) {
-                                if item == .build {
-                                    BuildTabBadgeIcon(symbol: item.symbol, active: selected, chain: chain)
-                                } else {
-                                    Image(systemName: item.symbol)
-                                        .font(.system(size: 15, weight: .semibold))
-                                }
-                                Text(item.title)
-                                    .font(Theme.body(12, .semibold))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                            }
-                            .frame(width: slotW, height: 50)
-                            .foregroundStyle(selected ? Theme.accent : Theme.text.opacity(0.84))
-                            .contentShape(Rectangle())
-                            .accessibilityElement(children: .combine)
-                            .accessibilityLabel(item.title)
-                            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-                            .accessibilityAction {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) { tab = item }
-                            }
-                            .accessibilityIdentifier("tab-" + item.rawValue.lowercased())
-                        }
-                    }
-                }
-                .padding(6)
-                .contentShape(Capsule())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            let localX = value.location.x - 6
-                            let idx = min(count - 1, max(0, Int(floor(localX / slotW))))
-                            if tabs[idx] != tab {
-                                UISelectionFeedbackGenerator().selectionChanged()
-                                tab = tabs[idx]
-                            }
-                            if abs(value.translation.width) > 4 {
-                                dragX = localX - slotW / 2
-                            }
-                        }
-                        .onEnded { value in
-                            let localX = value.location.x - 6
-                            let idx = min(count - 1, max(0, Int(floor(localX / slotW))))
-                            withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
-                                dragX = nil
-                                tab = tabs[idx]
-                            }
-                        }
-                )
-            }
-            .frame(height: 62)
-            .glassEffect(.regular.interactive(), in: Capsule())
-        }
-        .frame(maxWidth: 420)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 4)
-    }
-}
-
-private struct BuildTabBadgeIcon: View {
-    let symbol: String
-    let active: Bool
-    @ObservedObject var chain: ChainRunner
-    @ObservedObject private var prep = ShaderPrep.shared
-    @ObservedObject private var sources = SourceStore.shared
-    @ObservedObject private var uploads = UploadStore.shared
-
-    var body: some View {
-        let dlFrac = sources.downloads.values.first?.fraction ?? 0
-        let ulFrac = uploads.jobs.values.first?.state.fraction ?? 0
-        let hasDownload = !sources.downloads.isEmpty || !uploads.jobs.isEmpty
-        let busy = chain.running || prep.current != nil || hasDownload
-        let frac = chain.running ? chain.stageFraction : (hasDownload ? max(dlFrac, ulFrac) : prep.live.fraction)
-        ZStack {
-            Image(systemName: symbol).font(.system(size: active ? 15 : 16, weight: .semibold))
-            if busy {
-                Circle()
-                    .stroke(Theme.accent.opacity(0.25), lineWidth: 2)
-                    .frame(width: 26, height: 26)
-                Circle()
-                    .trim(from: 0, to: max(0.05, min(1, frac)))
-                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .frame(width: 26, height: 26)
-                    .rotationEffect(.degrees(-90))
-            }
-        }
-    }
 }
 
 private struct BackgroundActivityPill: View {

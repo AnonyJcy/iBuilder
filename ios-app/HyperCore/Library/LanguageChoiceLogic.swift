@@ -35,7 +35,9 @@ enum GameLanguageLogic {
             if o.count > 1, let n = o[1] as? String { names[c] = n }
         }
         guard codes.count >= 2 else { return nil }
-        let d = (r["default"] as? String).flatMap { codes.contains($0) ? $0 : nil } ?? codes[0]
+        // Match the boot defaults for existing launcher files as well as new builds.
+        let d = codes.first { $0 == "zh-Hans" }
+            ?? (r["default"] as? String).flatMap { codes.contains($0) ? $0 : nil } ?? codes[0]
         return Row(codes: codes, defaultCode: d, names: names)
     }
 
@@ -155,9 +157,10 @@ enum LauncherRowLogic {
             default:
                 break
             }
+            let preferLetters = env == "DM_PAD_LETTERS" && values.contains("1") && values.contains("0")
             out[env] = LauncherRow(env: env, kind: kind, values: values,
                                    min: (r["min"] as? NSNumber)?.doubleValue, max: (r["max"] as? NSNumber)?.doubleValue,
-                                   defaultValue: r["default"] as? String)
+                                   defaultValue: preferLetters ? "1" : r["default"] as? String)
         }
         return out
     }

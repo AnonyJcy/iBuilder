@@ -13,6 +13,10 @@ struct UpstreamProfilesCard: View {
     @State private var cached: [String] = []
     @State private var note = ""
     @State private var listing = false
+    @State private var tokenInput = ""
+    @State private var hasToken = UpstreamProfiles.hasGithubToken
+    @State private var tokenNote = ""
+    @State private var tokenNoteIsError = false
 
     private var busy: Bool { chain.running || RunJournal.running }
 
@@ -56,6 +60,8 @@ struct UpstreamProfilesCard: View {
                 }
 
                 Hairline()
+                githubTokenBlock
+                Hairline()
                 tablesBlock
                 Hairline()
                 Button { listing = true } label: { pillLabel("Jeux compatibles") }
@@ -64,11 +70,85 @@ struct UpstreamProfilesCard: View {
             })
             .onAppear {
                 cached = UpstreamProfiles.cachedIds()
+                hasToken = UpstreamProfiles.hasGithubToken
                 refresh.reload()
             }
             .sheet(isPresented: $listing) {
                 CompatibleGamesView().environmentObject(library).environmentObject(chain)
             }
+    }
+
+    private var githubTokenBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(verbatim: ConsoleStrings.githubTokenTitle)
+                    .font(Theme.body(13.5, .semibold))
+                    .foregroundStyle(Theme.text)
+                Spacer(minLength: 4)
+                Text(verbatim: hasToken ? ConsoleStrings.githubTokenSaved : ConsoleStrings.githubTokenUnset)
+                    .font(Theme.body(11, .semibold))
+                    .foregroundStyle(hasToken ? Theme.ok : Theme.dim)
+            }
+            Text(verbatim: ConsoleStrings.githubTokenNote)
+                .font(Theme.body(11.5))
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            SecureField(ConsoleStrings.githubTokenPlaceholder, text: $tokenInput)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled(true)
+                .font(.system(size: 13, design: .monospaced))
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 12)
+                .frame(height: 38)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+                .accessibilityIdentifier("upstream-github-token-field")
+            HStack(spacing: 8) {
+                Button {
+                    let trimmed = tokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard UpstreamProfiles.isValidToken(trimmed) else {
+                        tokenNote = ConsoleStrings.githubTokenInvalid
+                        tokenNoteIsError = true
+                        return
+                    }
+                    _ = UpstreamProfiles.setGithubToken(trimmed)
+                    tokenInput = ""
+                    hasToken = UpstreamProfiles.hasGithubToken
+                    tokenNote = ConsoleStrings.githubTokenSaved
+                    tokenNoteIsError = false
+                } label: {
+                    Text(verbatim: ConsoleStrings.githubTokenSave)
+                        .font(Theme.body(12.5, .semibold))
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(Theme.deepAccent)
+                .disabled(tokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("upstream-github-token-save")
+
+                if hasToken {
+                    Button {
+                        _ = UpstreamProfiles.setGithubToken(nil)
+                        tokenInput = ""
+                        hasToken = false
+                        tokenNote = ConsoleStrings.githubTokenUnset
+                        tokenNoteIsError = false
+                    } label: {
+                        Text(verbatim: ConsoleStrings.githubTokenClear)
+                            .font(Theme.body(12.5, .semibold))
+                            .foregroundStyle(Theme.error)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .accessibilityIdentifier("upstream-github-token-clear")
+                }
+            }
+            if !tokenNote.isEmpty {
+                Text(verbatim: tokenNote)
+                    .font(Theme.body(11))
+                    .foregroundStyle(tokenNoteIsError ? Theme.error : Theme.ok)
+            }
+        }
     }
 
     /// The newer start-time tables: when they were last compared, from which commit, and the button.
@@ -105,15 +185,12 @@ struct UpstreamProfilesCard: View {
             } label: {
                 HStack(spacing: 6) {
                     if refresh.running { ProgressView().scaleEffect(0.7) }
-                    Text("Mettre à jour maintenant").font(.hyper(11, .semibold))
+                    Text("Mettre à jour maintenant").font(Theme.body(12, .semibold))
                 }
-                .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(Capsule().fill(Theme.panel))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.09)))
-                .foregroundStyle(Theme.text)
                 .opacity(enabled && !refresh.running ? 1 : 0.45)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
             .disabled(!enabled || refresh.running)
             .accessibilityIdentifier("upstream-refresh-now")
             if !enabled {

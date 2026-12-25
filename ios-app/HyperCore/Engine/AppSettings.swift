@@ -192,6 +192,12 @@ enum UIPrefs {
         get { d.object(forKey: consoleHomeKey) == nil ? true : d.bool(forKey: consoleHomeKey) }
         set { d.set(newValue, forKey: consoleHomeKey) }
     }
+    /// Controller CoreHaptics feedback during menu navigation (Xbox, DualSense, Switch).
+    static let consolePadHapticsKey = "console_pad_haptics"
+    static var consolePadHaptics: Bool {
+        get { d.object(forKey: consolePadHapticsKey) == nil ? true : d.bool(forKey: consolePadHapticsKey) }
+        set { d.set(newValue, forKey: consolePadHapticsKey) }
+    }
     static var lastPlayedID: String? {
         d.string(forKey: "library_last_played_id")
     }

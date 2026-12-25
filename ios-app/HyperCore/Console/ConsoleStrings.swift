@@ -150,4 +150,36 @@ enum ConsoleStrings {
     static var rightStick: String { pick(zh: "右摇杆", hant: "右搖桿", fr: "Stick D", en: "Right stick") }
     static var leftTrigger: String { "LT / ZL" }
     static var rightTrigger: String { "RT / ZR" }
+    static var padHaptics: String { pick(zh: "手柄菜单震动", hant: "手把選單震動", fr: "Vibrations du menu", en: "Controller menu haptics") }
+    static var padHapticsNote: String {
+        pick(
+            zh: "连接 Xbox、PlayStation 等支持震动的手柄时，切换焦点与确认操作提供轻微触觉反馈。",
+            hant: "連接 Xbox、PlayStation 等支援震動的手把時，切換焦點與確認操作提供輕微觸覺回饋。",
+            fr: "Retours haptiques subtils sur les manettes compatibles (Xbox, DualSense…) lors de la navigation.",
+            en: "Subtle haptic pulses on supported controllers (Xbox, DualSense) while navigating menus."
+        )
+    }
+    static var scroll: String { pick(zh: "滚动页面", hant: "捲動頁面", fr: "Défiler", en: "Scroll") }
+    static var overlayHintNav: String { pick(zh: "选择项", hant: "選擇項目", fr: "Naviguer", en: "Navigate") }
+    static var overlayHintToggle: String { pick(zh: "切换 / 确认", hant: "切換 / 確認", fr: "Modifier", en: "Adjust") }
+    static var overlayHintTab: String { pick(zh: "切换分区", hant: "切換分區", fr: "Onglet", en: "Tab") }
+    static var gameLanguage: String { pick(zh: "游戏语言", hant: "遊戲語言", fr: "Langue du jeu", en: "Game language") }
+    static var searchSettings: String { pick(zh: "搜索设置", hant: "搜尋設定", fr: "Rechercher un réglage", en: "Search settings") }
+    static var essentialsTitle: String { pick(zh: "核心设置", hant: "核心設定", fr: "Essentiel", en: "Essentials") }
+    static var essentialsNote: String { pick(zh: "游戏语言、画面比例、分辨率与帧率", hant: "遊戲語言、畫面比例、解析度與影格率", fr: "Langue, écran, résolution et cadence", en: "Language, display, resolution, and frame rate") }
+    static var githubTokenTitle: String { pick(zh: "GitHub 只读令牌（可选）", hant: "GitHub 唯讀權杖（選填）", fr: "Jeton GitHub en lecture seule (optionnel)", en: "GitHub read-only token (optional)") }
+    static var githubTokenNote: String {
+        pick(
+            zh: "仅存入本机钥匙串并只发送给 api.github.com，可将共享 IP 的 60 次/小时额度提升至个人 5,000 次/小时。",
+            hant: "僅存入本機鑰匙圈並只傳送至 api.github.com，可將共享 IP 的每小時 60 次額度提升至個人 5,000 次。",
+            fr: "Enregistré dans le Trousseau et envoyé uniquement à api.github.com (passe la limite de 60 à 5 000 requêtes/heure).",
+            en: "Stored in the local Keychain and sent only to api.github.com, raising the limit from 60 to 5,000 requests/hour."
+        )
+    }
+    static var githubTokenPlaceholder: String { pick(zh: "粘贴 github_pat_… 或 ghp_…", hant: "貼上 github_pat_… 或 ghp_…", fr: "Coller github_pat_… ou ghp_…", en: "Paste github_pat_… or ghp_…") }
+    static var githubTokenSaved: String { pick(zh: "已保存（5,000 次/小时）", hant: "已儲存（5,000 次/小時）", fr: "Enregistré (5 000/h)", en: "Saved (5,000/hr)") }
+    static var githubTokenUnset: String { pick(zh: "未配置（60 次/小时）", hant: "未設定（60 次/小時）", fr: "Non défini (60/h)", en: "Not set (60/hr)") }
+    static var githubTokenSave: String { pick(zh: "保存令牌", hant: "儲存權杖", fr: "Enregistrer", en: "Save token") }
+    static var githubTokenClear: String { pick(zh: "清除令牌", hant: "清除權杖", fr: "Effacer", en: "Clear") }
+    static var githubTokenInvalid: String { pick(zh: "令牌格式无效：不能包含空格或换行。", hant: "權杖格式無效：不能包含空白或換行。", fr: "Jeton invalide : aucun espace ni saut de ligne autorisé.", en: "Invalid token: spaces and line breaks are not allowed.") }
 }

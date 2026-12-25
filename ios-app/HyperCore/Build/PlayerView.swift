@@ -806,11 +806,10 @@ private struct PlayerGameBarOverlay: View {
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Theme.muted)
-                    .frame(width: 26, height: 26)
-                    .background(Circle().fill(Theme.raised))
+                    .frame(width: 28, height: 28)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
         }
         .padding(.horizontal, iconsOnly ? 6 : 8)
         .padding(.vertical, 6)
@@ -849,24 +848,91 @@ private struct PlayerGameBarOverlay: View {
     private func popoverCard(for tab: PopoverTab) -> some View {
         let maxW = min(430, max(280, size.width - 28))
         let maxH = max(180, size.height - safeInsets.top - safeInsets.bottom - 88)
-        return ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 11) {
-                switch tab {
-                case .image:
-                    imagePopoverBody
-                case .controller:
-                    controllerPopoverBody
-                case .profile:
-                    profilePopoverBody
+        return VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 11) {
+                        switch tab {
+                        case .image:
+                            imagePopoverBody
+                        case .controller:
+                            controllerPopoverBody
+                        case .profile:
+                            profilePopoverBody
+                        }
+                    }
+                    .padding(14)
+                }
+                .scrollIndicators(.hidden)
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
+                .onChange(of: gamepad.state.focusedIndex) { _, _ in
+                    scrollFocusedItem(proxy: proxy)
+                }
+                .onChange(of: gamepad.state.tab) { _, _ in
+                    scrollFocusedItem(proxy: proxy)
+                }
+                .onAppear {
+                    scrollFocusedItem(proxy: proxy)
                 }
             }
-            .padding(14)
+            if gamepad.hasController {
+                Divider().overlay(Theme.line)
+                overlayGamepadHintBar
+            }
         }
-        .scrollIndicators(.hidden)
         .frame(maxWidth: maxW)
         .frame(maxHeight: maxH)
         .fixedSize(horizontal: false, vertical: true)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func scrollFocusedItem(proxy: ScrollViewProxy) {
+        let caps = OverlayGamepadCapabilities(
+            hasLowLatency: InGameLiveBridge.isLowLatencySupported,
+            hasHeatGears: InGameLiveBridge.isHeatGearsSupported,
+            hasSharpness: InGameLiveBridge.isSharpnessSupported,
+            hasLiveShaders: ExportedGame.translates,
+            hasPadLayouts: !offeredLayouts.isEmpty,
+            hasGameID: !(gameID ?? "").isEmpty,
+            presetCount: 5,
+            showApplyAndQuit: showApplyAndQuit
+        )
+        guard let focused = gamepad.state.focusedItem(caps: caps) else { return }
+        withAnimation(.easeOut(duration: 0.16)) {
+            proxy.scrollTo(focused, anchor: .center)
+        }
+    }
+
+    private var overlayGamepadHintBar: some View {
+        let family = ControllerFamily(productCategory: gamepad.controllerCategory)
+        let tabBadge = family == .playStation ? "L1/R1" : (family == .nintendo ? "L/R" : "LB/RB")
+        let okBadge = family == .playStation ? "✕" : "A"
+        let backBadge = family == .playStation ? "○" : "B"
+        return HStack(spacing: 12) {
+            overlayHintPill(tabBadge, ConsoleStrings.overlayHintTab)
+            overlayHintPill("✚", ConsoleStrings.overlayHintNav)
+            overlayHintPill(okBadge, ConsoleStrings.overlayHintToggle)
+            Spacer(minLength: 4)
+            overlayHintPill(backBadge, ConsoleStrings.close)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(Color.white.opacity(0.03))
+    }
+
+    private func overlayHintPill(_ key: String, _ label: String) -> some View {
+        HStack(spacing: 5) {
+            Text(verbatim: key)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .padding(.horizontal, 5)
+                .frame(minWidth: 20, minHeight: 19)
+                .foregroundStyle(Theme.text)
+                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.42), lineWidth: 1))
+            Text(verbatim: label)
+                .font(Theme.body(10.5, .medium))
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+        }
     }
 
     @ViewBuilder
@@ -884,6 +950,7 @@ private struct PlayerGameBarOverlay: View {
             }
         }
         .overlay(focusRing(for: .counterMode))
+        .id(OverlayFocusItem.counterMode)
 
         Divider().overlay(Theme.line)
 
@@ -902,6 +969,7 @@ private struct PlayerGameBarOverlay: View {
             }
         }
         .overlay(focusRing(for: .consoleMode))
+        .id(OverlayFocusItem.consoleMode)
 
         if InGameLiveBridge.isHeatGearsSupported {
             Divider().overlay(Theme.line)
@@ -926,6 +994,7 @@ private struct PlayerGameBarOverlay: View {
                 .tint(Theme.ok)
             }
             .overlay(focusRing(for: .heatGears))
+            .id(OverlayFocusItem.heatGears)
         }
 
         Divider().overlay(Theme.line)
@@ -943,6 +1012,7 @@ private struct PlayerGameBarOverlay: View {
             }
         }
         .overlay(focusRing(for: .pictureFill))
+        .id(OverlayFocusItem.pictureFill)
 
         if InGameLiveBridge.isLowLatencySupported {
             Divider().overlay(Theme.line)
@@ -967,6 +1037,7 @@ private struct PlayerGameBarOverlay: View {
                 .tint(Theme.ok)
             }
             .overlay(focusRing(for: .lowLatency))
+            .id(OverlayFocusItem.lowLatency)
         }
 
         if InGameLiveBridge.isSharpnessSupported {
@@ -990,6 +1061,7 @@ private struct PlayerGameBarOverlay: View {
                 }
             }
             .overlay(focusRing(for: .sharpness))
+            .id(OverlayFocusItem.sharpness)
         }
 
         if ExportedGame.translates {
@@ -1012,6 +1084,7 @@ private struct PlayerGameBarOverlay: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .overlay(focusRing(for: .liveShaders))
+            .id(OverlayFocusItem.liveShaders)
         }
 
         if gameID != nil {
@@ -1036,6 +1109,7 @@ private struct PlayerGameBarOverlay: View {
                 }
             }
             .overlay(focusRing(for: .padLayout))
+            .id(OverlayFocusItem.padLayout)
             Divider().overlay(Theme.line)
         }
 
@@ -1060,6 +1134,7 @@ private struct PlayerGameBarOverlay: View {
             .tint(Theme.accent)
         }
         .overlay(focusRing(for: .gameRumble))
+        .id(OverlayFocusItem.gameRumble)
 
         Divider().overlay(Theme.line)
 
@@ -1084,6 +1159,7 @@ private struct PlayerGameBarOverlay: View {
             .tint(Theme.accent)
         }
         .overlay(focusRing(for: .touchFeedback))
+        .id(OverlayFocusItem.touchFeedback)
 
         Divider().overlay(Theme.line)
 
@@ -1110,6 +1186,7 @@ private struct PlayerGameBarOverlay: View {
             .overlay(focusRing(for: .amiibo))
         }
         .buttonStyle(.plain)
+        .id(OverlayFocusItem.amiibo)
     }
 
     @ViewBuilder
@@ -1165,6 +1242,7 @@ private struct PlayerGameBarOverlay: View {
                                 .overlay(focusRing(for: .preset(idx), capsule: true))
                         }
                         .buttonStyle(.plain)
+                        .id(OverlayFocusItem.preset(idx))
                     }
                 }
                 ResetRuntimePresetButton(id: gid, request: resetRequest) { ok in
@@ -1172,6 +1250,7 @@ private struct PlayerGameBarOverlay: View {
                     toast = ok ? ConsoleStrings.presetRestored : ConsoleStrings.presetFailure
                 }
                 .overlay(focusRing(for: .preset(4)))
+                .id(OverlayFocusItem.preset(4))
                 if !customProfiles.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
@@ -1226,6 +1305,7 @@ private struct PlayerGameBarOverlay: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("player-apply-and-quit")
+                    .id(OverlayFocusItem.applyAndQuit)
                 }
             }
         }
@@ -1255,6 +1335,7 @@ private struct PlayerGameBarOverlay: View {
         .buttonStyle(.plain)
         .disabled(savingCheckpoint)
         .accessibilityIdentifier("player-save-checkpoint")
+        .id(OverlayFocusItem.saveCheckpoint)
     }
 
     private func focusRing(for item: OverlayFocusItem, capsule: Bool = false) -> some View {

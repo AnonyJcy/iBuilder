@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use ibuilder_pipeline::env::Env;
 use ibuilder_pipeline::settings::{
-    apply_default_language, apply_env_files, apply_game_settings, launcher_default_language,
+    apply_default_language, apply_default_pad_letters, apply_env_files, apply_game_settings, launcher_default_language,
 };
 
 const TID: &str = "010095300B6A4000";
@@ -16,6 +16,27 @@ fn launcher(default: &str) -> String {
         "{{\"game\": \"{TID}\", \"settings\": [{{\"env\": \"DM_FPS_TARGET\", \"kind\": \"choice\", \"default\": \"30\", \"options\": [[\"30\", \"30\"], [\"60\", \"60\"]]}}, \
          {{\"env\": \"DM_LANG\", \"kind\": \"choice\", \"section\": \"Game\", \"label\": \"Game language\", \"default\": \"{default}\", \"options\": [[\"en-US\", \"American English\"], [\"ru\", \"Russian\"], [\"en-GB\", \"British English\"]]}}]}}"
     )
+}
+
+#[test]
+fn switch_play_defaults_only_fill_unset_supported_options() {
+    for (saved, lang, letters) in [
+        ("", "zh-Hans", "1"),
+        ("DM_LANG\ten-US\nDM_PAD_LETTERS\t0\n", "en-US", "0"),
+    ] {
+        let mut fx = Fx::new();
+        fx.profile(&format!("title_id\t{TID}\n"));
+        write(fx.p(&format!("games/{TID}/launcher.json")), r#"{"settings":[
+            {"env":"DM_LANG","kind":"choice","default":"en-US","options":[["en-US","English"],["zh-Hant","Traditional"],["zh-Hans","Simplified"]]},
+            {"env":"DM_PAD_LETTERS","kind":"toggle","on":"1","off":"0","default":"0"}
+        ]}"#);
+        write(fx.p(&format!("games/{TID}/settings.tsv")), saved);
+        apply_game_settings(&fx.ctx);
+        apply_default_language(&fx.ctx);
+        apply_default_pad_letters(&fx.ctx);
+        assert_eq!(fx.env.get("DM_LANG").as_deref(), Some(lang));
+        assert_eq!(fx.env.get("DM_PAD_LETTERS").as_deref(), Some(letters));
+    }
 }
 
 #[test]
@@ -36,6 +57,8 @@ fn no_choice_takes_the_language_the_sheet_shows() {
     );
     assert_eq!(apply_default_language(&fx.ctx).as_deref(), Some("en-US"));
     assert_eq!(fx.env.get("DM_LANG").as_deref(), Some("en-US"));
+    apply_default_pad_letters(&fx.ctx);
+    assert_eq!(fx.env.get("DM_PAD_LETTERS"), None);
     assert!(
         fx.log
             .contains("game settings: DM_LANG=en-US (no language chosen"),

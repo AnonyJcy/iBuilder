@@ -1747,23 +1747,39 @@ pub fn apply_game_settings(ctx: &Ctx) -> BTreeMap<String, String> {
     out
 }
 
-/// The language row's default in the game's launcher.json (`DM_LANG`'s `default`): what the settings sheet shows when the player chose none. Not always the host's own
-/// default (`en-US`, hle_oe.c GetDesiredLanguage): a game whose control data does not list American English shows its first language there (ibuilder-ffi launcher.rs).
+/// Match GameLanguageLogic even for previously built titles: prefer Simplified
+/// Chinese only when offered, otherwise keep the launcher's language.
 pub fn launcher_default_language(ctx: &Ctx, tid: &str) -> Option<String> {
     let text = read_text(&launcher_json_path(ctx, tid)).ok()?;
     let doc = serde_json::from_str::<Value>(&text).ok()?;
-    doc.get("settings")?
+    let row = doc.get("settings")?
         .as_array()?
         .iter()
-        .find(|r| r.get("env").and_then(|e| e.as_str()) == Some("DM_LANG"))?
-        .get("default")?
+        .find(|r| r.get("env").and_then(|e| e.as_str()) == Some("DM_LANG"))?;
+    if row.get("options").and_then(Value::as_array).is_some_and(|options| {
+        options.iter().any(|o| o.get(0).and_then(Value::as_str) == Some("zh-Hans"))
+    }) {
+        return Some("zh-Hans".to_string());
+    }
+    row.get("default")?
         .as_str()
         .map(str::to_string)
         .filter(|s| !s.is_empty() && !s.contains('\n'))
 }
 
-/// `apply_default_language`: a game whose language nobody chose (no settings.tsv row, no env.txt line, no harness) starts in the language its settings sheet SHOWS (the launcher row's
-/// default), not in whatever the host falls back to (`en-US`): the sheet and the game agree. Runs after `apply_game_settings` and `apply_env_files` (prepare_boot), so any of those wins.
+/// Honor a saved off switch or an environment override before applying the app default.
+pub fn apply_default_pad_letters(ctx: &Ctx) {
+    const KEY: &str = "DM_PAD_LETTERS";
+    if ctx.env.get(KEY).is_none()
+        && let Some(tid) = ctx.title_id()
+        && let Some(values) = launcher_choices(ctx, &tid).get(KEY)
+        && values.contains("1") && values.contains("0")
+    {
+        ctx.env.set(KEY, "1");
+    }
+}
+
+/// Run after the player's settings and environment overrides, before presets.
 /// Returns the language it set.
 pub fn apply_default_language(ctx: &Ctx) -> Option<String> {
     let tid = ctx.title_id()?;

@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ControllersPanelView: View {
     @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
+    @AppStorage(UIPrefs.consolePadHapticsKey) private var padHaptics = true
     let onClose: () -> Void
 
     var body: some View {
@@ -41,10 +42,10 @@ struct ControllersPanelView: View {
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color.white.opacity(0.10)))
+                    .frame(width: 32, height: 32)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
             .accessibilityLabel(ConsoleStrings.close)
             .consoleTarget("ctl.close", layer: .controllers, radius: 22, action: onClose)
         }
@@ -177,6 +178,36 @@ struct ControllersPanelView: View {
             .buttonStyle(.plain)
             .consoleTarget("ctl.test", layer: .controllers, radius: 14) {
                 coordinator.openButtonTest()
+            }
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: ConsoleStrings.padHaptics)
+                        .font(Theme.body(15, .semibold))
+                    Text(verbatim: ConsoleStrings.padHapticsNote)
+                        .font(Theme.body(12.5))
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Toggle("", isOn: Binding(
+                    get: { padHaptics },
+                    set: { on in
+                        padHaptics = on
+                        if on { coordinator.playFeedback(.confirm, source: .controller(.xbox)) }
+                    }
+                ))
+                .labelsHidden()
+                .tint(Theme.accent)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(ConsolePalette.surface))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(ConsolePalette.hairline))
+            .consoleTarget("ctl.haptics", layer: .controllers, radius: 16) {
+                padHaptics.toggle()
+                if padHaptics { coordinator.playFeedback(.confirm) }
             }
 
             Text(verbatim: ConsoleStrings.remapHint)
@@ -379,10 +410,10 @@ struct ConsoleQuickMenuView: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 14, weight: .semibold))
-                        .frame(width: 40, height: 40)
-                        .background(Circle().fill(Color.white.opacity(0.10)))
+                        .frame(width: 30, height: 30)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
                 .consoleTarget("qmn.close", layer: .quickMenu, radius: 20) {
                     coordinator.closeQuickMenu()
                 }
@@ -593,10 +624,10 @@ struct ConsoleChoicePickerView: View {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                         .font(.system(size: 14, weight: .semibold))
-                        .frame(width: 40, height: 40)
-                        .background(Circle().fill(Color.white.opacity(0.10)))
+                        .frame(width: 30, height: 30)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
                 .consoleTarget("pck.close", layer: .choicePicker, radius: 20, action: onClose)
             }
             .padding(.horizontal, 20)

@@ -7,13 +7,13 @@ import ImageIO
 /// the colour of warnings.  No blue and no gradient anywhere except the ambient light behind a cover.
 /// (The first version of this app used a night-blue/violet theme: that is not what the shipped app looks like.)
 enum Theme {
-    static let ground = Color(hex: 0x0E0E12)
+    static let ground = Color(hex: 0x0B0B0F)
     /// cards (« Surface »)
-    static let surface = Color(hex: 0x19191F)
+    static let surface = Color(hex: 0x16161C)
     /// secondary buttons, tiles (« Raised »)
-    static let raised = Color(hex: 0x25252B)
+    static let raised = Color(hex: 0x22222A)
     /// sheets and the sidebar
-    static let sheet = Color(hex: 0x121217)
+    static let sheet = Color(hex: 0x101015)
     static let panel = surface
     static let text = Color(hex: 0xF1ECE3)
     static let muted = Color.white.opacity(0.62)
@@ -29,18 +29,27 @@ enum Theme {
     static let tint = accent
     /// text on the accent: warm near-black
     static let onAccent = Color(hex: 0x14100A)
-    static let line = Color.white.opacity(0.08)
-    static let edge = Color.white.opacity(0.14)
+    static let line = Color.white.opacity(0.09)
+    static let edge = Color.white.opacity(0.16)
 
-    static let cardRadius: CGFloat = 16
+    static let cardRadius: CGFloat = 20
     static let inset: CGFloat = 18
 
     static func display(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
-        .custom("Outfit", size: size).weight(weight)
+        .system(size: size, weight: weight, design: .rounded)
     }
 
     static func body(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .custom("DM Sans", size: size).weight(weight)
+        .system(size: size, weight: weight, design: .default)
+    }
+
+    /// Top-lit specular hairline matching Apple iOS 26 dark surfaces.
+    static var cardBorder: LinearGradient {
+        LinearGradient(
+            colors: [Color.white.opacity(0.16), Color.white.opacity(0.05)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     /// The ground: flat warm black.  `Ambient` adds the soft light of a cover's dominant hue.
@@ -57,7 +66,7 @@ enum Theme {
                     .fill(surface)
                     .overlay(
                         RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
-                            .strokeBorder(line))
+                            .strokeBorder(cardBorder, lineWidth: 1))
             )
     }
 
@@ -186,30 +195,30 @@ struct CapsuleButton: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        let btn = Button(action: action) {
             HStack(spacing: 7) {
                 if let symbol { Image(systemName: symbol).font(.system(size: font - 2, weight: .semibold)) }
                 title.font(Theme.body(font, .semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(foreground)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 10)
             .frame(maxWidth: expand ? .infinity : nil)
-            .frame(height: height)
-            .glassEffect(buttonGlass, in: Capsule())
-            .contentShape(Capsule())
+            .frame(height: max(32, height - 12))
             .opacity(enabled ? 1 : 0.45)
         }
-        .buttonStyle(.plain)
+        .buttonBorderShape(.capsule)
         .disabled(!enabled)
-    }
 
-    private var buttonGlass: Glass {
         switch kind {
-        case .primary: return .regular.tint(Theme.deepAccent).interactive()
-        case .secondary: return .regular.interactive()
-        case .destructive: return .regular.tint(Theme.error.opacity(0.32)).interactive()
+        case .primary:
+            btn.buttonStyle(.glassProminent).tint(Theme.deepAccent)
+        case .secondary:
+            btn.buttonStyle(.glass)
+        case .destructive:
+            btn.buttonStyle(.glass).tint(Theme.error)
         }
     }
+
     private var foreground: Color {
         switch kind {
         case .primary: Theme.onAccent
@@ -229,19 +238,20 @@ struct RoundIconButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        let btn = Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size * 0.38, weight: .semibold))
                 .foregroundStyle(filled ? Theme.onAccent : Theme.text)
-                .frame(width: size, height: size)
-                .glassEffect(
-                    filled ? .regular.tint(Theme.accent).interactive() : .regular.interactive(),
-                    in: Circle()
-                )
-                .contentShape(Circle())
+                .frame(width: max(28, size - 12), height: max(28, size - 12))
         }
-        .buttonStyle(.plain)
+        .buttonBorderShape(.circle)
         .accessibilityLabel(label)
+
+        if filled {
+            btn.buttonStyle(.glassProminent).tint(Theme.accent)
+        } else {
+            btn.buttonStyle(.glass)
+        }
     }
 }
 
@@ -360,7 +370,7 @@ struct GroupCard<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) { content }
             .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(Theme.surface)
-                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.line)))
+                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.cardBorder, lineWidth: 1)))
             .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 }
@@ -421,11 +431,10 @@ struct InfoHintButton: View {
                     Button { open = false } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Theme.muted)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(Theme.raised))
+                            .frame(width: 24, height: 24)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
                     .accessibilityLabel("Fermer")
                 }
 

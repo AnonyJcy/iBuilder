@@ -227,6 +227,7 @@ struct GameSheet: View {
             .environment(\.gameAccent, palette.bright)
             .environment(\.gameOnAccent, palette.onAccent)
             .environment(\.gameInputGate, consoleFocus.gate)
+            .environment(\.consoleOpenChoice, consoleFocus.openChoice)
             .interactiveDismissDisabled(consoleFocus.focusVisible)
             .onDisappear { consoleFocus.onGameInput = nil }
             .consoleSheetHost(layer: .gameSheet, onClose: { dismiss() })
@@ -244,25 +245,12 @@ struct GameSheet: View {
     private func wideDetail(_ palette: CoverPalette, railWidth: CGFloat) -> some View {
         HStack(spacing: 0) {
             VStack(spacing: 10) {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 12) {
-                            header(palette: palette)
-                                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            Text(verbatim: ConsoleStrings.shortcuts)
-                                .font(Theme.body(13, .semibold)).foregroundStyle(Theme.muted)
-                                .padding(.leading, 10).padding(.top, 6)
-                            ForEach(GameOptionGroup.allCases) { group in
-                                groupButton(group, palette: palette)
-                            }
-                        }.padding(8)
-                    }
-                    .scrollIndicators(.hidden)
-                    .onChange(of: consoleFocus.focusedID) { _, target in
-                        guard let target, target.hasPrefix("gsh.group.") || target == "gsh.fav" else { return }
-                        proxy.scrollTo(target)
-                    }
+                VStack(alignment: .leading, spacing: 14) {
+                    header(palette: palette)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    Spacer(minLength: 0)
                 }
+                .padding(8)
                 AnyView(floatingCTA(palette: palette))
             }
             .padding(10).frame(width: railWidth)
@@ -271,15 +259,11 @@ struct GameSheet: View {
             VStack(spacing: 0) {
                 tabPicker(palette: palette).padding(.horizontal, 24).padding(.vertical, 14)
                 detailScroll(palette, wide: true)
-                if consoleFocus.showsHints || !consoleFocus.controllers.isEmpty {
+                if consoleFocus.showsHints {
                     Divider()
                     HStack(spacing: 18) {
                         ConsoleGlyphHint(role: .tabs, label: ConsoleStrings.tabs)
-                        ConsoleGlyphHint(role: .groups, label: ConsoleStrings.groups)
                         Spacer(minLength: 0)
-                        if railWidth >= 332 && consoleFocus.device != .keyboard && resolvedItem.state == .built && !chain.running && !isExportOnly && DeviceCompat.canRun {
-                            ConsoleGlyphHint(role: .controllers, label: ConsoleStrings.focusPrimary)
-                        }
                         ConsoleGlyphHint(role: .activate, label: ConsoleStrings.select)
                         ConsoleGlyphHint(role: .back, label: ConsoleStrings.back)
                     }
@@ -288,26 +272,6 @@ struct GameSheet: View {
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }.frame(maxWidth: 1440).frame(maxWidth: .infinity)
-    }
-
-    private func groupButton(_ group: GameOptionGroup, palette: CoverPalette) -> some View {
-        let selected = sheetTab == .settings && selectedGroup == group
-        return Button {
-            guard consoleFocus.allowsDirectPress() else { return }
-            selectGroup(group)
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: group.symbol).frame(width: 24)
-                Text(group.title).font(Theme.body(15, .semibold)).lineLimit(1)
-                Spacer()
-                if selected { Image(systemName: "chevron.right").font(.caption.bold()) }
-            }
-            .padding(.horizontal, 14).frame(minHeight: 46)
-            .foregroundStyle(selected ? palette.bright : Theme.text)
-            .background(selected ? palette.bright.opacity(0.16) : Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-        }
-        .buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-        .consoleTarget("gsh.group.\(group.rawValue)", layer: .gameSheet, radius: 14) { selectGroup(group) }
     }
 
     private func detailScroll(_ palette: CoverPalette, wide: Bool) -> some View {
@@ -347,7 +311,7 @@ struct GameSheet: View {
                             case .settings:
                                 GameSettingsCard(id: id, refresh: $tick)
                                     .environment(\.consoleGameOptions, true)
-                                    .environment(\.consoleOptionGroup, wide ? selectedGroup : nil)
+                                    .environment(\.consoleOptionGroup, nil)
                             case .files:
                                 AnyView(tiles)
                                 PreFlightCard(item: item)
@@ -394,22 +358,15 @@ struct GameSheet: View {
         focusTab()
     }
 
-    private func selectGroup(_ group: GameOptionGroup) {
-        selectedGroup = group
-        sheetTab = .settings
-        focusDetail("gsh.group.\(group.rawValue)")
-    }
-
     private func handleGameInput(_ action: ConsoleInputAction, wide: Bool) -> Bool {
         let key = consoleFocus.focusedID ?? ""
         let atTab = key.hasPrefix("gsh.tab.")
-        let atGroup = key.hasPrefix("gsh.group.")
         if action == .tabPrev || action == .tabNext || (atTab && (action == .left || action == .right)) {
             let tabs = SheetTab.allCases
             let delta = action == .tabPrev || action == .left ? -1 : 1
             let index = tabs.firstIndex(of: sheetTab) ?? 0
             selectTab(tabs[(index + delta + tabs.count) % tabs.count])
-            UISelectionFeedbackGenerator().selectionChanged()
+            consoleFocus.playFeedback(.tab)
             return true
         }
         if action == .quickMenu { focusTab(); return true }
@@ -420,20 +377,23 @@ struct GameSheet: View {
             return true
         }
         if action == .settings || action == .groupPrev || action == .groupNext {
-            guard wide else { selectTab(.settings); return true }
-            let groups = GameOptionGroup.allCases
-            if sheetTab != .settings, action != .settings {
-                selectGroup(action == .groupPrev ? .experimental : .profiles)
+            if sheetTab != .settings {
+                selectTab(.settings)
                 return true
             }
-            let index = groups.firstIndex(of: selectedGroup) ?? 0
-            let delta = action == .groupPrev ? -1 : (action == .groupNext ? 1 : 0)
-            selectGroup(groups[(index + delta + groups.count) % groups.count])
+            let headers = GameOptionGroup.allCases.map { "gsh.option.expand.\($0.rawValue)" }
+            let liveHeaders = headers.filter { id in consoleFocus.buffer.targets(for: .gameSheet).contains { $0.id == id } }
+            guard !liveHeaders.isEmpty else { return true }
+            let idx = liveHeaders.firstIndex(of: key) ?? -1
+            let delta = action == .groupPrev ? -1 : 1
+            let next = idx < 0 ? 0 : (idx + delta + liveHeaders.count) % liveHeaders.count
+            focusDetail(liveHeaders[next])
+            consoleFocus.playFeedback(.move)
             return true
         }
         let targets = consoleFocus.buffer.targets(for: .gameSheet)
         let rows = targets.filter { !isRailTarget($0.id) && !$0.id.hasPrefix("gsh.tab.") }
-        if (atTab && (action == .down || action == .activate)) || (wide && atGroup && (action == .right || action == .activate)) {
+        if atTab && (action == .down || action == .activate) {
             if let first = rows.first { focusDetail(first.id) }
             else if let cta = targets.first(where: { $0.id == "gsh.cta" }) { focusDetail(cta.id) }
             return true
@@ -445,14 +405,12 @@ struct GameSheet: View {
         }
         if wide && isRailTarget(key) {
             if action == .right { focusTab(); return true }
-            let rail = ["gsh.fav"] + GameOptionGroup.allCases.map { "gsh.group.\($0.rawValue)" } + ["gsh.cta"]
+            let rail = ["gsh.fav", "gsh.cta"]
             let available = rail.filter { id in targets.contains { $0.id == id } }
             guard let index = available.firstIndex(of: key) else { focusTab(); return true }
             let next = index + (action == .up ? -1 : (action == .down ? 1 : 0))
             guard available.indices.contains(next) else { focusTab(); return true }
-            if let group = GameOptionGroup.allCases.first(where: { "gsh.group.\($0.rawValue)" == available[next] }) {
-                selectGroup(group)
-            } else { focusDetail(available[next]) }
+            focusDetail(available[next])
             return true
         }
         guard rows.contains(where: { $0.id == key }) else { return false }
@@ -461,7 +419,7 @@ struct GameSheet: View {
         } else if action == .up {
             focusTab()
         } else if wide && action == .left {
-            if sheetTab == .settings { selectGroup(selectedGroup) } else { focusTab() }
+            if targets.contains(where: { $0.id == "gsh.cta" }) { focusDetail("gsh.cta") } else { focusTab() }
         } else if action == .down && targets.contains(where: { $0.id == "gsh.cta" }) {
             focusDetail("gsh.cta")
         }
@@ -673,10 +631,11 @@ struct GameSheet: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 44, height: 44).glassEffect(.regular.interactive(), in: Circle())
-                    .contentShape(Circle())
+                    .frame(width: 32, height: 32)
             }
-            .buttonStyle(.plain).padding(12)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .padding(12)
             .focusable(false) // B/Escape closes the detail, A never targets this button.
         }
         .overlay(alignment: .topTrailing) {
@@ -684,11 +643,12 @@ struct GameSheet: View {
                 Image(systemName: isFav ? "star.fill" : "star")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(isFav ? Theme.warn : .white)
-                    .frame(width: 44, height: 44)
-                    .glassEffect(isFav ? .regular.tint(Theme.warn.opacity(0.28)).interactive() : .regular.interactive(), in: Circle())
-                    .contentShape(Circle())
+                    .frame(width: 32, height: 32)
             }
-            .buttonStyle(.plain).padding(12)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .tint(isFav ? Theme.warn : nil)
+            .padding(12)
             .accessibilityLabel(isFav ? "Retirer des favoris" : "Épingler aux favoris")
             .consoleTarget("gsh.fav", layer: .gameSheet, radius: 22) { shelf.toggleFavorite(item) }
         }
@@ -810,11 +770,12 @@ struct GameSheet: View {
                             Text(title)
                                 .font(Theme.body(12, .semibold))
                                 .foregroundStyle(on ? palette.onPrimary : Theme.text)
-                                .padding(.horizontal, 12).padding(.vertical, 7)
-                                .background(Capsule().fill(on ? palette.primary : Theme.surface))
-                                .frame(minHeight: 44).contentShape(Rectangle())
+                                .padding(.horizontal, 6)
+                                .frame(minHeight: 32)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+                        .tint(on ? palette.primary : nil)
                         .consoleTarget("gsh.preset.builtin.\(key)", layer: .gameSheet, radius: 15, action: apply)
                     }
                     ForEach(customProfiles) { cp in
@@ -828,11 +789,12 @@ struct GameSheet: View {
                             Text(cp.name)
                                 .font(Theme.body(12, .semibold))
                                 .foregroundStyle(on ? palette.onPrimary : Theme.text)
-                                .padding(.horizontal, 12).padding(.vertical, 7)
-                                .background(Capsule().fill(on ? palette.primary : Theme.raised))
-                                .frame(minHeight: 44).contentShape(Rectangle())
+                                .padding(.horizontal, 6)
+                                .frame(minHeight: 32)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+                        .tint(on ? palette.primary : nil)
                         .consoleTarget("gsh.preset.custom.\(cp.id)", layer: .gameSheet, radius: 15, action: apply)
                         .contextMenu {
                             Button(role: .destructive) {
@@ -1408,10 +1370,12 @@ struct GameSheet: View {
                     Label(chain.running ? "Build en cours…" : "Jouer", systemImage: "play.fill")
                         .font(Theme.display(16, .bold))
                         .foregroundStyle(canPlay ? palette.onPrimary : Theme.dim)
-                        .frame(maxWidth: .infinity).frame(height: 50)
-                        .background(Capsule().fill(canPlay ? palette.primary : Theme.raised))
+                        .frame(maxWidth: .infinity).frame(height: 38)
                 }
-                .buttonStyle(.plain).disabled(!canPlay)
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(canPlay ? palette.primary : Theme.raised)
+                .disabled(!canPlay)
                 .consoleTarget("gsh.cta", layer: .gameSheet, enabled: canPlay, radius: 25) {
                     dismiss(); shelf.play(resolvedItem)
                 }
@@ -1423,10 +1387,12 @@ struct GameSheet: View {
                         Label(downloading ? "Téléchargement en cours…" : "Télécharger depuis la NAS", systemImage: "icloud.and.arrow.down")
                             .font(Theme.display(16, .bold))
                             .foregroundStyle(downloading ? Theme.dim : palette.onPrimary)
-                            .frame(maxWidth: .infinity).frame(height: 50)
-                            .background(Capsule().fill(downloading ? Theme.raised : palette.primary))
+                            .frame(maxWidth: .infinity).frame(height: 38)
                     }
-                    .buttonStyle(.plain).disabled(downloading)
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(downloading ? Theme.raised : palette.primary)
+                    .disabled(downloading)
                     .consoleTarget("gsh.cta", layer: .gameSheet, enabled: !downloading, radius: 25, action: download)
                 } else {
                     let ok = hasSource && (library.keysPresent || !item.needsProdKeys) && DeviceCompat.canRun
@@ -1435,10 +1401,12 @@ struct GameSheet: View {
                         Label(chain.running ? "Mettre en file" : "Build", systemImage: chain.running ? "list.number" : "hammer.fill")
                             .font(Theme.display(16, .bold))
                             .foregroundStyle(ok ? palette.onPrimary : Theme.dim)
-                            .frame(maxWidth: .infinity).frame(height: 50)
-                            .background(Capsule().fill(ok ? palette.primary : Theme.raised))
+                            .frame(maxWidth: .infinity).frame(height: 38)
                     }
-                    .buttonStyle(.plain).disabled(!ok)
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(ok ? palette.primary : Theme.raised)
+                    .disabled(!ok)
                     .consoleTarget("gsh.cta", layer: .gameSheet, enabled: ok, radius: 25, action: build)
                 }
             case .paused:
@@ -1448,10 +1416,12 @@ struct GameSheet: View {
                     Label("Reprendre", systemImage: "play.fill")
                         .font(Theme.display(16, .bold))
                         .foregroundStyle(canResume ? Theme.onAccent : Theme.dim)
-                        .frame(maxWidth: .infinity).frame(height: 50)
-                        .background(Capsule().fill(canResume ? Theme.warn : Theme.raised))
+                        .frame(maxWidth: .infinity).frame(height: 38)
                 }
-                .buttonStyle(.plain).disabled(!canResume)
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(canResume ? Theme.warn : Theme.raised)
+                .disabled(!canResume)
                 .consoleTarget("gsh.cta", layer: .gameSheet, enabled: canResume, radius: 25, action: resume)
             case .building:
                 let show: () -> Void = { dismiss(); shelf.requestedBuildTab = "builds"; shelf.requestedTab = "Build" }
@@ -1459,10 +1429,10 @@ struct GameSheet: View {
                     Label("Voir le build", systemImage: "list.bullet.rectangle")
                         .font(Theme.display(16, .bold))
                         .foregroundStyle(Theme.text)
-                        .frame(maxWidth: .infinity).frame(height: 50)
-                        .background(Capsule().fill(Theme.raised))
+                        .frame(maxWidth: .infinity).frame(height: 38)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
                 .consoleTarget("gsh.cta", layer: .gameSheet, radius: 25, action: show)
             case .cloudOnly:
                 let paused = item.remote.map(sources.isPaused) ?? false
@@ -1471,10 +1441,11 @@ struct GameSheet: View {
                     Label(paused ? "Reprendre" : "Télécharger", systemImage: paused ? "play.fill" : "icloud.and.arrow.down")
                         .font(Theme.display(16, .bold))
                         .foregroundStyle(palette.onPrimary)
-                        .frame(maxWidth: .infinity).frame(height: 50)
-                        .background(Capsule().fill(palette.primary))
+                        .frame(maxWidth: .infinity).frame(height: 38)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(palette.primary)
                 .consoleTarget("gsh.cta", layer: .gameSheet, enabled: item.remote != nil, radius: 25, action: download)
             case .downloading:
                 let canCancel = sources.downloads[item.remote?.id ?? ""]?.cancellable ?? false

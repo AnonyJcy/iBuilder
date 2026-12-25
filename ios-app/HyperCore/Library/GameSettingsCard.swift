@@ -622,6 +622,7 @@ enum GameOptionGroup: String, CaseIterable, Identifiable {
 extension EnvironmentValues {
     @Entry var consoleGameOptions = false
     @Entry var gameInputGate: ConsoleInputGate? = nil
+    @Entry var consoleOpenChoice: ((ConsoleChoiceRequest) -> Void)? = nil
     @Entry var consoleOptionGroup: GameOptionGroup? = nil
     @Entry fileprivate var gameSettingsRevision = 0
 }
@@ -655,12 +656,12 @@ struct ResetRuntimePresetButton: View {
             Label(armedAt == nil ? ConsoleStrings.resetPreset : ConsoleStrings.confirmPreset,
                   systemImage: armedAt == nil ? "arrow.counterclockwise" : "exclamationmark.circle")
                 .font(Theme.body(13, .semibold)).lineLimit(2).minimumScaleFactor(0.8)
-                .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(armedAt == nil ? Theme.text : Theme.warn)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12))
+                .frame(maxWidth: .infinity, minHeight: 36)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.roundedRectangle(radius: 14))
+        .tint(armedAt == nil ? nil : Theme.warn)
         .accessibilityIdentifier("game-reset-runtime-preset")
         .modifier(GameOptionTarget(key: "profile.reset", action: press))
         .onChange(of: request) { _, _ in press() }
@@ -752,7 +753,7 @@ struct Segmented: View {
                         .background(Capsule().fill(gameAccent.opacity(0.14)))
                 }
             }
-            HStack(spacing: 0) {
+            HStack(spacing: 3) {
                 ForEach(options, id: \.0) { opt in
                     let select: () -> Void = {
                         guard gate?.isSystemEcho != true else { return }
@@ -762,24 +763,33 @@ struct Segmented: View {
                         write(opt.0)
                         after?()
                     }
+                    let isSelected = active == opt.0
                     let button = Button(action: select) {
                         Text(opt.1).font(Theme.body(12, .semibold))
                             .lineLimit(1).minimumScaleFactor(0.7)
-                            .foregroundStyle(active == opt.0 ? gameOnAccent : Color.white.opacity(0.75))
-                            .padding(.horizontal, 2)
-                            .frame(maxWidth: .infinity).frame(height: 40)
-                            .contentShape(Rectangle())
-                            .background(active == opt.0 ? gameAccent : Color.clear)
+                            .foregroundStyle(isSelected ? gameOnAccent : Color.white.opacity(0.78))
+                            .padding(.horizontal, 4)
+                            .frame(maxWidth: .infinity).frame(height: 36)
+                            .contentShape(Capsule())
+                            .background {
+                                if isSelected {
+                                    Capsule()
+                                        .fill(gameAccent)
+                                        .shadow(color: gameAccent.opacity(0.25), radius: 6, y: 2)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                     if let prefix = consoleID, !ExportedGame.isPlayer, gameOptions || !prefix.hasPrefix("gsh.") {
                         let layer: ConsoleFocusLayer = prefix.hasPrefix("ctr.") ? .controlsSheet : (prefix.hasPrefix("set.") ? .settings : .gameSheet)
-                        button.consoleTarget("\(prefix).\(opt.0)", layer: layer, enabled: opt.0 != "custom" || prefix != "ctr.layout", radius: 5, action: select)
+                        button.consoleTarget("\(prefix).\(opt.0)", layer: layer, enabled: opt.0 != "custom" || prefix != "ctr.layout", radius: 18, action: select)
                     } else { button }
                 }
             }
-            .background(Theme.ground)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(3)
+            .background(Capsule().fill(Color.white.opacity(0.06)))
+            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+            .animation(.snappy(duration: 0.2), value: active)
         }
         .onChange(of: revision, initial: true) { _, _ in
             guard binding == nil else { return }
@@ -798,6 +808,8 @@ struct GameLanguagePicker: View {
     @State private var chosen: String?
     @Environment(\.gameSettingsRevision) private var revision
     @Environment(\.gameAccent) private var gameAccent
+    @Environment(\.consoleGameOptions) private var gameOptions
+    @Environment(\.consoleOpenChoice) private var openChoice
 
     private var locale: Locale { Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en") }
 
@@ -831,10 +843,27 @@ struct GameLanguagePicker: View {
                             Spacer(minLength: 8)
                             Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.dim)
                         }
-                        .padding(.horizontal, 12).frame(height: 36)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.ground))
+                        .padding(.horizontal, 14).frame(height: 42)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
                     }
                     .accessibilityIdentifier("game-language")
+                    .modifier(GameOptionTarget(key: GameLanguageLogic.key) {
+                        guard let openChoice else { return }
+                        let defLabel = String(localized: "Par défaut (\(GameLanguageLogic.name(row.defaultCode, row: row, in: locale)))")
+                        var opts = [ConsoleChoiceOption(id: "__default__", label: defLabel)]
+                        opts.append(contentsOf: row.codes.map {
+                            ConsoleChoiceOption(id: $0, label: GameLanguageLogic.name($0, row: row, in: locale))
+                        })
+                        openChoice(ConsoleChoiceRequest(
+                            title: ConsoleStrings.gameLanguage,
+                            note: nil,
+                            options: opts,
+                            selectedID: chosen ?? "__default__"
+                        ) { picked in
+                            pick(picked == "__default__" ? nil : picked)
+                        })
+                    })
                     if chosen == nil, let suggested, suggested != current {
                         Button { pick(suggested) } label: {
                             Text("Passer en \(GameLanguageLogic.name(suggested, row: row, in: locale))")
@@ -1278,9 +1307,7 @@ struct GameSettingsCard: View {
     let id: String
     @Environment(\.consoleOptionGroup) private var optionGroup
     @StateObject private var vm = GameSettingsViewModel()
-    @State private var advancedOpen = false
-    @State private var controlsOpen = false
-    @State private var experimentalOpen = false
+    @State private var expandedSection: GameOptionGroup? = nil
     @State private var pickingGlslcPlay = false
     @State private var glslcNote = ""
     @State private var pickingVkCapture = false
@@ -1531,69 +1558,107 @@ struct GameSettingsCard: View {
         }
     }
 
-    /// The card without a search: the essential rows, then the collapsed sections.
+    /// Progressive disclosure: every category starts collapsed; tap or press A on one item to expand its details.
     @ViewBuilder private func sections(_ lr: [String: LauncherRow]) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let activePresetName = GameSettingsFile.presetDisplayName(GameSettingsFile.preset(id), for: id)
+        disclosureSection(
+            group: .profiles,
+            title: Text("Profil rapide"),
+            subtitle: Text(verbatim: activePresetName),
+            symbol: "slider.horizontal.3",
+            tint: gameAccent,
+            a11yID: "game-settings-profiles"
+        ) {
             ProfilePicker(id: id, refresh: $refresh)
+        }
+        Hairline()
+        disclosureSection(
+            group: .essentials,
+            title: Text(verbatim: ConsoleStrings.essentialsTitle),
+            subtitle: Text(verbatim: ConsoleStrings.essentialsNote),
+            symbol: "sparkles",
+            tint: Theme.text,
+            a11yID: "game-settings-essentials"
+        ) {
             essentialRows(lr)
         }
-        .padding(16)
         Hairline()
-        Button { withAnimation(.easeInOut(duration: 0.2)) { controlsOpen.toggle() } } label: {
+        disclosureSection(
+            group: .controls,
+            title: Text("Commandes"),
+            subtitle: Text("Vibrations, retour tactile, bouton menu, manettes"),
+            symbol: "gamecontroller.fill",
+            tint: Theme.text,
+            a11yID: "game-settings-controls"
+        ) {
+            controlsRows(lr)
+        }
+        Hairline()
+        disclosureSection(
+            group: .advanced,
+            title: Text("Avancé"),
+            subtitle: Text("Qualité 3D, shaders, mémoire et cadence"),
+            symbol: "dial.medium",
+            tint: Theme.text,
+            a11yID: "game-settings-advanced"
+        ) {
+            advancedRows
+        }
+        Hairline()
+        disclosureSection(
+            group: .experimental,
+            title: Text("Expérimental"),
+            subtitle: Text(ExportedGame.isPlayer ? "Profils Turbo/CoolBoost, FrameGen, Metal 4" : "Profils Turbo/CoolBoost, FrameGen, Metal 4, format large"),
+            symbol: "flask",
+            tint: Theme.warn,
+            a11yID: "game-settings-experimental"
+        ) {
+            experimentalRows
+        }
+    }
+
+    @ViewBuilder
+    private func disclosureSection<Content: View>(
+        group: GameOptionGroup,
+        title: Text,
+        subtitle: Text,
+        symbol: String,
+        tint: Color,
+        a11yID: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let open = expandedSection == group
+        let toggle: () -> Void = {
+            withAnimation(.snappy(duration: 0.22)) {
+                expandedSection = open ? nil : group
+            }
+        }
+        Button(action: toggle) {
             HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(open ? gameAccent : tint)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill((open ? gameAccent : tint).opacity(0.14)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Commandes").font(Theme.display(16, .medium)).foregroundStyle(Theme.text)
-                    Text("Vibrations, retour tactile, bouton menu, manettes").font(Theme.body(12)).foregroundStyle(Theme.muted)
+                    title.font(Theme.body(15.5, .semibold)).foregroundStyle(tint == Theme.warn ? Theme.warn : Theme.text)
+                    subtitle.font(Theme.body(12)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Image(systemName: controlsOpen ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.dim)
+                Image(systemName: open ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(open ? gameAccent : Theme.dim)
             }
             .padding(.horizontal, 16).padding(.vertical, 13).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("game-settings-controls")
-        .modifier(GameOptionTarget(key: "expand.controls") { controlsOpen.toggle() })
-        if controlsOpen {
+        .accessibilityIdentifier(a11yID)
+        .modifier(GameOptionTarget(key: "expand.\(group.rawValue)", action: toggle))
+        if open {
             Hairline()
-            VStack(alignment: .leading, spacing: 16) { controlsRows(lr) }.padding(16)
-        }
-        Hairline()
-        Button { withAnimation(.easeInOut(duration: 0.2)) { advancedOpen.toggle() } } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Avancé").font(Theme.display(16, .medium)).foregroundStyle(Theme.text)
-                    Text("Qualité 3D, shaders, mémoire et cadence").font(Theme.body(12)).foregroundStyle(Theme.muted)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: advancedOpen ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.dim)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 13).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("game-settings-advanced")
-        .modifier(GameOptionTarget(key: "expand.advanced") { advancedOpen.toggle() })
-        if advancedOpen {
-            Hairline()
-            VStack(alignment: .leading, spacing: 16) { advancedRows }.padding(16)
-        }
-        Hairline()
-        Button { withAnimation(.easeInOut(duration: 0.2)) { experimentalOpen.toggle() } } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Expérimental").font(Theme.display(16, .medium)).foregroundStyle(Theme.warn)
-                    Text(ExportedGame.isPlayer ? "Profils Turbo/CoolBoost, FrameGen, Metal 4" : "Profils Turbo/CoolBoost, FrameGen, Metal 4, format large").font(Theme.body(12)).foregroundStyle(Theme.muted)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: experimentalOpen ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.dim)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 13).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("game-settings-experimental")
-        .modifier(GameOptionTarget(key: "expand.experimental") { experimentalOpen.toggle() })
-        if experimentalOpen {
-            Hairline()
-            VStack(alignment: .leading, spacing: 16) { experimentalRows }.padding(16)
+            VStack(alignment: .leading, spacing: 16) { content() }
+                .padding(16)
+                .transition(.opacity.combined(with: .move(edge: .top)))
         }
     }
 

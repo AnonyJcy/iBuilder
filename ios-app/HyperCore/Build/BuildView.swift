@@ -50,10 +50,11 @@ struct BuildView: View {
         let downloading = all.filter { $0.state == .downloading }
         let cloudOnly = all.filter { $0.state == .cloudOnly }
         let base = AnyView(
+            NavigationStack {
             ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    header(local: all.count - downloading.count - cloudOnly.count, cloud: downloading.count + cloudOnly.count)
+                    statusSummary(local: all.count - downloading.count - cloudOnly.count, cloud: downloading.count + cloudOnly.count)
                         .id("build.top")
                     if consoleFocus.showsHints || !consoleFocus.controllers.isEmpty {
                         ConsoleFormHints(shortcut: consoleFocus.focusedID?.hasPrefix("bld.ready.") == true ? Text(verbatim: ConsoleStrings.gameOptions) : Text("Ajouter un jeu"))
@@ -85,6 +86,42 @@ struct BuildView: View {
                 }
             }
             }
+            .background(Theme.ground.ignoresSafeArea())
+            .navigationTitle("Build")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !sources.sources.isEmpty {
+                        if sources.refreshing {
+                            Button { sources.cancelRefresh() } label: {
+                                Image(systemName: "xmark")
+                            }
+                            .accessibilityLabel("Arrêter l'actualisation")
+                        } else {
+                            Button { sources.refreshAll() } label: {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                            }
+                            .accessibilityLabel("Actualiser les sources")
+                        }
+                    }
+                    Menu {
+                        Button { addFile() } label: { Label("Ajouter un fichier de jeu", systemImage: "doc.badge.plus") }
+                        if ImportMode.copyOnly {
+                            Button { howTo = true } label: { Label("Dossier indisponible avec cette signature : dépose dans Fichiers", systemImage: "folder.badge.questionmark") }
+                        } else {
+                            Button { pickFolder = true } label: { Label("Ajouter depuis un dossier sans copier", systemImage: "folder.badge.plus") }
+                        }
+                        Button { shelf.requestedTab = "Sources" } label: { Label("Depuis iCloud ou un NAS", systemImage: "icloud") }
+                        Button { howTo = true } label: { Label("Comment ajouter depuis Fichiers", systemImage: "square.and.arrow.up") }
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("Ajouter un jeu")
+                    .consoleTarget("bld.add", layer: .build, radius: 21) { openBuildOptions(nil) }
+                }
+            }
+            }
+            .preferredColorScheme(.dark)
         )
         return applyBuildDialogs(to: applyBuildLifecycle(to: base))
     }
@@ -217,38 +254,12 @@ struct BuildView: View {
 
     // MARK: Header & Segmented Switcher
 
-    private func header(local: Int, cloud: Int) -> some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Build").font(Theme.display(28, .bold)).foregroundStyle(Theme.text)
-                    .accessibilityAddTraits(.isHeader)
-                Text([String(localized: "\(local) sur cet \(DeviceCompat.deviceWord)"), cloud > 0 ? String(localized: "\(cloud) dans le cloud") : nil,
-                      queue.queuedCount > 0 ? String(localized: "\(queue.queuedCount) en file") : nil].compactMap { $0 }.joined(separator: " · "))
-                    .font(Theme.body(12)).foregroundStyle(Theme.muted)
-            }
+    private func statusSummary(local: Int, cloud: Int) -> some View {
+        HStack(spacing: 8) {
+            Text([String(localized: "\(local) sur cet \(DeviceCompat.deviceWord)"), cloud > 0 ? String(localized: "\(cloud) dans le cloud") : nil,
+                  queue.queuedCount > 0 ? String(localized: "\(queue.queuedCount) en file") : nil].compactMap { $0 }.joined(separator: " · "))
+                .font(Theme.body(13, .medium)).foregroundStyle(Theme.muted)
             Spacer()
-            if !sources.sources.isEmpty {
-                if sources.refreshing {
-                    RoundIconButton(symbol: "xmark", size: 36, label: "Arrêter l'actualisation") { sources.cancelRefresh() }
-                } else {
-                    RoundIconButton(symbol: "arrow.triangle.2.circlepath", size: 36, label: "Actualiser les sources") { sources.refreshAll() }
-                }
-            }
-            Menu {
-                Button { addFile() } label: { Label("Ajouter un fichier de jeu", systemImage: "doc.badge.plus") }
-                if ImportMode.copyOnly {
-                    Button { howTo = true } label: { Label("Dossier indisponible avec cette signature : dépose dans Fichiers", systemImage: "folder.badge.questionmark") }
-                } else {
-                    Button { pickFolder = true } label: { Label("Ajouter depuis un dossier sans copier", systemImage: "folder.badge.plus") }
-                }
-                Button { shelf.requestedTab = "Sources" } label: { Label("Depuis iCloud ou un NAS", systemImage: "icloud") }
-                Button { howTo = true } label: { Label("Comment ajouter depuis Fichiers", systemImage: "square.and.arrow.up") }
-            } label: {
-                Image(systemName: "plus").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.onAccent)
-                    .frame(width: 42, height: 42).background(Circle().fill(Theme.deepAccent))
-            }
-            .accessibilityLabel("Ajouter un jeu")
-            .consoleTarget("bld.add", layer: .build, radius: 21) { openBuildOptions(nil) }
         }
     }
 

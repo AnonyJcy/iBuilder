@@ -330,10 +330,14 @@ struct UpstreamConditionalGet {
     var timeout: TimeInterval = 150
 
     func get(url u: URL, urlString: String, accept: String, maxBytes: Int64, outPath: String,
-             allowConditional: Bool, message: inout String) -> Int32 {
+             allowConditional: Bool, bearerToken: String? = nil, message: inout String) -> Int32 {
         var request = URLRequest(url: u)
         request.httpMethod = "GET"
         request.setValue(accept, forHTTPHeaderField: "Accept")
+        if let bearerToken, !bearerToken.isEmpty {
+            request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
+            request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        }
         let expectedETag: String?
         if allowConditional,
            let tag = cache.lookup(url: urlString, accept: accept, maxBytes: maxBytes) {

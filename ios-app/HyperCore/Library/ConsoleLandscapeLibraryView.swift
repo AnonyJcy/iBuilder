@@ -363,13 +363,11 @@ struct ConsoleLandscapeLibraryView: View {
     // MARK: - Dynamic Hint Row (hidden silently in touch mode)
 
     private func hintBar(current cur: ShelfItem?) -> some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 18) {
             if let cur {
                 ConsoleGlyphHint(role: .activate, label: primaryHintLabel(for: cur))
                 ConsoleGlyphHint(role: .settings, label: ConsoleStrings.gameOptions)
             }
-            ConsoleGlyphHint(role: .controllers, label: ConsoleStrings.controllers)
-            ConsoleGlyphHint(role: .menu, label: ConsoleStrings.menu)
         }
         .frame(minHeight: 22)
         .accessibilityHidden(true)

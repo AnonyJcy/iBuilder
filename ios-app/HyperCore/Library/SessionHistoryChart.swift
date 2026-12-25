@@ -54,20 +54,14 @@ struct SessionHistoryChartCard: View {
                         Image(systemName: heatEnabled ? "checkmark.circle.fill" : "circle")
                     }
                     .foregroundStyle(heatEnabled ? Theme.ok : Theme.muted)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 6)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 44)
+                    .frame(height: 36)
                     .contentShape(Rectangle())
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill((heatEnabled ? Theme.ok : Theme.muted).opacity(0.12))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(heatEnabled ? Theme.ok.opacity(0.45) : Theme.line, lineWidth: 1)
-                            )
-                    )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.roundedRectangle(radius: 14))
+                .tint(heatEnabled ? Theme.ok : nil)
                 .accessibilityAddTraits(heatEnabled ? .isSelected : [])
                 .consoleTarget("gsh.heat", layer: .gameSheet, action: onReduceHeat)
             }

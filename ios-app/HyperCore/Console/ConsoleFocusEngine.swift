@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 import UIKit
 
@@ -269,6 +270,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
     let buffer = ConsoleFocusTargetBuffer()
     let gate = ConsoleInputGate()
     let adapter = ConsoleGamepadAdapter()
+    let haptics = ConsolePadHaptics()
 
     /// Current base tab layer (`.library`, `.build`, `.settings`), plus whether classic iPad sidebar is visible.
     var activeTabLayer: ConsoleFocusLayer = .library {
@@ -276,7 +278,6 @@ final class ConsoleFocusCoordinator: ObservableObject {
             guard oldValue != activeTabLayer else { return }
             rememberCurrentFocus(in: oldValue)
             if topOverlayLayer == nil {
-                if activeTabLayer == .settings { rememberedFocus[.settings] = nil }
                 focusedID = defaultTarget(for: activeTabLayer)
             }
         }
@@ -344,14 +345,15 @@ final class ConsoleFocusCoordinator: ObservableObject {
     func startAdapter() {
         guard !isGamePlaying, !adapter.isRunning else { return }
         adapter.onControllersChange = { [weak self] list in
-            self?.controllers = list
-            if let first = list.first, let self, self.device == .touch {
-                // Keep touch mode until an actual button is pressed, just record the controller list.
-                _ = first
-            }
+            guard let self else { return }
+            self.controllers = list
+            self.haptics.prune(keeping: GCController.controllers())
         }
         adapter.onInput = { [weak self] action, source in
             self?.handle(action, from: source)
+        }
+        adapter.onRightStickScroll = { [weak self] dir, source in
+            self?.handleRightStickScroll(dir, from: source)
         }
         adapter.onRelease = { [weak self] action, source in
             guard let self else { return }
@@ -369,7 +371,28 @@ final class ConsoleFocusCoordinator: ObservableObject {
         cancelButtonTestHold()
         adapter.onSnapshot = nil
         adapter.stop()
+        haptics.stop()
         gate.releaseAll()
+    }
+
+    func playFeedback(_ kind: ConsoleHapticKind, source: ConsoleInputDevice? = nil) {
+        haptics.play(kind, source: source ?? device)
+    }
+
+    /// Smooth vertical stepping driven by the right thumbstick across Settings, Build, Game Detail, and modal lists.
+    private func handleRightStickScroll(_ direction: Int, from source: ConsoleInputDevice) {
+        guard !buttonTestOpen else { return }
+        if topOverlayLayer == nil && !AppActions.keysAreFree { return }
+        // On Cover Flow home, right stick acts as quick carousel browsing.
+        if topOverlayLayer == nil && activeTabLayer == .library {
+            if device != source { device = source }
+            if !focusVisible { focusVisible = true }
+            if onLibraryHorizontal?(direction) == true {
+                playFeedback(.move, source: source)
+            }
+            return
+        }
+        handle(direction > 0 ? .down : .up, from: source)
     }
 
     // MARK: Layer Stack & Focus Memory
@@ -562,7 +585,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
         if (action == .tabPrev || action == .tabNext), topOverlayLayer == nil {
             let delta = action == .tabPrev ? -1 : 1
             onGlobalTabDelta?(delta)
-            UISelectionFeedbackGenerator().selectionChanged()
+            playFeedback(.tab, source: source)
             return
         }
 
@@ -570,7 +593,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
         if topOverlayLayer == nil, activeTabLayer == .settings, settingsDetailActive { return }
         if action == .controllers, topOverlayLayer == nil {
             openControllers()
-            UISelectionFeedbackGenerator().selectionChanged()
+            playFeedback(.confirm, source: source)
             return
         }
         if action == .quickMenu, topOverlayLayer == nil {
@@ -583,7 +606,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
             } else {
                 openQuickMenu()
             }
-            UISelectionFeedbackGenerator().selectionChanged()
+            playFeedback(.confirm, source: source)
             return
         }
         if action == .settings, topOverlayLayer == nil {
@@ -592,7 +615,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
             case .settings: focusedID = "set.pace.balanced"
             default: onGlobalSettings?()
             }
-            UISelectionFeedbackGenerator().selectionChanged()
+            playFeedback(.confirm, source: source)
             return
         }
 
@@ -611,7 +634,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
         switch action {
         case .activate:
             if let target = live.first(where: { $0.id == focusedID }) {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                playFeedback(.confirm, source: source)
                 target.activate()
             }
         case .left, .right, .up, .down:
@@ -619,7 +642,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
                 focusedID = next
                 let owner = topOverlayLayer ?? activeTabLayer
                 rememberedFocus[owner] = next
-                UISelectionFeedbackGenerator().selectionChanged()
+                playFeedback(.move, source: source)
             }
         default:
             break
@@ -642,7 +665,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
             if forward { focusedID = (stops.first { $0.frame.midY > y + 8 } ?? stops[0]).id }
             else { focusedID = (stops.last { $0.frame.midY < y - 8 } ?? stops[stops.count - 1]).id }
         } else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
+        playFeedback(.tab)
     }
 
     func registerDismiss(layer: ConsoleFocusLayer, handler: @escaping () -> Void) {
@@ -669,7 +692,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
         } else {
             onGlobalBack?()
         }
-        UISelectionFeedbackGenerator().selectionChanged()
+        playFeedback(.back)
     }
 
     private func defaultTarget(for layer: ConsoleFocusLayer) -> String? {
