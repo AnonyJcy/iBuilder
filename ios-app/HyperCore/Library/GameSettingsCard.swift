@@ -10,7 +10,7 @@ enum GameSettingsFile {
 
     /// key of settings.tsv -> the values the core accepts for it (`auto` is « leave it to the game or the profile »: the core ignores it).
     static let accepted: [String: [String]] = [
-        "DM_PRESET": ["standard", "quality", "performance", "balanced", "stable", "memory", "performance_8gb", "quality_40", "turbo_fps", "coolboost"],
+        "DM_PRESET": ["standard", "quality", "performance", "balanced", "stable", "memory", "performance_8gb", "framegen_2x", "quality_40", "turbo_fps", "coolboost"],
         "mode": ["auto", "handheld", "docked"],
         "fps": ["auto", "30", "40", "60", "120"],
         "picture": ["fit", "fill", "stretch"],
@@ -1185,6 +1185,10 @@ struct ProfilePicker: View {
                                   selected: matchedCustom == nil && (explicit ?? inherited) == key)
                 }
             }
+            if (explicit ?? inherited) == GlobalGamePreset.framegen2x.rawValue {
+                Text(verbatim: ConsoleStrings.framegenNote)
+                    .font(Theme.body(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
 
             ResetRuntimePresetButton(id: id) { ok in
                 if ok { refresh += 1 }
@@ -1752,7 +1756,9 @@ struct GameSettingsCard: View {
                 GroupCard {
                     if searching {
                         VStack(alignment: .leading, spacing: 16) {
-                            found("Profil rapide") { ProfilePicker(id: id, refresh: $refresh) }
+                            found("Profil rapide", key: GlobalGamePreset.tiers.map { ConsoleStrings.globalTitle($0.rawValue) }.joined(separator: " ")) {
+                                ProfilePicker(id: id, refresh: $refresh)
+                            }
                             essentialRows(lr)
                             controlsRows(lr)
                             advancedRows
@@ -1959,6 +1965,32 @@ struct GameSettingsCard: View {
         return LocalizedStringKey(inGameText(.fpsCap) + "\n" + String(localized: "40 sur écran 120 Hz : seulement certains jeux le prennent (les autres gardent leur cadence) ; un jeu dont la logique est calée sur 30/60 peut tourner plus lentement."))
     }
 
+    private var lowMemoryPresetButton: some View {
+        let key = GlobalGamePreset.memory.rawValue
+        let selected = GameSettingsFile.preset(id) == key
+        let apply: () -> Void = {
+            guard GameSettingsFile.applyBuiltInPreset(key, to: id) else { feedback = (ConsoleStrings.presetFailure, false); return }
+            feedback = nil
+            refresh += 1
+        }
+        return Button(action: apply) {
+            HStack(spacing: 10) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "memorychip").foregroundStyle(gameAccent)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: ConsoleStrings.lowMemoryPreset).font(Theme.body(14, .semibold)).foregroundStyle(Theme.text)
+                    Text(verbatim: ConsoleStrings.globalDetail(key)).font(Theme.body(12)).foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(selected ? gameAccent.opacity(0.14) : Theme.ground))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("profile-memory")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .modifier(GameOptionTarget(key: "profile.memory", action: apply))
+    }
+
     @ViewBuilder private var advancedRows: some View {
         subHeader("Qualité & 3D")
         row("Taille de la 3D", caption: "Fixe la taille du rendu 3D, avec ou sans MetalFX (un mode MetalFX la fixe déjà, et ce réglage l'emporte s'il est posé après). Pour les jeux qui acceptent une taille de rendu.",
@@ -1997,6 +2029,7 @@ struct GameSettingsCard: View {
         }
 
         subHeader("Shaders & Mémoire")
+        found("Mémoire", key: ConsoleStrings.lowMemoryPreset) { lowMemoryPresetButton }
         if ExportedGame.translates {
             row("Shaders manquants en partie", caption: "Quand un shader n'a pas été préparé : attendre sa traduction, continuer sans lui, ou ne rien traduire.",
                 key: "DM_LIVE_SHADERS", fallback: "pause", [("pause", "Attendre"), ("skip", "Continuer"), ("off", "Aucun")])

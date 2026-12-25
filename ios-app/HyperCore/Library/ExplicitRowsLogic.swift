@@ -2,11 +2,11 @@ import Foundation
 
 /// Mirrors `global_game_preset` in the boot chain. `auto` is never written to a game's profile.
 enum GlobalGamePreset: String, CaseIterable {
-    case auto, quality, performance, balanced, stable, eco = "performance_8gb", memory, coolboost
+    case auto, quality, performance, balanced, stable, eco = "performance_8gb", framegen2x = "framegen_2x", memory, coolboost
 
     // One order for every quick picker and the in-game controller. Auto is a reset action;
     // existing CoolBoost selections still resolve, but belong in experimental settings.
-    static let tiers: [Self] = [.quality, .performance, .balanced, .stable, .eco, .memory]
+    static let tiers: [Self] = [.quality, .performance, .balanced, .stable, .eco, .framegen2x]
     static var resetIndex: Int { tiers.count }
     static var overlayCount: Int { tiers.count + 1 }
 

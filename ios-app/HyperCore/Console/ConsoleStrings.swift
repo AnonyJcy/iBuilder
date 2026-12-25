@@ -75,11 +75,14 @@ enum ConsoleStrings {
     static var followGlobal: String { pick(zh: "跟随全局", hant: "跟隨全域", fr: "Suivre le profil global", en: "Follow global") }
     static var globalWriteFailed: String { pick(zh: "全局预设未保存，请检查存储空间。", hant: "全域預設未儲存，請檢查儲存空間。", fr: "Profil non enregistré. Vérifie l’espace disponible.", en: "Preset not saved. Check available storage.") }
     static var stableTitle: String { pick(zh: "稳定优先", hant: "穩定優先", fr: "Stabilité", en: "Stability") }
+    static var lowMemoryPreset: String { pick(zh: "低内存预设", hant: "低記憶體預設", fr: "Profil mémoire réduite", en: "Low memory preset") }
+    static var framegenNote: String { pick(zh: "仅适用于兼容的 NVN 游戏。游戏仍以 30 FPS 为目标，插帧可能增加操作延迟或产生重影。", hant: "僅適用於相容的 NVN 遊戲。遊戲仍以 30 FPS 為目標，補幀可能增加操作延遲或產生殘影。", fr: "Jeux NVN compatibles uniquement. Le jeu vise toujours 30 i/s. L’interpolation peut ajouter de la latence ou des images fantômes.", en: "Compatible NVN games only. The game still targets 30 FPS. Interpolation may add input lag or ghosting.") }
     static func globalTitle(_ key: String) -> String {
         switch key {
         case "quality": return pick(zh: "画质优先", hant: "畫質優先", fr: "Haute qualité", en: "High quality")
         case "performance": return pick(zh: "帧率优先", hant: "幀率優先", fr: "Fluidité 60", en: "High FPS")
         case "balanced": return pick(zh: "均衡模式", hant: "均衡模式", fr: "Équilibré", en: "Balanced")
+        case "framegen_2x": return pick(zh: "插帧流畅", hant: "補幀流暢", fr: "Interpolation 2×", en: "Frame generation 2×")
         case "stable": return stableTitle
         case "performance_8gb": return pick(zh: "节能模式", hant: "節能模式", fr: "Économie", en: "Power saver")
         case "memory": return pick(zh: "低内存", hant: "低記憶體", fr: "Mémoire réduite", en: "Low memory")
@@ -92,6 +95,7 @@ enum ConsoleStrings {
         case "quality": return pick(zh: "原生帧率 · 100% 渲染 · 主机模式", hant: "原生幀率 · 100% 算繪 · 主機模式", fr: "Cadence native · 100 % · Dock", en: "Native FPS · 100% scale · Docked")
         case "performance": return pick(zh: "目标 60 FPS · 75% 渲染 · MetalFX", hant: "目標 60 FPS · 75% 算繪 · MetalFX", fr: "Cible 60 i/s · 75 % · MetalFX", en: "Target 60 FPS · 75% scale · MetalFX")
         case "balanced": return pick(zh: "目标 30 FPS · 75% 渲染 · MetalFX", hant: "目標 30 FPS · 75% 算繪 · MetalFX", fr: "Cible 30 i/s · 75 % · MetalFX", en: "Target 30 FPS · 75% scale · MetalFX")
+        case "framegen_2x": return pick(zh: "目标 30 → 60 FPS · 75% 渲染 · 自动插帧", hant: "目標 30 → 60 FPS · 75% 算繪 · 自動補幀", fr: "Cible 30 → 60 i/s · 75 % · interpolation auto", en: "Target 30 → 60 FPS · 75% scale · auto interpolation")
         case "stable": return pick(zh: "目标 30 FPS · 保留游戏分辨率 · 不插帧", hant: "目標 30 FPS · 保留遊戲解析度 · 不補幀", fr: "Cible 30 i/s · résolution du jeu · sans interpolation", en: "Target 30 FPS · game resolution · no framegen")
         case "performance_8gb": return pick(zh: "目标 30 FPS · 59% 渲染 · 轻量纹理", hant: "目標 30 FPS · 59% 算繪 · 輕量紋理", fr: "Cible 30 i/s · 59 % · textures allégées", en: "Target 30 FPS · 59% scale · lighter textures")
         case "memory": return pick(zh: "30 FPS · 50% 渲染 · 减少纹理和显存占用", hant: "30 FPS · 50% 算繪 · 減少紋理和記憶體用量", fr: "30 i/s, rendu 50 %, textures allégées et mémoire GPU réduite.", en: "30 FPS, 50% scale, lighter textures and lower GPU memory use.")

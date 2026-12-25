@@ -664,6 +664,7 @@ pub fn settable_switches() -> BTreeSet<&'static str> {
         &QUALITY_VALUES[..],
         &PERFORMANCE_VALUES[..],
         &BALANCED_VALUES[..],
+        &FRAMEGEN_2X_VALUES[..],
         &STABLE_VALUES[..],
         &PRESET_MEMORY_VALUES[..],
         &PRESET_PERF_8GB_VALUES[..],
@@ -794,6 +795,7 @@ pub const PRESET_STANDARD: &str = "standard";
 pub const PRESET_QUALITY: &str = "quality";
 pub const PRESET_PERFORMANCE: &str = "performance";
 pub const PRESET_BALANCED: &str = "balanced";
+pub const PRESET_FRAMEGEN_2X: &str = "framegen_2x";
 pub const PRESET_STABLE: &str = "stable";
 // Docked 100% 3D rendering without downscale blur, framegen, or mid-game bulk prewarm stalls.
 // Leaves FPS target unset so native 60 FPS games stay at 60 FPS and 30 FPS games keep their cadence.
@@ -820,6 +822,20 @@ const fn scaled_values(fps: &'static str) -> [(&'static str, &'static str); 8] {
         ("DM_YIELD_BACKOFF", "500:300"),
     ]
 }
+// Balanced plus the same 2× auto path as framegen=eco. NVN generates intermediate
+// pictures from snapshots, not simulation ticks. MetalFX here is only the scaler.
+const FRAMEGEN_2X_VALUES: [(&str, &str); 10] = [
+    ("DM_FPS_TARGET", "30"),
+    ("DM_RENDER_SCALE", "0.75"),
+    ("DM_PRESENT_UPSCALE", "metalfx"),
+    ("DM_PRESENT_SHARP", "0.25"),
+    ("DM_FX_DYNIN", "1"),
+    ("DM_FRAMEGEN", "1"),
+    ("DM_FRAMEGEN_ENGINE", "auto"),
+    ("DM_PRESENT_SNAP", "1"),
+    ("DM_PSO_PREPARE_TAIL", "0"),
+    ("DM_YIELD_BACKOFF", "500:300"),
+];
 // Keep the existing archive and the game's render scale. Do not bulk-compile the
 // remaining seed list alongside a running game. Allow repeated yields to sleep.
 const STABLE_VALUES: [(&str, &str); 4] = [
@@ -987,6 +1003,7 @@ fn global_game_preset(ctx: &Ctx, tid: &str) -> &'static str {
         Some(PRESET_QUALITY) => PRESET_QUALITY,
         Some(PRESET_PERFORMANCE) => PRESET_PERFORMANCE,
         Some(PRESET_BALANCED) => PRESET_BALANCED,
+        Some(PRESET_FRAMEGEN_2X) => PRESET_FRAMEGEN_2X,
         Some(PRESET_COOLBOOST) => PRESET_COOLBOOST,
         Some(PRESET_STABLE) => PRESET_STABLE,
         Some(PRESET_PERF_8GB) => PRESET_PERF_8GB,
@@ -1001,6 +1018,7 @@ pub fn preset_values(name: &str) -> &'static [(&'static str, &'static str)] {
         PRESET_QUALITY => &QUALITY_VALUES,
         PRESET_PERFORMANCE => &PERFORMANCE_VALUES,
         PRESET_BALANCED => &BALANCED_VALUES,
+        PRESET_FRAMEGEN_2X => &FRAMEGEN_2X_VALUES,
         PRESET_STABLE => &STABLE_VALUES,
         PRESET_MEMORY => &PRESET_MEMORY_VALUES,
         PRESET_PERF_8GB => &PRESET_PERF_8GB_VALUES,
@@ -2322,6 +2340,7 @@ mod generic_settings_tests {
             (PRESET_QUALITY, None, Some("1.0")),
             (PRESET_PERFORMANCE, Some("60"), Some("0.75")),
             (PRESET_BALANCED, Some("30"), Some("0.75")),
+            (PRESET_FRAMEGEN_2X, Some("30"), Some("0.75")),
             (PRESET_STABLE, Some("30"), None),
             (PRESET_PERF_8GB, Some("30"), Some("0.59")),
             (PRESET_MEMORY, Some("30"), Some("0.5")),
@@ -2356,6 +2375,32 @@ mod generic_settings_tests {
         let custom = boot_env_with_global(tid, "fps\t60\nrender_scale\t1.0\n", PRESET_BALANCED);
         assert_eq!(custom.get("DM_FPS_TARGET").as_deref(), Some("60"));
         assert_eq!(custom.get("DM_RENDER_SCALE").as_deref(), Some("1.0"));
+    }
+
+    #[test]
+    fn framegen_2x_is_balanced_with_only_auto_interpolation_added() {
+        use crate::env::Env;
+        let tid = "0100ABCD12340000";
+        let mut expected: BTreeMap<_, _> = BALANCED_VALUES.into_iter().collect();
+        expected.insert("DM_FRAMEGEN", "1");
+        expected.extend(game_setting_extras("framegen", "eco").iter().copied());
+        assert_eq!(expected, FRAMEGEN_2X_VALUES.into_iter().collect());
+        let rows = preset_rows(PRESET_FRAMEGEN_2X, tid);
+        assert!(rows.contains(&("framegen", "eco".into())));
+        assert!(rows.contains(&("present_snap", "1".into())));
+        assert!(rows.contains(&("upscaler", "metalfx_quality".into())));
+        let on = boot_env_with_global(tid, "DM_PRESET\tframegen_2x\n", PRESET_BALANCED);
+        assert_eq!(on.get("DM_FRAMEGEN_ENGINE").as_deref(), Some("auto"));
+        assert_eq!(on.get("DM_PRESENT_SNAP").as_deref(), Some("1"));
+        assert_eq!(on.get("DM_FRAMEGEN_SCALE"), None);
+        for choice in ["DM_PRESET\tbalanced\n", "framegen\toff\n"] {
+            let off = boot_env_with_global(tid, choice, PRESET_FRAMEGEN_2X);
+            assert_eq!(off.get("DM_FRAMEGEN").as_deref(), Some("0"));
+            assert_eq!(off.get("DM_FRAMEGEN_ENGINE"), None);
+            assert_eq!(off.get("DM_PRESENT_SNAP"), None);
+            assert_eq!(off.get("DM_RENDER_SCALE").as_deref(), Some("0.75"));
+            assert_eq!(off.get("DM_PRESENT_UPSCALE").as_deref(), Some("metalfx"));
+        }
     }
 
     #[test]

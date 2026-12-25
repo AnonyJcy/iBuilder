@@ -1121,6 +1121,7 @@ struct SettingsHome: View {
 private struct GlobalPresetCard: View {
     @State private var selection = GameSettingsFile.globalPreset
     @State private var expanded = false
+    @State private var advanced = false
     @State private var failed = false
     @EnvironmentObject private var focus: ConsoleFocusCoordinator
 
@@ -1162,6 +1163,28 @@ private struct GlobalPresetCard: View {
                         }
                     }
                     .padding(12)
+                    Button { if focus.allowsDirectPress() { advanced.toggle() } } label: {
+                        HStack {
+                            Text("Avancé").font(Theme.body(13, .semibold))
+                            Spacer()
+                            Image(systemName: advanced ? "chevron.up" : "chevron.down")
+                        }
+                        .foregroundStyle(Theme.muted).padding(.horizontal, 16).frame(minHeight: 40).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .consoleTarget("set.globalPreset.advanced", layer: .settings) { advanced.toggle() }
+                    if advanced {
+                        Button { if focus.allowsDirectPress() { choose(.memory) } } label: {
+                            HStack {
+                                labels(.memory)
+                                Spacer()
+                                if selection == .memory { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent) }
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .consoleTarget("set.globalPreset.memory", layer: .settings) { choose(.memory) }
+                    }
                     Button { if focus.allowsDirectPress() { choose(.auto) } } label: {
                         Label(ConsoleStrings.resetPreset, systemImage: "arrow.counterclockwise")
                             .font(Theme.body(13, .semibold)).frame(maxWidth: .infinity, minHeight: 40)
@@ -1170,6 +1193,10 @@ private struct GlobalPresetCard: View {
                     .buttonStyle(.plain)
                     .consoleTarget("set.globalPreset.auto", layer: .settings, radius: 12) { choose(.auto) }
                 }
+            }
+            if selection == .framegen2x {
+                Text(verbatim: ConsoleStrings.framegenNote)
+                    .font(Theme.body(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Text(verbatim: failed ? ConsoleStrings.globalWriteFailed : ConsoleStrings.globalPresetNote)
                 .font(Theme.body(12)).foregroundStyle(failed ? Theme.warn : Theme.muted)
@@ -1193,6 +1220,7 @@ private struct GlobalPresetCard: View {
         if !failed {
             if focus.focusVisible { focus.focusedID = "set.globalPreset" }
             expanded = false
+            advanced = false
         }
     }
 }
