@@ -374,6 +374,47 @@ enum GameSettingsFile {
         return nil
     }
 
+    private static func heatKey(_ id: String) -> String { "game.heatUndo.v1.\(id.uppercased())" }
+
+    static func coolingMode(_ id: String) -> MergedSettings.CoolBoostMode {
+        MergedSettings.CoolBoostMode.read(coolboost: effective(id, "coolboost")?.value, qosMap: effective(id, "qos_map")?.value)
+    }
+
+    /// Commit the two mode rows and optional graphics changes in one atomic write.
+    /// Never guess the user's previous graphics values for an older installation.
+    static func setCooling(_ id: String, mode: MergedSettings.CoolBoostMode, heatEdits: [String: String]? = nil) -> Bool {
+        guard !id.isEmpty, var all = readRows(id) else { return false }
+        var previous = UserDefaults.standard.dictionary(forKey: heatKey(id)) as? [String: String] ?? [:]
+        if mode == .off {
+            all = ExplicitRowsLogic.undoHeat(all, previous: previous)
+            previous = [:]
+        } else if let heatEdits {
+            previous = [:]
+            for (key, value) in heatEdits {
+                previous[key] = all.first { $0.0 == key }?.1 ?? ""
+                all.removeAll { $0.0 == key }
+                all.append((key, value))
+            }
+        }
+        let plan = MergedSettings.CoolBoostMode.write(mode)
+        all.removeAll { $0.0 == "coolboost" || $0.0 == "qos_map" }
+        all.append(contentsOf: plan.set)
+        guard writeRows(id, all) else { return false }
+        UserDefaults.standard.set(previous, forKey: heatKey(id))
+        return true
+    }
+
+    /// Return to this title's default (not necessarily Standard). Keep language,
+    /// controls, save data and the separate collection of named profiles intact.
+    static func resetRuntimePreset(_ id: String) -> Bool {
+        guard !id.isEmpty, let all = readRows(id) else { return false }
+        let keys = ExplicitRowsLogic.resetKeys(all, known: Set(accepted.keys), legacyKeys: legacyKeys, kept: keptAcrossProfiles)
+        guard remove(id, keys: keys) else { return false }
+        UserDefaults.standard.removeObject(forKey: heatKey(id))
+        SessionHistory.setTrial(nil, titleID: id, documents: Engine.documents)
+        return true
+    }
+
     /// Removes rows from settings.tsv (a profile that covers them takes over), legacy names included.
     @discardableResult
     static func remove(_ id: String, keys: [String]) -> Bool {
@@ -398,6 +439,10 @@ enum GameSettingsFile {
             all[ci].1 = "balanced"
         }
         if let i = all.firstIndex(where: { $0.0 == key }) { all[i].1 = value } else { all.append((key, value)) }
+        return writeRows(id, all)
+    }
+
+    private static func writeRows(_ id: String, _ all: [(String, String)]) -> Bool {
         do {
             try FileManager.default.createDirectory(at: Engine.gameDir(id), withIntermediateDirectories: true)
             try all.map { "\($0.0)\t\($0.1)" }.joined(separator: "\n").appending("\n").write(to: url(id), atomically: true, encoding: .utf8)
@@ -495,6 +540,7 @@ enum GameSettingsFile {
             try FileManager.default.createDirectory(at: Engine.gameDir(id), withIntermediateDirectories: true)
             try (lines.joined(separator: "\n") + "\n").write(to: url(id), atomically: true, encoding: .utf8)
             invalidateRowsCache(id)
+            UserDefaults.standard.removeObject(forKey: heatKey(id))
             return true
         } catch {
             return false
@@ -525,8 +571,16 @@ enum GameSettingsFile {
             .union(presetRows(preset, for: id).keys)
         // « Standard » is the game's settings as they are, and sets no row of its own: the ones a custom profile or a hand left would stay behind « appliqué »
         if preset == "standard" { clearKeys.formUnion(allExplicitRows(id).keys) }
-        _ = remove(id, keys: Array(clearKeys))
-        return set(id, "DM_PRESET", preset)
+        guard !id.isEmpty, let all = readRows(id) else { return false }
+        let previous = UserDefaults.standard.dictionary(forKey: heatKey(id)) as? [String: String] ?? [:]
+        var next = ExplicitRowsLogic.undoHeat(all, previous: previous)
+        let aliases = clearKeys.compactMap { legacyKeys[$0] }
+        clearKeys.formUnion(aliases)
+        next.removeAll { clearKeys.contains($0.0) || $0.0 == "DM_PRESET" || $0.0 == "PRESET" }
+        next.append(("DM_PRESET", preset))
+        guard writeRows(id, next) else { return false }
+        UserDefaults.standard.removeObject(forKey: heatKey(id))
+        return true
     }
 
     static func presetDisplayName(_ key: String) -> String {
@@ -567,6 +621,7 @@ enum GameOptionGroup: String, CaseIterable, Identifiable {
 
 extension EnvironmentValues {
     @Entry var consoleGameOptions = false
+    @Entry var gameInputGate: ConsoleInputGate? = nil
     @Entry var consoleOptionGroup: GameOptionGroup? = nil
     @Entry fileprivate var gameSettingsRevision = 0
 }
@@ -586,6 +641,45 @@ private struct GameOptionTarget: ViewModifier {
     }
 }
 
+/// One control for the detail, quick profiles and in-game bar. Confirm inline so
+/// the gamepad never operates the underlying screen behind a system alert.
+struct ResetRuntimePresetButton: View {
+    let id: String
+    var request = 0
+    let onReset: (Bool) -> Void
+    @Environment(\.gameInputGate) private var gate
+    @State private var armedAt: Date?
+
+    var body: some View {
+        Button(action: press) {
+            Label(armedAt == nil ? ConsoleStrings.resetPreset : ConsoleStrings.confirmPreset,
+                  systemImage: armedAt == nil ? "arrow.counterclockwise" : "exclamationmark.circle")
+                .font(Theme.body(13, .semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(armedAt == nil ? Theme.text : Theme.warn)
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("game-reset-runtime-preset")
+        .modifier(GameOptionTarget(key: "profile.reset", action: press))
+        .onChange(of: request) { _, _ in press() }
+        .task(id: armedAt) {
+            guard armedAt != nil else { return }
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { armedAt = nil }
+        }
+    }
+
+    private func press() {
+        guard gate?.isSystemEcho != true, !id.isEmpty else { return }
+        guard let start = armedAt, Date().timeIntervalSince(start) < 5 else { armedAt = Date(); return }
+        guard Date().timeIntervalSince(start) > 0.25 else { return }
+        armedAt = nil
+        onReset(GameSettingsFile.resetRuntimePreset(id))
+    }
+}
+
 /// A segmented choice, in the app's own look: written to the game's settings.tsv (`id`, `key`), or bound to any value (`selection`).
 struct Segmented: View {
     let label: LocalizedStringKey
@@ -601,6 +695,7 @@ struct Segmented: View {
     private let binding: Binding<String>?
     @Environment(\.consoleGameOptions) private var gameOptions
     @Environment(\.gameSettingsRevision) private var revision
+    @Environment(\.gameInputGate) private var gate
     private let consoleID: String?
     @State private var value = ""
     @State private var isImplied = false
@@ -660,6 +755,7 @@ struct Segmented: View {
             HStack(spacing: 0) {
                 ForEach(options, id: \.0) { opt in
                     let select: () -> Void = {
+                        guard gate?.isSystemEcho != true else { return }
                         value = opt.0
                         fromProfile = false
                         isImplied = false
@@ -671,7 +767,8 @@ struct Segmented: View {
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(active == opt.0 ? gameOnAccent : Color.white.opacity(0.75))
                             .padding(.horizontal, 2)
-                            .frame(maxWidth: .infinity).frame(height: 36)
+                            .frame(maxWidth: .infinity).frame(height: 40)
+                            .contentShape(Rectangle())
                             .background(active == opt.0 ? gameAccent : Color.clear)
                     }
                     .buttonStyle(.plain)
@@ -932,6 +1029,8 @@ struct LanPeersField: View {
 /// « Profil rapide »: core built-in presets plus player-saved custom profiles.
 struct ProfilePicker: View {
     let id: String
+    @Environment(\.gameInputGate) private var gate
+    @State private var profileMessage: String?
     /// bumped after a choice: the rows of the card read their effective value again
     @Binding var refresh: Int
     @State private var value = ""
@@ -1010,6 +1109,7 @@ struct ProfilePicker: View {
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? gameAccent.opacity(0.14) : Theme.ground))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? gameAccent.opacity(0.7) : Theme.line))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("profile-\(p.key)")
@@ -1017,6 +1117,13 @@ struct ProfilePicker: View {
                 }
             }
 
+            ResetRuntimePresetButton(id: id) { ok in
+                if ok { refresh += 1 }
+                profileMessage = ok ? ConsoleStrings.presetRestored : ConsoleStrings.presetFailure
+            }
+            if let profileMessage {
+                Text(verbatim: profileMessage).font(Theme.body(12)).foregroundStyle(Theme.muted)
+            }
             HStack {
                 Text("Profils personnalisés").font(Theme.body(13, .medium)).foregroundStyle(Theme.muted)
                 Spacer()
@@ -1119,13 +1226,17 @@ struct ProfilePicker: View {
     }
 
     private func applyCustom(_ cp: CustomProfile) {
-        guard GameSettingsFile.applyCustomProfile(cp, to: id) else { return }
+        guard gate?.isSystemEcho != true else { return }
+        guard GameSettingsFile.applyCustomProfile(cp, to: id) else { profileMessage = ConsoleStrings.presetFailure; return }
+        profileMessage = nil
         value = cp.basePreset
         refresh += 1
     }
 
     private func applyBuiltIn(_ key: String) {
-        guard GameSettingsFile.applyBuiltInPreset(key, to: id) else { return }
+        guard gate?.isSystemEcho != true else { return }
+        guard GameSettingsFile.applyBuiltInPreset(key, to: id) else { profileMessage = ConsoleStrings.presetFailure; return }
+        profileMessage = nil
         value = key
         refresh += 1
     }
@@ -1702,17 +1813,10 @@ struct GameSettingsCard: View {
 
     private var coolBoostSelection: Binding<String> {
         Binding(
-            get: {
-                MergedSettings.CoolBoostMode.read(
-                    coolboost: GameSettingsFile.effective(id, "coolboost")?.value,
-                    qosMap: GameSettingsFile.effective(id, "qos_map")?.value
-                ).rawValue
-            },
+            get: { GameSettingsFile.coolingMode(id).rawValue },
             set: { raw in
                 guard let mode = MergedSettings.CoolBoostMode(rawValue: raw) else { return }
-                let plan = MergedSettings.CoolBoostMode.write(mode)
-                if !plan.remove.isEmpty { GameSettingsFile.remove(id, keys: plan.remove) }
-                for (k, v) in plan.set { GameSettingsFile.set(id, k, v) }
+                guard GameSettingsFile.setCooling(id, mode: mode) else { feedback = (ConsoleStrings.presetFailure, false); return }
                 refresh += 1
             }
         )

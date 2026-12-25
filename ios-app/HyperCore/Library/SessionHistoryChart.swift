@@ -5,6 +5,7 @@ import SwiftUI
 struct SessionHistoryChartCard: View {
     let record: SessionRecord?
     let accent: Color
+    let heatEnabled: Bool
     let onReduceHeat: (() -> Void)?
 
     var body: some View {
@@ -48,20 +49,27 @@ struct SessionHistoryChartCard: View {
                             .font(.system(size: 13, weight: .semibold))
                         Text("Réduire la chauffe")
                             .font(Theme.body(14, .semibold))
+                        Spacer()
+                        Text(heatEnabled ? "Activé" : "Désactivé").font(Theme.body(13, .semibold))
+                        Image(systemName: heatEnabled ? "checkmark.circle.fill" : "circle")
                     }
-                    .foregroundStyle(Theme.warn)
+                    .foregroundStyle(heatEnabled ? Theme.ok : Theme.muted)
+                    .padding(.horizontal, 14)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 40)
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
                     .background(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Theme.warn.opacity(0.14))
+                            .fill((heatEnabled ? Theme.ok : Theme.muted).opacity(0.12))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(Theme.warn.opacity(0.35), lineWidth: 1)
+                                    .strokeBorder(heatEnabled ? Theme.ok.opacity(0.45) : Theme.line, lineWidth: 1)
                             )
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(heatEnabled ? .isSelected : [])
+                .consoleTarget("gsh.heat", layer: .gameSheet, action: onReduceHeat)
             }
         }
         .padding(16)

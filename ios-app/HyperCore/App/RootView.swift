@@ -207,7 +207,7 @@ struct RootView: View {
             .animation(.smooth(duration: 0.24), value: consoleFocus.quickMenuOpen)
             .animation(.smooth(duration: 0.22), value: consoleFocus.choiceRequest != nil)
             .animation(.smooth(duration: 0.22), value: consoleFocus.buttonTestOpen)
-            .onConsoleAnyTouch { consoleFocus.noteTouch() }
+            .onConsoleAnyTouch(began: consoleFocus.touchBegan, ended: consoleFocus.touchEnded)
             .focusable()
             .focused($rootKeyFocus)
             .focusEffectDisabled()

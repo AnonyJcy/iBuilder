@@ -55,7 +55,7 @@ struct BuildView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     header(local: all.count - downloading.count - cloudOnly.count, cloud: downloading.count + cloudOnly.count)
                         .id("build.top")
-                    if consoleFocus.showsHints {
+                    if consoleFocus.showsHints || !consoleFocus.controllers.isEmpty {
                         ConsoleFormHints(shortcut: consoleFocus.focusedID?.hasPrefix("bld.ready.") == true ? Text(verbatim: ConsoleStrings.gameOptions) : Text("Ajouter un jeu"))
                     }
                     segmentedSwitcher(cloudCount: cloudOnly.count)

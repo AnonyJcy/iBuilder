@@ -69,6 +69,10 @@ enum ConsoleStrings {
     static var groups: String { pick(zh: "切换分组", hant: "切換群組", fr: "Sections", en: "Groups") }
     static var shortcuts: String { pick(zh: "设置快捷入口", hant: "設定捷徑", fr: "Accès rapide", en: "Quick settings") }
     static var focusPrimary: String { pick(zh: "定位主操作", hant: "定位主要操作", fr: "Action principale", en: "Focus action") }
+    static var resetPreset: String { pick(zh: "恢复默认", hant: "恢復預設", fr: "Profil par défaut", en: "Reset to default") }
+    static var confirmPreset: String { pick(zh: "再次按下，恢复默认预设", hant: "再按一次，恢復預設設定", fr: "Confirmer le profil par défaut", en: "Press again to reset this profile") }
+    static var presetRestored: String { pick(zh: "已恢复此游戏的默认运行预设，下次启动生效。", hant: "已恢復此遊戲的預設設定，下次啟動生效。", fr: "Profil par défaut rétabli pour le prochain lancement.", en: "Default profile restored for next launch.") }
+    static var presetFailure: String { pick(zh: "无法保存此游戏的运行设置，请检查可用空间。", hant: "無法儲存此遊戲的設定，請檢查可用空間。", fr: "Enregistrement impossible. Vérifie l’espace libre.", en: "Could not save game settings. Check available storage.") }
     static var details: String { pick(zh: "详情", hant: "詳情", fr: "Détails", en: "Details") }
     static var move: String { pick(zh: "移动焦点", hant: "移動焦點", fr: "Déplacer", en: "Move") }
 

@@ -238,6 +238,7 @@ struct RoundIconButton: View {
                     filled ? .regular.tint(Theme.accent).interactive() : .regular.interactive(),
                     in: Circle()
                 )
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

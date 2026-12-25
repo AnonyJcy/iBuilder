@@ -122,11 +122,12 @@ struct ConsoleFocusTarget: Equatable {
     let id: String
     let frame: CGRect
     let activate: () -> Void
-    private let generation = UUID()
+    fileprivate let generation: UUID
 
-    init(id: String, frame: CGRect, activate: @escaping () -> Void) {
+    init(id: String, frame: CGRect, generation: UUID = UUID(), activate: @escaping () -> Void) {
         self.id = id
         self.frame = frame
+        self.generation = generation
         self.activate = activate
     }
 
@@ -146,7 +147,15 @@ final class ConsoleFocusTargetBuffer {
         byLayer[layer] = dict
     }
 
-    func remove(id: String, layer: ConsoleFocusLayer) {
+    // A new view can register the same ID before the previous one finishes
+    // disappearing. Neither late geometry nor teardown may replace the new target.
+    func update(_ target: ConsoleFocusTarget, layer: ConsoleFocusLayer) {
+        guard byLayer[layer]?[target.id]?.generation == target.generation else { return }
+        byLayer[layer]?[target.id] = target
+    }
+
+    func remove(id: String, layer: ConsoleFocusLayer, generation: UUID) {
+        guard byLayer[layer]?[id]?.generation == generation else { return }
         byLayer[layer]?[id] = nil
     }
 
@@ -360,6 +369,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
         cancelButtonTestHold()
         adapter.onSnapshot = nil
         adapter.stop()
+        gate.releaseAll()
     }
 
     // MARK: Layer Stack & Focus Memory
@@ -464,17 +474,32 @@ final class ConsoleFocusCoordinator: ObservableObject {
 
     // MARK: Touch & Echo Gate
 
-    func noteTouch() {
-        gate.touch()
-        if device != .touch { device = .touch }
-        if focusVisible { focusVisible = false }
+    private var touchModePending = false
+    private var touchIsLatest = false
+
+    func touchBegan() {
+        touchIsLatest = true
+        touchModePending = false
+        gate.touch() // release the echo guard before the first real tap, without publishing a layout change
+    }
+
+    func touchEnded() {
+        guard touchIsLatest, !touchModePending, device != .touch || focusVisible else { return }
+        touchModePending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.touchModePending else { return }
+            self.touchModePending = false
+            guard !self.gate.isSystemEcho else { return }
+            if self.device != .touch { self.device = .touch }
+            if self.focusVisible { self.focusVisible = false }
+        }
     }
 
     /// Returns true if a view button action is allowed to proceed (blocks UIKit's synthetic echo of controller `A`).
     func allowsDirectPress() -> Bool {
         if gate.handling { return true }
         if gate.isSystemEcho { return false }
-        noteTouch()
+        touchEnded()
         return true
     }
 
@@ -484,6 +509,8 @@ final class ConsoleFocusCoordinator: ObservableObject {
         // SwiftUI can deliver the same physical press as Return/Escape after GameController.
         // Check before `handling` is set, otherwise the echo gate always allows it.
         if source == .keyboard, gate.isSystemEcho { return }
+        touchIsLatest = false
+        touchModePending = false
         gate.handling = true
         defer { gate.handling = false }
 
@@ -516,6 +543,15 @@ final class ConsoleFocusCoordinator: ObservableObject {
             return
         }
 
+        // Repair stale focus before routing this same direction to the active view.
+        // Never forward confirmation to an unseen replacement control.
+        let navigates = ConsolePadMapper.isDirection(action) || action == .activate
+        let live = navigates ? buffer.targets(for: activeLayers) : []
+        if !live.isEmpty, !live.contains(where: { $0.id == focusedID }) {
+            let preferred = defaultTarget(for: topOverlayLayer ?? activeTabLayer)
+            focusedID = live.first { $0.id == preferred }?.id ?? live.first?.id
+            if action == .activate { return }
+        }
         if topOverlayLayer == .gameSheet, onGameInput?(action) == true { return }
         if action == .groupPrev || action == .groupNext {
             guard topOverlayLayer == nil else { return }
@@ -560,8 +596,6 @@ final class ConsoleFocusCoordinator: ObservableObject {
             return
         }
 
-        let live = buffer.targets(for: activeLayers)
-
         // Special Cover Flow horizontal rule (exact S2Arm behavior): while focused on the center cover,
         // left/right steps the 3D carousel directly instead of jumping off to a chrome button.
         if (action == .left || action == .right),
@@ -573,12 +607,6 @@ final class ConsoleFocusCoordinator: ObservableObject {
         }
 
         guard !live.isEmpty else { return }
-
-        if focusedID == nil || !live.contains(where: { $0.id == focusedID }) {
-            focusedID = defaultTarget(for: topOverlayLayer ?? activeTabLayer) ?? live.first?.id
-            // A disappearing transfer or disabled control must not activate its replacement.
-            return
-        }
 
         switch action {
         case .activate:
@@ -700,9 +728,11 @@ private struct ConsoleTargetModifier: ViewModifier {
     let radius: CGFloat
     let action: () -> Void
     @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
+    @State private var generation = UUID()
 
     func body(content: Content) -> some View {
         let isFocused = enabled && coordinator.focusVisible && coordinator.focusedID == id && coordinator.activeLayers.contains(layer)
+        let owner = generation
         content
             .overlay {
                 if isFocused {
@@ -720,13 +750,13 @@ private struct ConsoleTargetModifier: ViewModifier {
                         let frame = geo.frame(in: .named("consoleShell"))
                         Color.clear
                             .onAppear {
-                                coordinator.buffer.set(ConsoleFocusTarget(id: id, frame: frame, activate: action), layer: layer)
+                                coordinator.buffer.set(ConsoleFocusTarget(id: id, frame: frame, generation: owner, activate: action), layer: layer)
                             }
                             .onChange(of: frame) { _, newFrame in
-                                coordinator.buffer.set(ConsoleFocusTarget(id: id, frame: newFrame, activate: action), layer: layer)
+                                coordinator.buffer.update(ConsoleFocusTarget(id: id, frame: newFrame, generation: owner, activate: action), layer: layer)
                             }
                             .onDisappear {
-                                coordinator.buffer.remove(id: id, layer: layer)
+                                coordinator.buffer.remove(id: id, layer: layer, generation: owner)
                             }
                     }
                 }
@@ -764,7 +794,7 @@ private struct ConsoleSheetHostModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .coordinateSpace(name: "consoleShell")
-            .onConsoleAnyTouch { coordinator.noteTouch() }
+            .onConsoleAnyTouch(began: coordinator.touchBegan, ended: coordinator.touchEnded)
             .focusable()
             .focused($sheetKeyFocus)
             .focusEffectDisabled()
@@ -803,7 +833,8 @@ struct ConsoleButtonGlyph: View {
     @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
 
     var body: some View {
-        let dev = overrideDevice ?? coordinator.device
+        let connected = coordinator.controllers.first.map { ConsoleInputDevice.controller($0.family) }
+        let dev = overrideDevice ?? (coordinator.isTouchMode ? connected ?? .touch : coordinator.device)
         Group {
             switch dev {
             case .controller(.playStation):

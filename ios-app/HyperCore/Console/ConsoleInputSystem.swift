@@ -227,6 +227,14 @@ struct SystemEchoWindow: Equatable {
         touchAt = time
     }
 
+    // A suspended input adapter cannot deliver the corresponding button-up.
+    // Keep the normal release guard, not the 30-second held-button guard.
+    mutating func releaseAll(at time: TimeInterval) {
+        guard held > 0 else { return }
+        held = 0
+        controllerAt = time
+    }
+
     func isEcho(at now: TimeInterval) -> Bool {
         guard let controllerAt else { return false }
         let elapsed = now - controllerAt
@@ -262,6 +270,10 @@ final class ConsoleInputGate {
         window.touch(at: clock())
     }
 
+    func releaseAll() {
+        window.releaseAll(at: clock())
+    }
+
     var isSystemEcho: Bool {
         !handling && window.isEcho(at: clock())
     }
@@ -269,10 +281,11 @@ final class ConsoleInputGate {
 
 // MARK: - Zero-Interference Window Touch Probe (ported from S2Arm TouchProbe.swift)
 
-/// Detects every finger touch-down anywhere in the window without consuming or delaying any gesture.
-/// Immediately fails after reporting `touched()`, so SwiftUI scrolling, drags, taps, and menus stay untouched.
+/// Passive only: record real contact immediately, but leave SwiftUI's hit-tested
+/// hierarchy unchanged until UIKit has finished delivering the gesture.
 struct ConsoleTouchProbe: UIViewRepresentable {
-    let touched: () -> Void
+    let began: () -> Void
+    let ended: () -> Void
 
     final class Anchor: UIView {
         let probe = Probe()
@@ -292,13 +305,15 @@ struct ConsoleTouchProbe: UIViewRepresentable {
     }
 
     final class Probe: UIGestureRecognizer {
-        var touched: () -> Void = {}
+        var began: () -> Void = {}
+        var ended: () -> Void = {}
 
         override init(target: Any?, action: Selector?) {
             super.init(target: target, action: action)
             cancelsTouchesInView = false
             delaysTouchesBegan = false
             delaysTouchesEnded = false
+            allowedTouchTypes = [UITouch.TouchType.direct, .pencil, .indirectPointer].map { NSNumber(value: $0.rawValue) }
         }
 
         convenience init() {
@@ -306,7 +321,17 @@ struct ConsoleTouchProbe: UIViewRepresentable {
         }
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-            touched()
+            began()
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+            guard numberOfTouches <= touches.count else { return }
+            ended()
+            state = .failed
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+            ended()
             state = .failed
         }
 
@@ -317,12 +342,14 @@ struct ConsoleTouchProbe: UIViewRepresentable {
     func makeUIView(context: Context) -> Anchor {
         let view = Anchor()
         view.isUserInteractionEnabled = false
-        view.probe.touched = touched
+        view.probe.began = began
+        view.probe.ended = ended
         return view
     }
 
     func updateUIView(_ view: Anchor, context: Context) {
-        view.probe.touched = touched
+        view.probe.began = began
+        view.probe.ended = ended
     }
 
     static func dismantleUIView(_ view: Anchor, coordinator: ()) {
@@ -331,9 +358,9 @@ struct ConsoleTouchProbe: UIViewRepresentable {
 }
 
 extension View {
-    func onConsoleAnyTouch(_ touched: @escaping () -> Void) -> some View {
+    func onConsoleAnyTouch(began: @escaping () -> Void, ended: @escaping () -> Void) -> some View {
         background(
-            ConsoleTouchProbe(touched: touched)
+            ConsoleTouchProbe(began: began, ended: ended)
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
         )
@@ -375,6 +402,8 @@ final class ConsoleGamepadAdapter {
                 DispatchQueue.main.async {
                     guard let self, self.isRunning else { return }
                     if let id {
+                        let released = self.mapper.changes(controller: id, state: ConsolePadState()).released
+                        for action in released { self.onRelease(action, .controller(.neutral)) }
                         self.mapper.reset(controller: id)
                         if self.repeating?.controller == id { self.stopRepeat() }
                     }

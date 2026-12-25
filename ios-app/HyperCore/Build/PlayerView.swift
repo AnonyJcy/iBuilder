@@ -247,7 +247,7 @@ struct PlayerView: View {
                     hasLiveShaders: ExportedGame.translates,
                     hasPadLayouts: !InGameLiveBridge.offeredPadLayouts().isEmpty,
                     hasGameID: !(gameID ?? "").isEmpty,
-                    presetCount: 4,
+                    presetCount: 5,
                     showApplyAndQuit: !ExportedGame.isPlayer && !hasFailure && !(gameID ?? "").isEmpty
                 )
             }
@@ -638,6 +638,7 @@ private struct PlayerGameBarOverlay: View {
     @State private var padLayout = 0
     @State private var offeredLayouts: [Int] = []
     @State private var activePreset = ""
+    @State private var resetRequest = 0
     @State private var customProfiles: [CustomProfile] = []
     @State private var toast: String? = nil
     /// the game has a guide to show (read once when the bar opens)
@@ -1151,33 +1152,40 @@ private struct PlayerGameBarOverlay: View {
                         let (key, label) = opt
                         let on = cur == key
                         Button {
-                            _ = GameSettingsFile.applyBuiltInPreset(key, to: gid)
+                            guard GameSettingsFile.applyBuiltInPreset(key, to: gid) else { toast = ConsoleStrings.presetFailure; return }
                             activePreset = key
                             toast = String(localized: "Profil \(label) enregistré pour le prochain lancement.")
                         } label: {
                             Text(label)
                                 .font(Theme.display(11, .bold))
                                 .foregroundStyle(on ? Theme.onAccent : Theme.text)
-                                .frame(maxWidth: .infinity).frame(height: 30)
+                                .frame(maxWidth: .infinity).frame(height: 40)
+                                .contentShape(Rectangle())
                                 .background(Capsule().fill(on ? Theme.accent : Theme.raised))
                                 .overlay(focusRing(for: .preset(idx), capsule: true))
                         }
                         .buttonStyle(.plain)
                     }
                 }
+                ResetRuntimePresetButton(id: gid, request: resetRequest) { ok in
+                    if ok { activePreset = GameSettingsFile.preset(gid) }
+                    toast = ok ? ConsoleStrings.presetRestored : ConsoleStrings.presetFailure
+                }
+                .overlay(focusRing(for: .preset(4)))
                 if !customProfiles.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
                             ForEach(customProfiles) { cp in
                                 Button {
-                                    _ = GameSettingsFile.applyCustomProfile(cp, to: gid)
+                                    guard GameSettingsFile.applyCustomProfile(cp, to: gid) else { toast = ConsoleStrings.presetFailure; return }
                                     activePreset = cp.basePreset
                                     toast = String(localized: "Profil « \(cp.name) » appliqué.")
                                 } label: {
                                     Text(cp.name)
                                         .font(Theme.body(11, .semibold))
                                         .foregroundStyle(Theme.text)
-                                        .padding(.horizontal, 10).frame(height: 28)
+                                        .padding(.horizontal, 10).frame(height: 40)
+                                        .contentShape(Rectangle())
                                         .background(Capsule().fill(Theme.raised))
                                 }
                                 .buttonStyle(.plain)
@@ -1189,7 +1197,7 @@ private struct PlayerGameBarOverlay: View {
                 if let toast {
                     Text(toast)
                         .font(Theme.body(11))
-                        .foregroundStyle(Theme.ok)
+                        .foregroundStyle(toast == ConsoleStrings.presetFailure ? Theme.error : Theme.ok)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -1257,7 +1265,7 @@ private struct PlayerGameBarOverlay: View {
             hasLiveShaders: ExportedGame.translates,
             hasPadLayouts: !offeredLayouts.isEmpty,
             hasGameID: !(gameID ?? "").isEmpty,
-            presetCount: 4,
+            presetCount: 5,
             showApplyAndQuit: showApplyAndQuit
         )
         let active = gamepad.state.isOpen && gamepad.state.focusedItem(caps: caps) == item
@@ -1269,6 +1277,8 @@ private struct PlayerGameBarOverlay: View {
                     .strokeBorder(active ? Theme.accent : Color.clear, lineWidth: 2)
             }
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func syncGamepadTab() {
@@ -1343,9 +1353,10 @@ private struct PlayerGameBarOverlay: View {
             onSaveCheckpoint()
         case .selectPreset(let idx):
             guard let gid = gameID, !gid.isEmpty else { return }
+            if idx == 4 { resetRequest &+= 1; return }
             let keys = ["coolboost", GameSettingsFile.autoTuneAllows40(gid) ? "quality_40" : "standard", "turbo_fps", "memory"]
             guard keys.indices.contains(idx) else { return }
-            _ = GameSettingsFile.applyBuiltInPreset(keys[idx], to: gid)
+            guard GameSettingsFile.applyBuiltInPreset(keys[idx], to: gid) else { toast = ConsoleStrings.presetFailure; return }
             activePreset = keys[idx]
             toast = String(localized: "Profil enregistré pour le prochain lancement.")
         case .applyAndQuit:

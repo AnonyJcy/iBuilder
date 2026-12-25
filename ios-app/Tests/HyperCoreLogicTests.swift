@@ -6622,7 +6622,8 @@ private func testEveryGameSettingRowIsUsable() {
     check(!card.contains("Lissage de résolution"), "the GPU memory batches are not called a resolution")
 
     let preset = hyperCoreSourceSlice("Library/GameSettingsCard.swift", from: "static func applyBuiltInPreset(", to: "static func presetDisplayName(")
-    checkOrder(preset, "if preset == \"standard\" { clearKeys.formUnion(allExplicitRows(id).keys) }", "remove(id, keys:", "« Standard » takes the leftover rows away")
+    checkOrder(preset, "if preset == \"standard\" { clearKeys.formUnion(allExplicitRows(id).keys) }", "next.removeAll { clearKeys.contains", "« Standard » takes the leftover rows away")
+    checkOrder(preset, "next.removeAll { clearKeys.contains", "writeRows(id, next)", "preset replacement is one commit")
     let effective = hyperCoreSourceSlice("Library/GameSettingsCard.swift", from: "static func effective(_ id: String, _ key: String)", to: "static func remove(")
     checkOrder(effective, "if key == \"render_scale\", value(id, key) == nil, value(id, \"upscaler\") != nil { return nil }", "presetRows(preset(id), for: id)[key]",
                "an explicit MetalFX choice hides the profile's 3D size, as in the core")
@@ -6911,6 +6912,20 @@ private func testBuildScreensAndGamePageC2() {
     checkEqual(ExplicitRowsLogic.rows([("DM_PRESET", "memory"), ("DM_USER", "2"), ("audio_mute", "1"), ("fps", "40")], legacyKeys: legacy, kept: kept), ["fps": "40"], "« Standard » does not take `DM_USER` for a profile's row")
     checkEqual(ExplicitRowsLogic.rows([("live_shaders", "skip"), ("DM_LIVE_SHADERS", "wait")], legacyKeys: legacy, kept: kept), ["DM_LIVE_SHADERS": "skip"], "an older name is brought to the current one, the first row wins")
     check(hyperCoreSource("HyperCore/Library/GameSettingsCard.swift").contains("ExplicitRowsLogic.rows(rows(id), legacyKeys: legacyKeys, kept: keptAcrossProfiles)"), "the sheet's rows go through it")
+    do {
+        let edits = ExplicitRowsLogic.heatEdits(shadows: true, trilinear: false)
+        checkEqual(edits, ["skip_shadows": "rate2"], "heat shortcut skips unsupported options")
+        let heat = [("skip_shadows", "rate2"), ("no_trilinear", "1"), ("fps", "60"), ("DM_USER", "3")]
+        let prior = ["skip_shadows": "rate3", "no_trilinear": ""]
+        let restored = ExplicitRowsLogic.undoHeat(heat, previous: prior)
+        checkEqual(Dictionary(uniqueKeysWithValues: restored), ["skip_shadows": "rate3", "fps": "60", "DM_USER": "3"], "restore explicit graphics and remove only temporary overrides")
+        let manual = [("skip_shadows", "1"), ("no_trilinear", "0")]
+        checkEqual(Dictionary(uniqueKeysWithValues: ExplicitRowsLogic.undoHeat(manual, previous: prior)), Dictionary(uniqueKeysWithValues: manual), "manual edits made after reducing heat win")
+        checkEqual(ExplicitRowsLogic.undoHeat(heat, previous: [:]).count, heat.count, "no fabricated old values on upgrade")
+        let mixed = heat + [("PRESET", "memory"), ("unknown", "x"), ("audio_mute", "1"), ("coolboost", "balanced")]
+        let reset = ExplicitRowsLogic.resetKeys(mixed, known: ["fps", "user", "audio_mute", "coolboost", "skip_shadows", "no_trilinear"], legacyKeys: legacy, kept: kept)
+        checkEqual(Set(reset), ["PRESET", "DM_PRESET", "fps", "coolboost", "skip_shadows", "no_trilinear"], "reset spares user, audio and unknown host rows")
+    }
 
     // 4.7: the app's list is the core's
     let core = (try? String(contentsOf: crates.appendingPathComponent("ibuilder-pipeline/src/settings.rs"), encoding: .utf8)) ?? ""

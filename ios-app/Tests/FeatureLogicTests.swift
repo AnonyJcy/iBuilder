@@ -392,7 +392,7 @@ private func testOverlayGamepadNavigation() {
         hasSharpness: true,
         hasPadLayouts: true,
         hasGameID: true,
-        presetCount: 4,
+        presetCount: 5,
         showApplyAndQuit: true
     )
 
@@ -423,6 +423,9 @@ private func testOverlayGamepadNavigation() {
 
     // Navigate to Apply & Quit.
     for _ in 0..<5 { _ = st.handle(.down, caps: caps) }
+    fcheckEqual(st.focusedItem(caps: caps), .preset(4), "fifth profile control is reset, not quit")
+    fcheckEqual(st.handle(.confirm, caps: caps), .selectPreset(4), "reset delivers a confirmation request")
+    _ = st.handle(.down, caps: caps)
     fcheckEqual(st.focusedItem(caps: caps), .applyAndQuit, "down reaches applyAndQuit")
     fcheckEqual(st.handle(.confirm, caps: caps), .applyAndQuit, "A triggers applyAndQuit")
 

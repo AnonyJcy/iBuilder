@@ -226,6 +226,7 @@ struct GameSheet: View {
             .preferredColorScheme(.dark)
             .environment(\.gameAccent, palette.bright)
             .environment(\.gameOnAccent, palette.onAccent)
+            .environment(\.gameInputGate, consoleFocus.gate)
             .interactiveDismissDisabled(consoleFocus.focusVisible)
             .onDisappear { consoleFocus.onGameInput = nil }
             .consoleSheetHost(layer: .gameSheet, onClose: { dismiss() })
@@ -673,6 +674,7 @@ struct GameSheet: View {
             } label: {
                 Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: 44, height: 44).glassEffect(.regular.interactive(), in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain).padding(12)
             .focusable(false) // B/Escape closes the detail, A never targets this button.
@@ -684,6 +686,7 @@ struct GameSheet: View {
                     .foregroundStyle(isFav ? Theme.warn : .white)
                     .frame(width: 44, height: 44)
                     .glassEffect(isFav ? .regular.tint(Theme.warn.opacity(0.28)).interactive() : .regular.interactive(), in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain).padding(12)
             .accessibilityLabel(isFav ? "Retirer des favoris" : "Épingler aux favoris")
@@ -714,6 +717,7 @@ struct GameSheet: View {
                                         .glassEffectID("sheetTabLens", in: sheetTabGlassNS)
                                 }
                             }
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(active ? .isSelected : [])
@@ -773,20 +777,19 @@ struct GameSheet: View {
             )
         }?.id
 
+        let cooling = id.isEmpty ? MergedSettings.CoolBoostMode.off : GameSettingsFile.coolingMode(id)
         SessionHistoryChartCard(
             record: sessionRecord,
             accent: palette.primary,
-            onReduceHeat: id.isEmpty ? nil : {
-                GameSettingsFile.set(id, "coolboost", "balanced")
-                var applied = ["CoolBoost"]   // only what this game has
-                if gfxFeatures.shadows { GameSettingsFile.set(id, "skip_shadows", "rate2"); applied.append(String(localized: "Ombres 1/2")) }
-                if gfxFeatures.trilinear { GameSettingsFile.set(id, "no_trilinear", "1"); applied.append(String(localized: "Bilinéaire")) }
-                tick += 1
-                feedback = (String(localized: "Réglages anti-chauffe appliqués : \(applied.formatted(.list(type: .and, width: .narrow)))."), true)
-            }
+            heatEnabled: cooling != .off,
+            onReduceHeat: id.isEmpty ? nil : { toggleCooling(includeGraphics: true) }
         )
 
         if !id.isEmpty {
+            ResetRuntimePresetButton(id: id) { ok in
+                if ok { tick += 1 }
+                feedback = (ok ? ConsoleStrings.presetRestored : ConsoleStrings.presetFailure, ok)
+            }.environment(\.consoleGameOptions, true)
             // Quick profile pills (with long-press delete on custom profiles)
             presetStrip {
                 HStack(spacing: 8) {
@@ -799,7 +802,8 @@ struct GameSheet: View {
                     ] + (GameSettingsFile.supports40(id) ? [("quality_40", String(localized: "Fluide 40"))] : []), id: \.0) { key, title in
                         let on = matchedCustomID == nil && activePreset == key
                         let apply: () -> Void = {
-                            GameSettingsFile.applyBuiltInPreset(key, to: id)
+                            guard GameSettingsFile.applyBuiltInPreset(key, to: id) else { feedback = (ConsoleStrings.presetFailure, false); return }
+                            feedback = nil
                             tick += 1
                         }
                         Button { if consoleFocus.allowsDirectPress() { apply() } } label: {
@@ -808,6 +812,7 @@ struct GameSheet: View {
                                 .foregroundStyle(on ? palette.onPrimary : Theme.text)
                                 .padding(.horizontal, 12).padding(.vertical, 7)
                                 .background(Capsule().fill(on ? palette.primary : Theme.surface))
+                                .frame(minHeight: 44).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .consoleTarget("gsh.preset.builtin.\(key)", layer: .gameSheet, radius: 15, action: apply)
@@ -815,7 +820,8 @@ struct GameSheet: View {
                     ForEach(customProfiles) { cp in
                         let on = matchedCustomID == cp.id
                         let apply: () -> Void = {
-                            GameSettingsFile.applyCustomProfile(cp, to: id)
+                            guard GameSettingsFile.applyCustomProfile(cp, to: id) else { feedback = (ConsoleStrings.presetFailure, false); return }
+                            feedback = nil
                             tick += 1
                         }
                         Button { if consoleFocus.allowsDirectPress() { apply() } } label: {
@@ -824,6 +830,7 @@ struct GameSheet: View {
                                 .foregroundStyle(on ? palette.onPrimary : Theme.text)
                                 .padding(.horizontal, 12).padding(.vertical, 7)
                                 .background(Capsule().fill(on ? palette.primary : Theme.raised))
+                                .frame(minHeight: 44).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .consoleTarget("gsh.preset.custom.\(cp.id)", layer: .gameSheet, radius: 15, action: apply)
@@ -867,7 +874,6 @@ struct GameSheet: View {
             let shVal = rows["skip_shadows"] ?? "0"
             let biOn = (rows["no_trilinear"] ?? "0") == "1"
             let acVal = rows["aniso_cap"] ?? "auto"
-            let cbVal = rows["coolboost"] ?? "off"
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 if gfxFeatures.shadows || shVal != "0" {
@@ -918,16 +924,12 @@ struct GameSheet: View {
                 tactileTile(
                     key: "coolboost", fallback: "off",
                     title: "CoolBoost",
-                    state: (cbVal == "off" || cbVal == "0") ? String(localized: "Non") : cbVal == "max" ? String(localized: "Max") : String(localized: "Équilibré"),
+                    state: cooling == .off ? String(localized: "Non") : cooling == .max ? String(localized: "Max") : cooling == .qos ? "QoS" : String(localized: "Équilibré"),
                     impact: String(localized: "Chauffe −15 %"),
                     symbol: "snowflake",
-                    active: cbVal != "off" && cbVal != "0",
+                    active: cooling != .off,
                     tint: Theme.ok
-                ) { cbVal in
-                    let next = (cbVal == "off" || cbVal == "0") ? "balanced" : cbVal == "balanced" ? "max" : "off"
-                    GameSettingsFile.set(id, "coolboost", next)
-                    tick += 1
-                }
+                ) { _ in toggleCooling(includeGraphics: false) }
             }
 
             if !captures.isEmpty {
@@ -979,6 +981,19 @@ struct GameSheet: View {
         .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(Theme.surface))
     }
 
+    private func toggleCooling(includeGraphics: Bool) {
+        guard consoleFocus.allowsDirectPress(), !id.isEmpty else { return }
+        // Registered targets can outlive a redraw. Always toggle the current disk value.
+        let enable = GameSettingsFile.coolingMode(id) == .off
+        let edits = enable && includeGraphics ? ExplicitRowsLogic.heatEdits(shadows: gfxFeatures.shadows, trilinear: gfxFeatures.trilinear) : nil
+        guard GameSettingsFile.setCooling(id, mode: enable ? .balanced : .off, heatEdits: edits) else {
+            feedback = (ConsoleStrings.presetFailure, false)
+            return
+        }
+        feedback = nil
+        tick += 1
+    }
+
     private func tactileTile(
         key: String,
         fallback: String = "0",
@@ -1026,6 +1041,7 @@ struct GameSheet: View {
                             .strokeBorder(active ? tint.opacity(0.5) : Theme.line, lineWidth: 1)
                     )
             )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .consoleTarget("gsh.tune.\(key)", layer: .gameSheet, radius: 16, action: action)

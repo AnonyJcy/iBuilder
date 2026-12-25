@@ -76,7 +76,7 @@ struct SettingsHome: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Réglages").font(Theme.display(28, .bold)).foregroundStyle(Theme.text)
                         .id("settings.top")
-                    if consoleFocus.showsHints {
+                    if consoleFocus.showsHints || !consoleFocus.controllers.isEmpty {
                         AnyView(ConsoleFormHints(shortcut: Text("Cadence de build")))
                     }
                     if SigningInspector.current.hasMismatch || SigningInspector.current.isWildcard {
