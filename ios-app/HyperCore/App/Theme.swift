@@ -1,5 +1,6 @@
 import SwiftUI
 import ImageIO
+import UIKit
 
 /// The palette of the app iBuilderRust ships, as its final theme draws it (`GameAppTheme.cs` after the
 /// redesign patches 0062 / 0080-0082 of that repository): a warm black ground, cards one step lighter,
@@ -383,7 +384,6 @@ struct Hairline: View {
 struct InfoHintButton: View {
     let title: Text
     let message: Text
-    @State private var open = false
 
     init(title: LocalizedStringKey, message: LocalizedStringKey) {
         self.title = Text(title)
@@ -408,7 +408,7 @@ struct InfoHintButton: View {
 
     var body: some View {
         Button {
-            open.toggle()
+            InfoHintPresenter.present(title: title, message: message, accent: gameAccent, onAccent: gameOnAccent)
         } label: {
             Image(systemName: "info.circle")
                 .font(.system(size: 13, weight: .semibold))
@@ -417,49 +417,81 @@ struct InfoHintButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .sheet(isPresented: $open) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    Image(systemName: "info.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(gameAccent)
-                    title
-                        .font(Theme.display(16, .bold))
-                        .foregroundStyle(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    Button { open = false } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .bold))
-                            .frame(width: 24, height: 24)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Fermer")
-                }
+    }
+}
 
-                ScrollView {
-                    message
-                        .font(Theme.body(14))
-                        .foregroundStyle(Theme.text.opacity(0.88))
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .scrollIndicators(.hidden)
+@MainActor
+private enum InfoHintPresenter {
+    private final class DismissBox { weak var vc: UIViewController? }
 
-                CapsuleButton(title: "Compris", height: 42, font: 14) {
-                    open = false
-                }
+    static func present(title: Text, message: Text, accent: Color, onAccent: Color) {
+        TopPresenter.presentWhenReady { _ in
+            let box = DismissBox()
+            let content = InfoHintSheet(title: title, message: message, accent: accent, onAccent: onAccent) {
+                box.vc?.dismiss(animated: true)
             }
-            .padding(20)
-            .background(Theme.sheet.ignoresSafeArea())
-            .preferredColorScheme(.dark)
-            .environment(\.gameAccent, gameAccent)
-            .environment(\.gameOnAccent, gameOnAccent)
-            .presentationDetents([.fraction(0.36), .medium])
-            .presentationDragIndicator(.visible)
+            let vc = UIHostingController(rootView: content)
+            box.vc = vc
+            vc.overrideUserInterfaceStyle = .dark
+            vc.view.backgroundColor = UIColor(Theme.sheet)
+            vc.modalPresentationStyle = .pageSheet
+            if let sp = vc.sheetPresentationController {
+                sp.detents = [
+                    .custom(identifier: .init("infoHint")) { ctx in max(240, ctx.maximumDetentValue * 0.36) },
+                    .medium(),
+                ]
+                sp.prefersGrabberVisible = true
+            }
+            return vc
         }
+    }
+}
+
+private struct InfoHintSheet: View {
+    let title: Text
+    let message: Text
+    let accent: Color
+    let onAccent: Color
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "info.circle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(accent)
+                title
+                    .font(Theme.display(16, .bold))
+                    .foregroundStyle(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .accessibilityLabel("Fermer")
+            }
+
+            ScrollView {
+                message
+                    .font(Theme.body(14))
+                    .foregroundStyle(Theme.text.opacity(0.88))
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.hidden)
+
+            CapsuleButton(title: "Compris", height: 42, font: 14, action: close)
+        }
+        .padding(20)
+        .background(Theme.sheet.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .environment(\.gameAccent, accent)
+        .environment(\.gameOnAccent, onAccent)
     }
 }
 

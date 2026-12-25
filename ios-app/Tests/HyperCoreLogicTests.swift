@@ -6914,6 +6914,8 @@ private func testBuildScreensAndGamePageC2() {
 
     checkEqual(GlobalGamePreset(setting: nil).resolved(for: "0100000000000000"), "standard", "no global overrides on upgrade")
     checkEqual(GlobalGamePreset(setting: "invalid").resolved(for: "0400486024DEC000"), "memory", "smart fallback preserves low-memory default")
+    checkEqual(GlobalGamePreset(setting: "quality").resolved(for: "0100000000000000"), "quality", "optional high-quality global preset")
+    checkEqual(GlobalGamePreset(setting: "performance").resolved(for: "0100000000000000"), "performance", "optional high-fps global preset")
     for mode in GlobalGamePreset.allCases where mode != .auto {
         checkEqual(mode.resolved(for: "0400486024DEC000"), mode.rawValue, "chosen global mode applies to every title")
         checkEqual(mode.resolved(for: "0100000000000000"), mode.rawValue, "no title-specific global profile")

@@ -611,6 +611,7 @@ struct ConsoleCoverFlowDeck: View {
     @State private var deckMomentumVelocity: CGFloat = 0
     @State private var deckDriver = ConsoleDeckMomentumDriver()
     @State private var deckTapAdjudicatedAt = Date.distantPast
+    @State private var coverTargetGeneration = UUID()
 
     private var selectedIndex: Int {
         items.firstIndex { $0.id == selectedID } ?? 0
@@ -683,34 +684,9 @@ struct ConsoleCoverFlowDeck: View {
             }
         }
         .background {
-            if chosen {
-                GeometryReader { geo in
-                    let frame = geo.frame(in: .named("consoleShell"))
-                    Color.clear
-                        .onAppear {
-                            coordinator.buffer.set(
-                                ConsoleFocusTarget(id: "lib.cover", frame: frame) {
-                                    onPrimary(item)
-                                },
-                                layer: .library
-                            )
-                        }
-                        .onChange(of: frame) { _, newFrame in
-                            coordinator.buffer.set(
-                                ConsoleFocusTarget(id: "lib.cover", frame: newFrame) {
-                                    onPrimary(item)
-                                },
-                                layer: .library
-                            )
-                        }
-                        .onChange(of: item.id) { _, _ in
-                            coordinator.buffer.set(
-                                ConsoleFocusTarget(id: "lib.cover", frame: geo.frame(in: .named("consoleShell"))) {
-                                    onPrimary(item)
-                                },
-                                layer: .library
-                            )
-                        }
+            if chosen && coordinator.needsSpatialTargets {
+                ConsoleTargetAnchor(id: "lib.cover", layer: .library, generation: coverTargetGeneration, buffer: coordinator.buffer) {
+                    onPrimary(item)
                 }
             }
         }

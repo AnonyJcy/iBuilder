@@ -661,6 +661,9 @@ pub fn settable_switches() -> BTreeSet<&'static str> {
     // the rows GameApp adds to the sheet that the engine reads (the others are in `APP_LEVEL_SWITCHES`; a test keeps the two lists equal to `gameapp_rows`)
     out.extend(GAMEAPP_ENGINE_SWITCHES);
     for set in [
+        &QUALITY_VALUES[..],
+        &PERFORMANCE_VALUES[..],
+        &STABLE_VALUES[..],
         &PRESET_MEMORY_VALUES[..],
         &PRESET_PERF_8GB_VALUES[..],
         &PRESET_QUALITY_40_VALUES[..],
@@ -787,7 +790,30 @@ pub const DYNAMIC_RESOLUTION_GAMES: [&str; 3] =
 /// Each row stays editable: a row the player set wins.
 pub const PRESET_ENV: &str = "DM_PRESET";
 pub const PRESET_STANDARD: &str = "standard";
+pub const PRESET_QUALITY: &str = "quality";
+pub const PRESET_PERFORMANCE: &str = "performance";
 pub const PRESET_STABLE: &str = "stable";
+// Docked 100% 3D rendering without downscale blur, framegen, or mid-game bulk prewarm stalls.
+// Leaves FPS target unset so native 60 FPS games stay at 60 FPS and 30 FPS games keep their cadence.
+const QUALITY_VALUES: [(&str, &str); 6] = [
+    ("DM_OPMODE", "1"),
+    ("DM_RENDER_SCALE", "1.0"),
+    ("DM_PRESENT_UPSCALE", "off"),
+    ("DM_FRAMEGEN", "0"),
+    ("DM_PSO_PREPARE_TAIL", "0"),
+    ("DM_YIELD_BACKOFF", "500:300"),
+];
+// Target 60 FPS (honoured where supported) with sharp 75% MetalFX Quality scaling and no bulk prewarm stalls.
+const PERFORMANCE_VALUES: [(&str, &str); 8] = [
+    ("DM_FPS_TARGET", "60"),
+    ("DM_RENDER_SCALE", "0.75"),
+    ("DM_PRESENT_UPSCALE", "metalfx"),
+    ("DM_PRESENT_SHARP", "0.25"),
+    ("DM_FX_DYNIN", "1"),
+    ("DM_FRAMEGEN", "0"),
+    ("DM_PSO_PREPARE_TAIL", "0"),
+    ("DM_YIELD_BACKOFF", "500:300"),
+];
 // Keep the existing archive and the game's render scale. Do not bulk-compile the
 // remaining seed list alongside a running game. Allow repeated yields to sleep.
 const STABLE_VALUES: [(&str, &str); 4] = [
@@ -952,6 +978,8 @@ pub fn preset_default(tid: &str) -> &'static str {
 /// The launcher's original profile list and exported profile metadata stay intact.
 fn global_game_preset(ctx: &Ctx, tid: &str) -> &'static str {
     match crate::shaders::app_setting(ctx, "global_game_preset").as_deref() {
+        Some(PRESET_QUALITY) => PRESET_QUALITY,
+        Some(PRESET_PERFORMANCE) => PRESET_PERFORMANCE,
         Some(PRESET_COOLBOOST) => PRESET_COOLBOOST,
         Some(PRESET_STABLE) => PRESET_STABLE,
         Some(PRESET_PERF_8GB) => PRESET_PERF_8GB,
@@ -963,6 +991,8 @@ fn global_game_preset(ctx: &Ctx, tid: &str) -> &'static str {
 /// The values a profile sets, by its name (`standard` and any unknown name: none).
 pub fn preset_values(name: &str) -> &'static [(&'static str, &'static str)] {
     match name {
+        PRESET_QUALITY => &QUALITY_VALUES,
+        PRESET_PERFORMANCE => &PERFORMANCE_VALUES,
         PRESET_STABLE => &STABLE_VALUES,
         PRESET_MEMORY => &PRESET_MEMORY_VALUES,
         PRESET_PERF_8GB => &PRESET_PERF_8GB_VALUES,
@@ -2295,6 +2325,27 @@ mod generic_settings_tests {
             assert_eq!(e.get("DM_FRAMEGEN").as_deref(), Some("0"));
             assert_eq!(e.get("DM_RENDER_SCALE"), None);
         }
+        let q = boot_env_with_global(OTHER, "", "quality");
+        assert_eq!(q.get("DM_OPMODE").as_deref(), Some("1"));
+        assert_eq!(q.get("DM_RENDER_SCALE").as_deref(), Some("1.0"));
+        assert_eq!(q.get("DM_PRESENT_UPSCALE").as_deref(), Some("off"));
+        assert_eq!(q.get("DM_FPS_TARGET"), None);
+        assert_eq!(q.get("DM_PSO_PREPARE_TAIL").as_deref(), Some("0"));
+        let p = boot_env_with_global(OTHER, "", "performance");
+        assert_eq!(p.get("DM_FPS_TARGET").as_deref(), Some("60"));
+        assert_eq!(p.get("DM_RENDER_SCALE").as_deref(), Some("0.75"));
+        assert_eq!(p.get("DM_PRESENT_UPSCALE").as_deref(), Some("metalfx"));
+        assert_eq!(p.get("DM_FRAMEGEN").as_deref(), Some("0"));
+        assert_eq!(p.get("DM_PSO_PREPARE_TAIL").as_deref(), Some("0"));
+        let p_ui = preset_rows(PRESET_PERFORMANCE, OTHER);
+        assert!(p_ui.contains(&("fps", "60".into())));
+        assert!(p_ui.contains(&("render_scale", "0.75".into())));
+        assert!(p_ui.contains(&("upscaler", "metalfx_quality".into())));
+        assert!(p_ui.contains(&("prewarm", "off".into())));
+        let q_ui = preset_rows(PRESET_QUALITY, OTHER);
+        assert!(q_ui.contains(&("mode", "docked".into())));
+        assert!(q_ui.contains(&("render_scale", "1.0".into())));
+        assert!(q_ui.contains(&("upscaler", "off".into())));
         assert_eq!(
             boot_env_with_global(OTHER, "", "coolboost")
                 .get("DM_SPIN_POLL")

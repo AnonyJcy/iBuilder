@@ -119,17 +119,37 @@ enum ConsoleFocusLayer: String, CaseIterable, Hashable {
     }
 }
 
+private final class ConsoleWeakViewBox {
+    weak var view: UIView?
+    init(_ view: UIView?) { self.view = view }
+}
+
 struct ConsoleFocusTarget: Equatable {
     let id: String
     let frame: CGRect
     let activate: () -> Void
     fileprivate let generation: UUID
+    fileprivate let anchorBox: ConsoleWeakViewBox?
 
-    init(id: String, frame: CGRect, generation: UUID = UUID(), activate: @escaping () -> Void) {
+    init(id: String, frame: CGRect, generation: UUID = UUID(), anchor: UIView? = nil, activate: @escaping () -> Void) {
         self.id = id
         self.frame = frame
         self.generation = generation
+        self.anchorBox = anchor.map(ConsoleWeakViewBox.init)
         self.activate = activate
+    }
+
+    @MainActor
+    fileprivate var resolvedFrame: CGRect {
+        guard let anchorBox else { return frame }
+        guard let view = anchorBox.view, view.window != nil, !view.isHidden, view.bounds.width > 1, view.bounds.height > 1 else {
+            return .zero
+        }
+        return view.convert(view.bounds, to: nil)
+    }
+
+    fileprivate func withFrame(_ rect: CGRect) -> Self {
+        ConsoleFocusTarget(id: id, frame: rect, generation: generation, activate: activate)
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -166,7 +186,11 @@ final class ConsoleFocusTargetBuffer {
 
     func targets(for layer: ConsoleFocusLayer) -> [ConsoleFocusTarget] {
         guard let dict = byLayer[layer] else { return [] }
-        return dict.values.filter { $0.frame.width > 1 && $0.frame.height > 1 }.sorted {
+        return dict.values.compactMap { target -> ConsoleFocusTarget? in
+            let rect = target.resolvedFrame
+            guard rect.width > 1 && rect.height > 1 else { return nil }
+            return target.withFrame(rect)
+        }.sorted {
             if $0.frame.minY != $1.frame.minY { return $0.frame.minY < $1.frame.minY }
             if $0.frame.minX != $1.frame.minX { return $0.frame.minX < $1.frame.minX }
             return $0.id < $1.id
@@ -324,6 +348,12 @@ final class ConsoleFocusCoordinator: ObservableObject {
     }
 
     var isTouchMode: Bool { device == .touch }
+
+    /// Mount passive UIKit focus anchors only when a controller or keyboard/focus navigation is active.
+    /// Pure touch scrolling incurs zero per-control geometry or anchor overhead.
+    var needsSpatialTargets: Bool {
+        !controllers.isEmpty || device != .touch || focusVisible
+    }
 
     var topOverlayLayer: ConsoleFocusLayer? {
         if buttonTestOpen { return .buttonTest }
@@ -570,6 +600,15 @@ final class ConsoleFocusCoordinator: ObservableObject {
         // Never forward confirmation to an unseen replacement control.
         let navigates = ConsolePadMapper.isDirection(action) || action == .activate
         let live = navigates ? buffer.targets(for: activeLayers) : []
+        if live.isEmpty, navigates {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.focusVisible else { return }
+                let mounted = self.buffer.targets(for: self.activeLayers)
+                guard !mounted.isEmpty, !mounted.contains(where: { $0.id == self.focusedID }) else { return }
+                let preferred = self.defaultTarget(for: self.topOverlayLayer ?? self.activeTabLayer)
+                self.focusedID = mounted.first { $0.id == preferred }?.id ?? mounted.first?.id
+            }
+        }
         if !live.isEmpty, !live.contains(where: { $0.id == focusedID }) {
             let preferred = defaultTarget(for: topOverlayLayer ?? activeTabLayer)
             focusedID = live.first { $0.id == preferred }?.id ?? live.first?.id
@@ -744,6 +783,79 @@ final class ConsoleFocusCoordinator: ObservableObject {
 
 // MARK: - Focus Ring Modifier
 
+/// Passive UIKit anchor that registers a focus target once and resolves its screen frame on demand
+/// when D-pad/keyboard navigation queries `ConsoleFocusTargetBuffer`, eliminating per-frame
+/// `GeometryReader` / `.onChange(of: frame)` churn during scrolling.
+struct ConsoleTargetAnchor: UIViewRepresentable {
+    let id: String
+    let layer: ConsoleFocusLayer
+    let generation: UUID
+    let buffer: ConsoleFocusTargetBuffer
+    let action: () -> Void
+
+    final class AnchorView: UIView {
+        var targetID = ""
+        var layerKind: ConsoleFocusLayer = .library
+        var generation = UUID()
+        weak var buffer: ConsoleFocusTargetBuffer?
+        var action: () -> Void = {}
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil {
+                register()
+            } else {
+                unregister()
+            }
+        }
+
+        func register() {
+            guard window != nil else { return }
+            buffer?.set(ConsoleFocusTarget(id: targetID, frame: .zero, generation: generation, anchor: self, activate: action), layer: layerKind)
+        }
+
+        func unregister() {
+            buffer?.remove(id: targetID, layer: layerKind, generation: generation)
+        }
+    }
+
+    func makeUIView(context: Context) -> AnchorView {
+        let view = AnchorView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.targetID = id
+        view.layerKind = layer
+        view.generation = generation
+        view.buffer = buffer
+        view.action = action
+        return view
+    }
+
+    func updateUIView(_ view: AnchorView, context: Context) {
+        let identityChanged = view.targetID != id || view.layerKind != layer || view.generation != generation
+        if identityChanged {
+            view.unregister()
+            view.targetID = id
+            view.layerKind = layer
+            view.generation = generation
+        }
+        view.buffer = buffer
+        view.action = action
+        if view.window != nil {
+            if identityChanged {
+                view.register()
+            } else {
+                buffer.update(ConsoleFocusTarget(id: id, frame: .zero, generation: generation, anchor: view, activate: action), layer: layer)
+            }
+        }
+    }
+
+    static func dismantleUIView(_ view: AnchorView, coordinator: ()) {
+        view.unregister()
+    }
+}
+
 private struct ConsoleTargetModifier: ViewModifier {
     let id: String
     let layer: ConsoleFocusLayer
@@ -768,20 +880,8 @@ private struct ConsoleTargetModifier: ViewModifier {
                 }
             }
             .background {
-                if enabled {
-                    GeometryReader { geo in
-                        let frame = geo.frame(in: .named("consoleShell"))
-                        Color.clear
-                            .onAppear {
-                                coordinator.buffer.set(ConsoleFocusTarget(id: id, frame: frame, generation: owner, activate: action), layer: layer)
-                            }
-                            .onChange(of: frame) { _, newFrame in
-                                coordinator.buffer.update(ConsoleFocusTarget(id: id, frame: newFrame, generation: owner, activate: action), layer: layer)
-                            }
-                            .onDisappear {
-                                coordinator.buffer.remove(id: id, layer: layer, generation: owner)
-                            }
-                    }
+                if enabled && coordinator.needsSpatialTargets {
+                    ConsoleTargetAnchor(id: id, layer: layer, generation: owner, buffer: coordinator.buffer, action: action)
                 }
             }
             .id(id)

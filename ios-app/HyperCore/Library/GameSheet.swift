@@ -281,7 +281,7 @@ struct GameSheet: View {
                         Color.clear.frame(height: 1).id("detail.top")
                         // sections erased for the iPhone's 1 MB main stack (see SettingsHome.body)
                         if !wide { AnyView(header(palette: palette)) }
-                        VStack(spacing: 14) {
+                        LazyVStack(spacing: 14) {
                             AnyView(engineRebuildBanner(palette: palette))
                             if !wide { AnyView(tabPicker(palette: palette)) }
                             AnyView(feedbackBanner)

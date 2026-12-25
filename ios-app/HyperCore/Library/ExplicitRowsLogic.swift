@@ -2,7 +2,7 @@ import Foundation
 
 /// Mirrors `global_game_preset` in the boot chain. `auto` is never written to a game's profile.
 enum GlobalGamePreset: String, CaseIterable {
-    case auto, stable, balanced = "performance_8gb", memory, coolboost
+    case auto, quality, performance, stable, balanced = "performance_8gb", memory, coolboost
 
     static let key = "global_game_preset"
 

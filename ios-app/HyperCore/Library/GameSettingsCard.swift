@@ -10,7 +10,7 @@ enum GameSettingsFile {
 
     /// key of settings.tsv -> the values the core accepts for it (`auto` is « leave it to the game or the profile »: the core ignores it).
     static let accepted: [String: [String]] = [
-        "DM_PRESET": ["standard", "stable", "memory", "performance_8gb", "quality_40", "turbo_fps", "coolboost"],
+        "DM_PRESET": ["standard", "quality", "performance", "stable", "memory", "performance_8gb", "quality_40", "turbo_fps", "coolboost"],
         "mode": ["auto", "handheld", "docked"],
         "fps": ["auto", "30", "40", "60", "120"],
         "picture": ["fit", "fill", "stretch"],
@@ -160,14 +160,12 @@ enum GameSettingsFile {
 
     /// The game's table lets the host pace at the display's rate (`present_interval display`): the engine's generic 40 can apply.
     static func presentsAtDisplayRate(_ id: String) -> Bool {
-        UnrealGameDetector.gameTsvText(titleID: id, documentsDir: Engine.documents, bundleDir: Bundle.main.bundleURL)
-            .map(UnrealGameDetector.gameTsvPresentsAtDisplayRate) ?? false
+        cachedGameTsvFlags(id).presentsAtDisplayRate
     }
 
     /// « 120 » is offered on a 120 Hz screen to a game checked at that speed (its table says `fps_max 120`); the engine runs any other at 60.
     static func supports120(_ id: String) -> Bool {
-        screenIs120Hz && (UnrealGameDetector.gameTsvText(titleID: id, documentsDir: Engine.documents, bundleDir: Bundle.main.bundleURL)
-            .map(UnrealGameDetector.gameTsvChecked120) ?? false)
+        screenIs120Hz && cachedGameTsvFlags(id).checked120
     }
 
     /// « Auto » may choose 40: the build's own 40, or a 120 Hz screen and a game that presents at the display's rate (the generic 40's condition).
@@ -220,6 +218,34 @@ enum GameSettingsFile {
 
     private static let cacheLock = NSLock()
     private static var rowsCache: [String: (mtime: Date?, size: Int64, rows: [(String, String)])] = [:]
+    private struct CachedLauncherInfo {
+        let mtime: Date?
+        let size: Int64
+        let rows: [String: LauncherRow]
+        let langRow: GameLanguageLogic.Row?
+        let langAvail: GameLanguageLogic.Availability
+        let hdrModes: [String]
+    }
+    private static var launcherCache: [String: CachedLauncherInfo] = [:]
+    private static var gameTsvFlagsCache: [String: (at: TimeInterval, presentsAtDisplayRate: Bool, checked120: Bool)] = [:]
+
+    private static func cachedGameTsvFlags(_ id: String) -> (presentsAtDisplayRate: Bool, checked120: Bool) {
+        let key = id.uppercased()
+        let now = ProcessInfo.processInfo.systemUptime
+        cacheLock.lock()
+        if let hit = gameTsvFlagsCache[key], now - hit.at < 15 {
+            cacheLock.unlock()
+            return (hit.presentsAtDisplayRate, hit.checked120)
+        }
+        cacheLock.unlock()
+        let text = UnrealGameDetector.gameTsvText(titleID: id, documentsDir: Engine.documents, bundleDir: Bundle.main.bundleURL)
+        let displayRate = text.map(UnrealGameDetector.gameTsvPresentsAtDisplayRate) ?? false
+        let checked120 = text.map(UnrealGameDetector.gameTsvChecked120) ?? false
+        cacheLock.lock()
+        gameTsvFlagsCache[key] = (now, displayRate, checked120)
+        cacheLock.unlock()
+        return (displayRate, checked120)
+    }
 
     private static func invalidateRowsCache(_ id: String) {
         let path = url(id).path
@@ -471,24 +497,51 @@ enum GameSettingsFile {
         Engine.readCappedData(at: Engine.gameDir(id).appendingPathComponent("launcher.json"), maxBytes: 4 * 1024 * 1024)
     }
 
+    private static func cachedLauncherInfo(_ id: String) -> CachedLauncherInfo {
+        let u = Engine.gameDir(id).appendingPathComponent("launcher.json")
+        let path = u.path
+        let attrs = try? FileManager.default.attributesOfItem(atPath: path)
+        let sz = (attrs?[.size] as? NSNumber)?.int64Value ?? -1
+        let mtime = attrs?[.modificationDate] as? Date
+        cacheLock.lock()
+        if let hit = launcherCache[path], hit.size == sz, hit.mtime == mtime {
+            cacheLock.unlock()
+            return hit
+        }
+        cacheLock.unlock()
+        let data = sz >= 0 ? Engine.readCappedData(at: u, maxBytes: 4 * 1024 * 1024) : nil
+        let info = CachedLauncherInfo(
+            mtime: mtime,
+            size: sz,
+            rows: LauncherRowLogic.rows(launcherJSON: data),
+            langRow: GameLanguageLogic.row(launcherJSON: data),
+            langAvail: GameLanguageLogic.availability(launcherJSON: data),
+            hdrModes: GameHDRLogic.modes(launcherJSON: data)
+        )
+        cacheLock.lock()
+        launcherCache[path] = info
+        cacheLock.unlock()
+        return info
+    }
+
     /// The rows of the game's launcher.json by switch (`LauncherRowLogic`): the engine settings this game offers on this device; none before the first build.
     static func launcherRows(_ id: String) -> [String: LauncherRow] {
-        LauncherRowLogic.rows(launcherJSON: launcherJSON(id))
+        cachedLauncherInfo(id).rows
     }
 
     /// The game's `DM_LANG` row of its launcher.json (the languages it lists), or nil.
     static func languageRow(_ id: String) -> GameLanguageLogic.Row? {
-        GameLanguageLogic.row(launcherJSON: launcherJSON(id))
+        cachedLauncherInfo(id).langRow
     }
 
     /// Whether the game's language can be chosen yet, and why not.
     static func languageAvailability(_ id: String) -> GameLanguageLogic.Availability {
-        GameLanguageLogic.availability(launcherJSON: launcherJSON(id))
+        cachedLauncherInfo(id).langAvail
     }
 
     /// The HDR modes this game offers (`GameHDRLogic.modes`): « du jeu » only when its launcher.json lists it.
     static func hdrModes(_ id: String) -> [String] {
-        GameHDRLogic.modes(launcherJSON: launcherJSON(id))
+        cachedLauncherInfo(id).hdrModes
     }
 
     /// The HDR mode and the picture's shape this game boots with, as the engine's switches: the player's rows, else what the sheet shows as the default (HDR on, the screen's
@@ -589,6 +642,7 @@ enum GameSettingsFile {
 
     static func presetDisplayName(_ key: String) -> String {
         switch key {
+        case "quality", "performance": return ConsoleStrings.globalTitle(key)
         case "stable": return ConsoleStrings.stableTitle
         case "memory": return String(localized: "Mémoire")
         case "performance_8gb": return String(localized: "Éco 8 Go")
@@ -780,7 +834,6 @@ struct Segmented: View {
                                 if isSelected {
                                     Capsule()
                                         .fill(gameAccent)
-                                        .shadow(color: gameAccent.opacity(0.25), radius: 6, y: 2)
                                 }
                             }
                     }
@@ -1133,6 +1186,12 @@ struct ProfilePicker: View {
                 profileChoice("follow", title: Text(verbatim: ConsoleStrings.followGlobal),
                               detail: Text(verbatim: GameSettingsFile.presetDisplayName(GameSettingsFile.defaultPreset(for: id))),
                               selected: explicit == nil)
+                profileChoice("quality", title: Text(verbatim: ConsoleStrings.globalTitle("quality")),
+                              detail: Text(verbatim: ConsoleStrings.globalDetail("quality")),
+                              selected: matchedCustom == nil && explicit == "quality")
+                profileChoice("performance", title: Text(verbatim: ConsoleStrings.globalTitle("performance")),
+                              detail: Text(verbatim: ConsoleStrings.globalDetail("performance")),
+                              selected: matchedCustom == nil && explicit == "performance")
                 profileChoice("stable", title: Text(verbatim: ConsoleStrings.stableTitle),
                               detail: Text(verbatim: ConsoleStrings.globalDetail("stable")),
                               selected: matchedCustom == nil && explicit == "stable")
@@ -1643,9 +1702,7 @@ struct GameSettingsCard: View {
     ) -> some View {
         let open = expandedSection == group
         let toggle: () -> Void = {
-            withAnimation(.snappy(duration: 0.22)) {
-                expandedSection = open ? nil : group
-            }
+            expandedSection = open ? nil : group
         }
         Button(action: toggle) {
             HStack(spacing: 12) {
@@ -1670,9 +1727,8 @@ struct GameSettingsCard: View {
         .modifier(GameOptionTarget(key: "expand.\(group.rawValue)", action: toggle))
         if open {
             Hairline()
-            VStack(alignment: .leading, spacing: 16) { content() }
+            LazyVStack(alignment: .leading, spacing: 16) { content() }
                 .padding(16)
-                .transition(.opacity.combined(with: .move(edge: .top)))
         }
     }
 

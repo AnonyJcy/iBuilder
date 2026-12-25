@@ -77,6 +77,8 @@ enum ConsoleStrings {
     static var stableTitle: String { pick(zh: "稳定优先", hant: "穩定優先", fr: "Stabilité", en: "Stability") }
     static func globalTitle(_ key: String) -> String {
         switch key {
+        case "quality": return pick(zh: "高画质", hant: "高畫質", fr: "Haute qualité", en: "High quality")
+        case "performance": return pick(zh: "高帧流畅", hant: "高幀流暢", fr: "Fluidité 60", en: "High FPS")
         case "stable": return stableTitle
         case "performance_8gb": return pick(zh: "8 GB 均衡", hant: "8 GB 均衡", fr: "Équilibré 8 Go", en: "Balanced 8 GB")
         case "memory": return pick(zh: "低内存", hant: "低記憶體", fr: "Mémoire réduite", en: "Low memory")
@@ -86,6 +88,8 @@ enum ConsoleStrings {
     }
     static func globalDetail(_ key: String) -> String {
         switch key {
+        case "quality": return pick(zh: "主机模式 · 100% 原始分辨率 · 不插帧 · 关闭批量预热（保留游戏原生帧率）", hant: "主機模式 · 100% 原始解析度 · 不補幀 · 關閉批次預熱（保留遊戲原生幀率）", fr: "Mode Dock · 100 % natif · sans interpolation ni préchauffage en jeu (cadence native).", en: "Docked · 100% native scale · no framegen or bulk prewarming (keeps native FPS).")
+        case "performance": return pick(zh: "目标 60 FPS（视游戏支持）· 75% 渲染 + MetalFX 画质 · 不插帧 · 关闭批量预热", hant: "目標 60 FPS（視遊戲支援）· 75% 算繪 + MetalFX 畫質 · 不補幀 · 關閉批次預熱", fr: "Cible 60 i/s (selon le jeu) · rendu 75 % + MetalFX qualité · sans préchauffage en jeu.", en: "Target 60 FPS (where supported) · 75% scale + MetalFX Quality · no bulk prewarming.")
         case "stable": return pick(zh: "30 FPS · 不插帧 · 关闭游戏中批量预热，保留画质", hant: "30 FPS · 不補幀 · 關閉遊戲中批次預熱，保留畫質", fr: "30 i/s, sans interpolation ni préchauffage en jeu. Résolution conservée.", en: "30 FPS, no frame generation or bulk prewarming during play. Keeps resolution.")
         case "performance_8gb": return pick(zh: "30 FPS · 59% 渲染 · MetalFX 平衡 · 轻度预热", hant: "30 FPS · 59% 算繪 · MetalFX 平衡 · 輕度預熱", fr: "30 i/s, rendu 59 %, MetalFX équilibré, préchauffage doux.", en: "30 FPS, 59% scale, MetalFX Balanced, light prewarming.")
         case "memory": return pick(zh: "30 FPS · 50% 渲染 · 减少纹理和显存占用", hant: "30 FPS · 50% 算繪 · 減少紋理和記憶體用量", fr: "30 i/s, rendu 50 %, textures allégées et mémoire GPU réduite.", en: "30 FPS, 50% scale, lighter textures and lower GPU memory use.")
