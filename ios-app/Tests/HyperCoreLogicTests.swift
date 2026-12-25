@@ -6912,11 +6912,12 @@ private func testBuildScreensAndGamePageC2() {
     let blocker = hyperCoreSourceSlice("Library/Shelf.swift", from: "func deleteBlocker(_ item: ShelfItem, chain: ChainRunner) -> String? {", to: "func delete(_ item: ShelfItem")
     check(blocker.contains("IPAExport.isExporting || exporting != nil"), "no deletion under an IPA export")
 
-    let island = "01006f8002326000"
-    checkEqual(GlobalGamePreset(setting: nil).resolved(for: island), "stable", "smart default for the first island night")
+    checkEqual(GlobalGamePreset(setting: nil).resolved(for: "0100000000000000"), "standard", "no global overrides on upgrade")
     checkEqual(GlobalGamePreset(setting: "invalid").resolved(for: "0400486024DEC000"), "memory", "smart fallback preserves low-memory default")
-    checkEqual(GlobalGamePreset.standard.resolved(for: island), "standard", "global stock mode disables the smart override")
-    checkEqual(GlobalGamePreset.auto.resolved(for: "0100000000000000"), "standard", "other games keep their defaults")
+    for mode in GlobalGamePreset.allCases where mode != .auto {
+        checkEqual(mode.resolved(for: "0400486024DEC000"), mode.rawValue, "chosen global mode applies to every title")
+        checkEqual(mode.resolved(for: "0100000000000000"), mode.rawValue, "no title-specific global profile")
+    }
     checkEqual(GlobalGamePreset.explicitPreset(in: [("DM_PRESET", "memory"), ("PRESET", "standard")]), "standard", "explicit profile beats global, last alias wins")
     check(GlobalGamePreset.explicitPreset(in: [("fps", "60")]) == nil, "manual rows can still inherit a profile")
 

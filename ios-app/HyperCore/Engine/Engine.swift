@@ -724,19 +724,8 @@ enum Engine {
     }
     /// Only check committed files, never save.work. Presence is not a guarantee that this session saved.
     static func quitAlertMessage(for titleID: String?, relaunch: Bool = false) -> String {
-        var warning = ConsoleStrings.saveBeforeQuit
-        if let id = titleID, id.uppercased() == GlobalGamePreset.islandID {
-            let account = Saves.liveSave(id)
-            let device = Saves.deviceSave(id)
-            let detected = [account, device].contains { folder in
-                ["main.dat", "mainHeader.dat"].allSatisfy { name in
-                    let file = folder.appendingPathComponent(name)
-                    guard let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]) else { return false }
-                    return info.isRegularFile == true && (info.fileSize ?? 0) > 0
-                }
-            }
-            if !detected { warning = ConsoleStrings.islandSaveWarning }
-        }
+        let empty = titleID.map { !$0.isEmpty && Saves.liveSaveEntries($0).isEmpty } ?? false
+        let warning = empty ? ConsoleStrings.noSaveWarning : ConsoleStrings.saveBeforeQuit
         if relaunch { return warning }
         let destination = UIPrefs.quitClosesApp
             ? String(localized: "Le jeu s'arrête et l'app se ferme : iOS ne laisse pas une app se relancer seule. Un nouveau lancement repart du build déjà fait.")

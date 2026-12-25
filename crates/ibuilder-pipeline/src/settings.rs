@@ -952,11 +952,10 @@ pub fn preset_default(tid: &str) -> &'static str {
 /// The launcher's original profile list and exported profile metadata stay intact.
 fn global_game_preset(ctx: &Ctx, tid: &str) -> &'static str {
     match crate::shaders::app_setting(ctx, "global_game_preset").as_deref() {
-        Some(PRESET_STANDARD) => PRESET_STANDARD,
+        Some(PRESET_COOLBOOST) => PRESET_COOLBOOST,
         Some(PRESET_STABLE) => PRESET_STABLE,
         Some(PRESET_PERF_8GB) => PRESET_PERF_8GB,
         Some(PRESET_MEMORY) => PRESET_MEMORY,
-        _ if tid.eq_ignore_ascii_case("01006F8002326000") => PRESET_STABLE,
         _ => preset_default(tid),
     }
 }
@@ -2280,23 +2279,27 @@ mod generic_settings_tests {
     #[test]
     fn global_defaults_are_reversible_and_never_override_game_choices() {
         use crate::env::Env;
-        const ISLAND: &str = "01006F8002326000";
         const OTHER: &str = "0100ABCD12340000";
         for global in ["", "auto", "unknown"] {
-            let e = boot_env_with_global(ISLAND, "", global);
+            let e = boot_env_with_global(OTHER, "", global);
+            assert_eq!(e.get("DM_PSO_PREPARE_TAIL"), None);
+            assert_eq!(e.get("DM_FPS_TARGET"), None);
+            let memory = boot_env_with_global(PRESET_MEMORY_GAMES[0], "", global);
+            assert_eq!(memory.get("DM_LOW_MEMORY").as_deref(), Some("1"));
+        }
+        for title in [OTHER, PRESET_MEMORY_GAMES[0]] {
+            let e = boot_env_with_global(title, "", "stable");
             assert_eq!(e.get("DM_PSO_PREPARE_TAIL").as_deref(), Some("0"));
             assert_eq!(e.get("DM_YIELD_BACKOFF").as_deref(), Some("500:300"));
             assert_eq!(e.get("DM_FPS_TARGET").as_deref(), Some("30"));
             assert_eq!(e.get("DM_FRAMEGEN").as_deref(), Some("0"));
             assert_eq!(e.get("DM_RENDER_SCALE"), None);
-            assert_eq!(
-                boot_env_with_global(OTHER, "", global).get("DM_FPS_TARGET"),
-                None
-            );
         }
         assert_eq!(
-            boot_env_with_global(ISLAND, "", "standard").get("DM_YIELD_BACKOFF"),
-            None
+            boot_env_with_global(OTHER, "", "coolboost")
+                .get("DM_SPIN_POLL")
+                .as_deref(),
+            Some("200")
         );
         assert_eq!(
             boot_env_with_global(OTHER, "", "memory")
@@ -2311,7 +2314,7 @@ mod generic_settings_tests {
             Some("0.59")
         );
         assert_eq!(
-            boot_env_with_global(ISLAND, "DM_PRESET\tstandard\n", "stable").get("DM_FPS_TARGET"),
+            boot_env_with_global(OTHER, "DM_PRESET\tstandard\n", "stable").get("DM_FPS_TARGET"),
             None
         );
         let e = boot_env_with_global(OTHER, "fps\t60\nprewarm\tlow\ncoolboost\toff\n", "stable");
@@ -2319,7 +2322,7 @@ mod generic_settings_tests {
         assert_eq!(e.get("DM_PSO_PREPARE_TAIL").as_deref(), Some("1"));
         assert_eq!(e.get("DM_YIELD_BACKOFF"), None);
         assert_eq!(e.get("DM_FRAMEGEN").as_deref(), Some("0"));
-        let ui = preset_rows(PRESET_STABLE, ISLAND);
+        let ui = preset_rows(PRESET_STABLE, OTHER);
         assert!(ui.contains(&("prewarm", "off".into())));
         assert!(ui.contains(&("fps", "30".into())));
     }

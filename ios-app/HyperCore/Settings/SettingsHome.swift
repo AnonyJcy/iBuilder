@@ -771,7 +771,7 @@ struct SettingsHome: View {
     private var searchResults: some View {
         VStack(alignment: .leading, spacing: 10) {
             GroupCard {
-                found("Profil rapide", names: [ConsoleStrings.globalPreset, "ACNH", "动森", "FPS"] + GlobalGamePreset.allCases.map { ConsoleStrings.globalTitle($0.rawValue) }) {
+                found("Profil rapide", names: [ConsoleStrings.globalPreset, "CoolBoost", "FPS"] + GlobalGamePreset.allCases.map { ConsoleStrings.globalTitle($0.rawValue) }) {
                     GlobalPresetCard()
                 }
                 Group {

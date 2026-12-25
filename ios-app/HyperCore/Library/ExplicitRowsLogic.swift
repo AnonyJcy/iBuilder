@@ -2,10 +2,9 @@ import Foundation
 
 /// Mirrors `global_game_preset` in the boot chain. `auto` is never written to a game's profile.
 enum GlobalGamePreset: String, CaseIterable {
-    case auto, stable, balanced = "performance_8gb", memory, standard
+    case auto, stable, balanced = "performance_8gb", memory, coolboost
 
     static let key = "global_game_preset"
-    static let islandID = "01006F8002326000"
 
     init(setting: String?) {
         let raw = setting?.prefix { $0 != "#" }.trimmingCharacters(in: .whitespaces) ?? ""
@@ -14,11 +13,8 @@ enum GlobalGamePreset: String, CaseIterable {
 
     func resolved(for id: String) -> String {
         guard self == .auto else { return rawValue }
-        switch id.uppercased() {
-        case Self.islandID: return Self.stable.rawValue
-        case "0400486024DEC000": return Self.memory.rawValue
-        default: return Self.standard.rawValue
-        }
+        // Preserve the upstream memory exception only when no global profile was selected.
+        return id.uppercased() == "0400486024DEC000" ? Self.memory.rawValue : "standard"
     }
 
     static func explicitPreset(in rows: [(String, String)]) -> String? {

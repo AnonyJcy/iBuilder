@@ -80,8 +80,8 @@ enum ConsoleStrings {
         case "stable": return stableTitle
         case "performance_8gb": return pick(zh: "8 GB 均衡", hant: "8 GB 均衡", fr: "Équilibré 8 Go", en: "Balanced 8 GB")
         case "memory": return pick(zh: "低内存", hant: "低記憶體", fr: "Mémoire réduite", en: "Low memory")
-        case "standard": return pick(zh: "原版", hant: "原版", fr: "Standard", en: "Standard")
-        default: return pick(zh: "智能推荐", hant: "智慧推薦", fr: "Recommandé", en: "Recommended")
+        case "coolboost": return pick(zh: "节能降温 · 实验性", hant: "節能降溫 · 實驗性", fr: "Économie · expérimental", en: "CoolBoost · experimental")
+        default: return pick(zh: "游戏默认", hant: "遊戲預設", fr: "Par défaut du jeu", en: "Game default")
         }
     }
     static func globalDetail(_ key: String) -> String {
@@ -89,12 +89,12 @@ enum ConsoleStrings {
         case "stable": return pick(zh: "30 FPS · 不插帧 · 关闭游戏中批量预热，保留画质", hant: "30 FPS · 不補幀 · 關閉遊戲中批次預熱，保留畫質", fr: "30 i/s, sans interpolation ni préchauffage en jeu. Résolution conservée.", en: "30 FPS, no frame generation or bulk prewarming during play. Keeps resolution.")
         case "performance_8gb": return pick(zh: "30 FPS · 59% 渲染 · MetalFX 平衡 · 轻度预热", hant: "30 FPS · 59% 算繪 · MetalFX 平衡 · 輕度預熱", fr: "30 i/s, rendu 59 %, MetalFX équilibré, préchauffage doux.", en: "30 FPS, 59% scale, MetalFX Balanced, light prewarming.")
         case "memory": return pick(zh: "30 FPS · 50% 渲染 · 减少纹理和显存占用", hant: "30 FPS · 50% 算繪 · 減少紋理和記憶體用量", fr: "30 i/s, rendu 50 %, textures allégées et mémoire GPU réduite.", en: "30 FPS, 50% scale, lighter textures and lower GPU memory use.")
-        case "standard": return pick(zh: "不额外限制帧率、分辨率或预热策略", hant: "不額外限制幀率、解析度或預熱策略", fr: "Aucune limite supplémentaire de cadence, de résolution ou de préchauffage.", en: "No extra frame rate, resolution or prewarming overrides.")
-        default: return pick(zh: "动森使用稳定优先，其他游戏沿用各自的推荐设置", hant: "動森使用穩定優先，其他遊戲沿用各自的推薦設定", fr: "Stabilité pour Animal Crossing, réglages recommandés pour les autres jeux.", en: "Stability for Animal Crossing, existing defaults for other games.")
+        case "coolboost": return pick(zh: "30 FPS · 50% 渲染 · 不插帧 · 减少预取和震动", hant: "30 FPS · 50% 算繪 · 不補幀 · 減少預取和震動", fr: "30 i/s, rendu 50 %, sans interpolation, moins de préchargement et de vibrations.", en: "30 FPS, 50% scale, no frame generation, less prefetching and vibration.")
+        default: return pick(zh: "沿用各游戏的默认设置，不额外套用全局参数", hant: "沿用各遊戲的預設設定，不額外套用全域參數", fr: "Conserver les réglages par défaut de chaque jeu.", en: "Keep each game's defaults without additional global overrides.")
         }
     }
     static var saveBeforeQuit: String { pick(zh: "退出不会替你存档。请先在游戏内保存，否则可能丢失进度。", hant: "離開不會自動存檔。請先在遊戲內儲存，否則可能遺失進度。", fr: "Quitter ne garantit pas une sauvegarde. Enregistre d’abord dans le jeu.", en: "Quitting does not guarantee a save. Save in the game first or you may lose progress.") }
-    static var islandSaveWarning: String { pick(zh: "尚未检测到完整的岛屿主存档。序章请先睡醒、从狸克处拿到手机，再按 − 保存。现在退出可能要重新登岛。", hant: "尚未偵測到完整的島嶼主存檔。序章請先睡醒、向狸克領取手機，再按 − 儲存。現在離開可能要重新登島。", fr: "Sauvegarde de l’île non détectée. Après la première nuit, récupère le NookPhone et utilise − pour sauvegarder. Quitter maintenant peut effacer ta progression.", en: "Island save not detected. After the first night, get the NookPhone and save with −. Quitting now may lose your progress.") }
+    static var noSaveWarning: String { pick(zh: "未在本地存档目录中发现内容。退出可能丢失全部进度，请先在游戏内保存。", hant: "本機存檔目錄中未發現內容。離開可能遺失全部進度，請先在遊戲內儲存。", fr: "Aucune donnée dans le dossier des sauvegardes locales. Enregistre dans le jeu avant de quitter pour ne pas perdre ta progression.", en: "No data found in the local save folders. Save in the game before quitting or you may lose all progress.") }
     static var waitingForExit: String { pick(zh: "正在等待游戏退出，请勿强制关闭…", hant: "正在等待遊戲結束，請勿強制關閉…", fr: "Fermeture en cours, ne force pas l’arrêt…", en: "Waiting for the game to close. Don’t force quit…") }
     static var confirmPreset: String { pick(zh: "再次按下，恢复默认预设", hant: "再按一次，恢復預設設定", fr: "Confirmer le profil par défaut", en: "Press again to reset this profile") }
     static var presetRestored: String { pick(zh: "已恢复此游戏的默认运行预设，下次启动生效。", hant: "已恢復此遊戲的預設設定，下次啟動生效。", fr: "Profil par défaut rétabli pour le prochain lancement.", en: "Default profile restored for next launch.") }
