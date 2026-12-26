@@ -20,9 +20,7 @@ struct ConsoleLandscapeLibraryView: View {
     @EnvironmentObject private var queue: BuildQueue
     @EnvironmentObject private var shelf: Shelf
     @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
-    @ObservedObject private var games = GamesFolder.shared
     @ObservedObject private var remoteCovers = RemoteCovers.shared
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.displayScale) private var displayScale
     @AppStorage("libraryFocusID") private var persistedFocusID = ""
     @State private var selectedID: String?
@@ -38,9 +36,10 @@ struct ConsoleLandscapeLibraryView: View {
     private var isPadIdiom: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     private var filteredItems: [ShelfItem] {
-        let base = items.filter { !$0.isCompanion }
-        let filtered = base.filter { item in
-            switch activeFilter {
+        let filter = activeFilter
+        let filtered = items.filter { item in
+            guard !item.isCompanion else { return false }
+            switch filter {
             case .all: return true
             case .ready: return item.state == .built
             case .switch2: return item.kind == "NUP" || (item.titleId?.uppercased().hasPrefix("04") ?? false)
@@ -56,17 +55,12 @@ struct ConsoleLandscapeLibraryView: View {
         return list.first { $0.id == selectedID } ?? list[0]
     }
 
-    private var currentIndex: Int {
-        let list = filteredItems
-        guard let cur = current else { return 0 }
-        return (list.firstIndex { $0.id == cur.id } ?? 0) + 1
-    }
-
     var body: some View {
         let _ = shelf.prefsVersion
         let _ = remoteCovers.revision
         let list = filteredItems
-        let cur = current
+        let index = list.firstIndex { $0.id == selectedID } ?? 0
+        let cur = list.isEmpty ? nil : list[index]
 
         GeometryReader { geo in
             let profile = ConsoleDeviceProfile.capture(
@@ -118,7 +112,7 @@ struct ConsoleLandscapeLibraryView: View {
             }
             .overlay(alignment: .top) {
                 VStack(spacing: 8) {
-                    topBar(short: short, total: list.count, position: currentIndex, height: metrics.topBarHeight)
+                    topBar(short: short, total: list.count, position: list.isEmpty ? 0 : index + 1, height: metrics.topBarHeight)
                         .padding(.horizontal, metrics.topBarHorizontalPadding)
                         .padding(.top, metrics.topBarTopPadding)
 
@@ -156,10 +150,7 @@ struct ConsoleLandscapeLibraryView: View {
         }
         .sensoryFeedback(.selection, trigger: selectedID)
         .onAppear {
-            restoreSelection()
-            games.prepare()
-            library.refresh()
-            remoteCovers.scanLocalImports(library.imports)
+            restoreSelection(in: list)
             wireCoordinatorHooks()
             if IPAExport.interruptedAtLaunch {
                 IPAExport.interruptedAtLaunch = false
@@ -183,12 +174,8 @@ struct ConsoleLandscapeLibraryView: View {
                 wireCoordinatorHooks()
             }
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { games.scan(); library.refresh() }
-        }
-        .onChange(of: games.files) { _, _ in library.refresh() }
-        .onChange(of: library.imports) { _, imports in remoteCovers.scanLocalImports(imports) }
-        .onChange(of: filteredItems.map(\.id)) { _, ids in
+        .onChange(of: list.map(\.id)) { _, ids in
+            if tab == .library { wireCoordinatorHooks() }
             if selectedID == nil || !ids.contains(selectedID!) {
                 selectedID = ids.first
             }
@@ -577,8 +564,7 @@ struct ConsoleLandscapeLibraryView: View {
 
     // MARK: - Selection & Coordinator Wiring
 
-    private func restoreSelection() {
-        let list = filteredItems
+    private func restoreSelection(in list: [ShelfItem]) {
         guard !list.isEmpty else { return }
         if !persistedFocusID.isEmpty, list.contains(where: { $0.id == persistedFocusID }) {
             selectedID = persistedFocusID

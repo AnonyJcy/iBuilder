@@ -92,9 +92,20 @@ enum AppSettings {
         loaded().1[key]
     }
 
+    /// A form can read all its switches from a single file stamp and one consistent version.
+    struct Snapshot {
+        fileprivate let rows: [String: String]
+        func string(_ key: String) -> String? { rows[key] }
+        func bool(_ key: String, default def: Bool) -> Bool {
+            guard let v = rows[key]?.lowercased() else { return def }
+            return ["1", "on", "yes", "true"].contains(v)
+        }
+    }
+
+    static func snapshot() -> Snapshot { Snapshot(rows: loaded().1) }
+
     static func bool(_ key: String, default def: Bool) -> Bool {
-        guard let v = string(key)?.lowercased() else { return def }
-        return ["1", "on", "yes", "true"].contains(v)
+        snapshot().bool(key, default: def)
     }
 
     static func set(_ key: String, bool value: Bool) { set(key, string: value ? "1" : "0") }

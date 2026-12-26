@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -104,6 +105,7 @@ struct RootView: View {
                                     LibraryView()
                                 }
                             }
+                            .modifier(RootPageMotion(active: tab == .library))
                             .toolbarVisibility(landscapeConsole ? .hidden : .visible, for: .tabBar)
                         } label: {
                             Label(RootView.Tab.library.title, systemImage: RootView.Tab.library.symbol)
@@ -112,6 +114,7 @@ struct RootView: View {
 
                         SwiftUI.Tab(value: RootView.Tab.build) {
                             BuildView()
+                                .modifier(RootPageMotion(active: tab == .build))
                         } label: {
                             Label(RootView.Tab.build.title, systemImage: RootView.Tab.build.symbol)
                                 .accessibilityIdentifier("tab-" + RootView.Tab.build.rawValue.lowercased())
@@ -120,6 +123,7 @@ struct RootView: View {
 
                         SwiftUI.Tab(value: RootView.Tab.settings) {
                             SettingsHome(isActive: tab == .settings)
+                                .modifier(RootPageMotion(active: tab == .settings))
                         } label: {
                             Label(RootView.Tab.settings.title, systemImage: RootView.Tab.settings.symbol)
                                 .accessibilityIdentifier("tab-" + RootView.Tab.settings.rawValue.lowercased())
@@ -374,6 +378,10 @@ struct RootView: View {
     private func applyRootStateObservers(to view: AnyView) -> AnyView {
         AnyView(
             view
+                // The library and build tabs share one cover scan, even when both are mounted on iPad.
+                .onChange(of: library.imports, initial: true) { _, imports in
+                    if !imports.isEmpty { RemoteCovers.shared.scanLocalImports(imports) }
+                }
                 .onChange(of: shelf.playing) { _, game in
                     GamesFolder.shared.pollingPaused = (game != nil)
                     if game != nil { chain.forgetPlayFailure() }
@@ -454,12 +462,16 @@ struct RootView: View {
 
     private func applyRootLifecycleTasks(to view: AnyView) -> some View {
         view
+            .onReceive(GamesFolder.shared.$files.removeDuplicates().dropFirst()) { _ in
+                library.refresh()
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active, !sources.sources.isEmpty, !chain.running, Date().timeIntervalSince(lastRefreshAll) > 900 {
                     lastRefreshAll = Date()
                     sources.refreshAll()
                 }
                 if phase == .active {
+                    if shelf.playing == nil { GamesFolder.shared.scan(); library.refresh() }
                     autoRefreshUpstreamTables()
                     AutoSaveSync.syncPendingSavesIfEnabled(library: library, chain: chain)
                     checkNasSaves()
@@ -1027,6 +1039,31 @@ private struct TransferFailureAlert: ViewModifier {
         } message: {
             Text(sources.pendingArm32Confirmation?.message ?? "")
         }
+    }
+}
+
+/// Animate the page surface only. Keep navigation stacks, scroll positions and controller targets alive.
+/// Native tabs mount on demand; the iPad sidebar keeps all three pages mounted and crossfades them.
+struct RootPageMotion: ViewModifier {
+    let active: Bool
+    var stacked = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
+    func body(content: Content) -> some View {
+        let shown = stacked ? active : appeared
+        let motion: Animation = reduceMotion ? .linear(duration: 0.12) : .smooth(duration: 0.24)
+        content
+            .animation(motion) { surface in
+                surface
+                    .opacity(shown ? 1 : (stacked ? 0 : 0.55))
+                    .offset(y: shown || reduceMotion ? 0 : 14)
+            }
+            .onAppear { if !stacked { appeared = true } }
+            .onDisappear { if !stacked { appeared = false } }
+            .onChange(of: active) { _, selected in
+                if !stacked { appeared = selected }
+            }
     }
 }
 

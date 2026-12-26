@@ -47,7 +47,6 @@ struct LibraryView: View {
     @State private var pickFolder = false
     @State private var folderSheet: FolderImportModel?
     @State private var howTo = false
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.padLayout) private var pad
 
     enum LibraryFilter: String, CaseIterable, Identifiable {
@@ -154,11 +153,7 @@ struct LibraryView: View {
             }
         }
         .refreshable { games.scan(); library.refresh(); sources.refreshAll() }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { games.scan(); library.refresh() } }
-        .onChange(of: games.files) { _, _ in library.refresh() }
-        .onChange(of: library.imports) { _, imports in remoteCovers.scanLocalImports(imports) }
         .onAppear {
-            games.prepare(); library.refresh(); remoteCovers.scanLocalImports(library.imports)
             if IPAExport.interruptedAtLaunch { IPAExport.interruptedAtLaunch = false; shelf.notice = IPAExport.interruptedText }
         }
         .onChange(of: chain.running) { _, running in if running { previous = nil } }

@@ -131,11 +131,9 @@ struct BuildView: View {
             view
                 .onAppear {
                     applyRequestedBuildTab()
-                    remoteCovers.scanLocalImports(library.imports)
                     consoleFocus.onBuildOptions = openBuildOptions
                 }
                 .onDisappear { consoleFocus.onBuildOptions = nil }
-                .onChange(of: library.imports) { _, imports in remoteCovers.scanLocalImports(imports) }
                 .onChange(of: shelf.requestedBuildTab) { _, _ in applyRequestedBuildTab() }
                 .onChange(of: chain.runEndCount) { _, _ in confirmCancel = false }
                 .onChange(of: chain.running) { _, running in

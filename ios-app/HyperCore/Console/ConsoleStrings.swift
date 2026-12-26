@@ -33,6 +33,16 @@ enum ConsoleStrings {
     }
 
     static var brandName: String { "Switch Play" }
+    static var performanceDetails: String { pick(zh: "游戏详情 · 性能监控", hant: "遊戲詳情 · 效能監控", fr: "Jeu et performances", en: "Game performance") }
+    static var nativeFPS: String { pick(zh: "游戏 FPS", hant: "遊戲 FPS", fr: "FPS jeu", en: "Game FPS") }
+    static var outputFPS: String { pick(zh: "输出 FPS", hant: "輸出 FPS", fr: "FPS sortie", en: "Output FPS") }
+    static var meanFrameTime: String { pick(zh: "平均帧间隔", hant: "平均幀間隔", fr: "Intervalle moyen", en: "Mean interval") }
+    static var memoryUse: String { pick(zh: "App 内存", hant: "App 記憶體", fr: "Mémoire app", en: "App memory") }
+    static var gpuMean: String { pick(zh: "GPU 平均", hant: "GPU 平均", fr: "GPU moyen", en: "GPU mean") }
+    static var gpuHistory: String { pick(zh: "GPU 耗时 · 近 30 个样本", hant: "GPU 耗時 · 近 30 個樣本", fr: "Temps GPU · 30 derniers relevés", en: "GPU time · last 30 samples") }
+    static var renderRequest: String { pick(zh: "渲染设置", hant: "算繪設定", fr: "Rendu demandé", en: "Requested scale") }
+    static var framegenRequest: String { pick(zh: "插帧设置", hant: "補幀設定", fr: "Interpolation demandée", en: "Frame gen setting") }
+    static var framegenAuto: String { pick(zh: "自动", hant: "自動", fr: "Auto", en: "Auto") }
     static var upstreamCredit: String {
         pick(
             zh: "基于开源项目 iBuilder (Absenti/iBuilder) · 保留原项目版权与许可证",

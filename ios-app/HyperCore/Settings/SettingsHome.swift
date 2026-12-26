@@ -15,39 +15,42 @@ struct SettingsHome: View {
     @ObservedObject private var optimizeRequest = StorageOptimizeRequest.shared
     @ObservedObject private var prep = ShaderPrep.shared
     @State private var page: String?
-    @State private var parallel = AppSettings.bool("parallel_shaders", default: true)
-    @State private var lowPerf = AppSettings.bool("low_performance", default: false)
-    @State private var optimized = AppSettings.bool("xlate_optimized", default: false)
-    @State private var fast = AppSettings.bool("fast_build", default: false)
-    @State private var gentleBg = AppSettings.bool("build_gentle_bg", default: false)
-    @State private var keepCache = AppSettings.bool("shader_cache_keep", default: false)
-    @State private var adaptiveThermal = AppSettings.bool("adaptive_thermal", default: false)
-    @State private var fastBootMode = AppSettings.fastBootShaders
+    // State initializers run whenever SwiftUI constructs a view, including for inactive tabs.
+    // Load the saved choices together on activation rather than stat the TSV for every row.
+    @State private var parallel = true
+    @State private var lowPerf = false
+    @State private var optimized = false
+    @State private var fast = false
+    @State private var gentleBg = false
+    @State private var keepCache = false
+    @State private var adaptiveThermal = false
+    @State private var fastBootMode = AppSettings.fastBootDefault
     @State private var sharingLogs = false
-    @State private var minify = AppSettings.bool("shader_minify", default: false)
-    @State private var shaderCarve = AppSettings.bool("shader_carve", default: false)
-    @State private var fp16Relax = AppSettings.bool("shader_fp16_relax", default: false)
-    @State private var structDedup = AppSettings.bool("shader_struct_dedup", default: false)
-    @State private var glCapture = AppSettings.bool("shader_gl_capture", default: false)
-    @State private var gameHUD = AppSettings.bool("game_hud", default: false)
-    @State private var pipelinedPrep = AppSettings.bool("pipelined_metal_prep", default: false)
-    @State private var autoOvernightPrep = AppSettings.bool("auto_overnight_prep", default: false)
-    @State private var singleFileCas = AppSettings.bool("shader_single_file_cas", default: true)
-    @State private var airEmit = AppSettings.bool("shader_air_emit", default: true)
-    @State private var autoShaderPrep = AppSettings.bool("auto_shader_prep", default: true)
-    @State private var appleTurbo = AppSettings.bool("apple_silicon_turbo", default: false)
-    @State private var mirrorEnabled = AppSettings.bool("shader_pack_mirror_enabled", default: false)
-    @State private var mirrorURL = AppSettings.string("shader_pack_mirror_url") ?? ""
-    @State private var autoSaveSourceId = AppSettings.string(AutoSaveSync.sourceKey) ?? ""
-    @State private var shaderSyncSourceId = AppSettings.string(ShaderPackSyncLogic.settingKey) ?? ""
+    @State private var minify = false
+    @State private var shaderCarve = false
+    @State private var fp16Relax = false
+    @State private var structDedup = false
+    @State private var glCapture = false
+    @State private var gameHUD = false
+    @State private var pipelinedPrep = false
+    @State private var autoOvernightPrep = false
+    @State private var singleFileCas = true
+    @State private var airEmit = true
+    @State private var autoShaderPrep = true
+    @State private var appleTurbo = false
+    @State private var mirrorEnabled = false
+    @State private var mirrorURL = ""
+    @State private var autoSaveSourceId = ""
+    @State private var shaderSyncSourceId = ""
     @State private var buildAdvancedOpen = false
     @State private var buildExperimentalOpen = false
     @State private var notify = UIPrefs.notifyOnBuildEnd
-    @State private var impactBadges = AppSettings.bool("perf_impact_badges", default: true)
+    @State private var impactBadges = true
     @State private var quitClosesApp = UIPrefs.quitClosesApp
     @AppStorage(UIPrefs.consolePadHapticsKey) private var padHaptics = true
     @State private var storage = StorageBar()
     @State private var reloadGen: UInt64 = 0
+    @State private var storageTask: Task<Void, Never>?
     /// the app language chosen in the « Langue » row (nil: « Système »), and whether the running app still shows another one
     @State private var identity = -1
     @State private var identityGeneration = 0
@@ -110,10 +113,6 @@ struct SettingsHome: View {
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-            .onChange(of: isActive, initial: true) { _, active in
-                guard active, page == nil, !searching else { return }
-                proxy.scrollTo("settings.top", anchor: .top)
-            }
             .onChange(of: consoleFocus.focusedID) { _, id in
                 guard isActive, page == nil, consoleFocus.focusVisible, let id, id.hasPrefix("set.") else { return }
                 withAnimation(.easeOut(duration: 0.16)) {
@@ -172,16 +171,16 @@ struct SettingsHome: View {
         .onChange(of: page) { _, next in
             if isActive { consoleFocus.settingsDetailActive = next != nil }
         }
-        .onAppear { if isActive { reload() } }
+        .task(id: isActive) { if isActive { reload() } else { storageTask?.cancel() } }
+        .onDisappear { storageTask?.cancel() }
         .onReceive(NotificationCenter.default.publisher(for: .identityDidChange)) { _ in
             identityGeneration &+= 1
             if isActive { reload() }
         }
-        .onChange(of: isActive) { _, active in if active { reload() } }
         .onChange(of: showAdvanced) { _, shown in if !shown { advancedSection = nil; if isActive { reload() } } }
         .onChange(of: optimizeRequest.pending, initial: true) { _, asked in if asked { showAdvanced = true } }
         .onChange(of: chain.runEndCount) { _, _ in if isActive { reload() } }
-        .onChange(of: library.freeBytes) { _, _ in if isActive { reload() } }
+        .onChange(of: library.freeBytes) { _, _ in if isActive { refreshStorage() } }
         .onChange(of: sources.sources) { _, _ in validateAutoSaveTarget() }
         .onChange(of: shelf.settingsPage) { _, p in if let p { page = p; shelf.settingsPage = nil } }
         .task { if let p = shelf.settingsPage { page = p; shelf.settingsPage = nil } }
@@ -707,7 +706,10 @@ struct SettingsHome: View {
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.ground))
                     .onSubmit { AppSettings.set("shader_pack_mirror_url", string: mirrorURL.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                    .onChange(of: mirrorURL) { _, v in AppSettings.set("shader_pack_mirror_url", string: v.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                    .onChange(of: mirrorURL) { _, v in
+                        guard v != (AppSettings.string("shader_pack_mirror_url") ?? "") else { return }
+                        AppSettings.set("shader_pack_mirror_url", string: v.trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
             }
         }
         .padding(16)
@@ -870,6 +872,7 @@ struct SettingsHome: View {
                     .labelsHidden()
                     .tint(Theme.accent)
                     .onChange(of: autoSaveSourceId) { _, value in
+                        guard value != (AppSettings.string(AutoSaveSync.sourceKey) ?? "") else { return }
                         AppSettings.set(AutoSaveSync.sourceKey, string: value)
                     }
                 }
@@ -904,6 +907,7 @@ struct SettingsHome: View {
                     .labelsHidden()
                     .tint(Theme.accent)
                     .onChange(of: shaderSyncSourceId) { _, value in
+                        guard value != (AppSettings.string(ShaderPackSyncLogic.settingKey) ?? "") else { return }
                         AppSettings.set(ShaderPackSyncLogic.settingKey, string: value)
                         if !value.isEmpty, AppSettings.string("shader_cache_keep") == nil {
                             keepCache = true
@@ -1026,14 +1030,14 @@ struct SettingsHome: View {
     /// Forgets the auto-save destination only when its source was deleted.  A source that is merely unusable for now (its SFTP host key was
     /// forgotten, its password is missing) keeps the choice: `AutoSaveSync` skips it until it is usable again.
     /// The same rule for the shader-pack NAS sync (`ShaderPackSync` skips an unusable source the same way).
-    private func validateAutoSaveTarget() {
-        autoSaveSourceId = validatedSourceChoice(AutoSaveSync.sourceKey)
-        shaderSyncSourceId = validatedSourceChoice(ShaderPackSyncLogic.settingKey)
+    private func validateAutoSaveTarget(_ settings: AppSettings.Snapshot = AppSettings.snapshot()) {
+        autoSaveSourceId = validatedSourceChoice(AutoSaveSync.sourceKey, in: settings)
+        shaderSyncSourceId = validatedSourceChoice(ShaderPackSyncLogic.settingKey, in: settings)
     }
 
     /// A source id saved under `key`, forgotten (and returned empty) only when that source was deleted.
-    private func validatedSourceChoice(_ key: String) -> String {
-        let saved = AppSettings.string(key) ?? ""
+    private func validatedSourceChoice(_ key: String, in settings: AppSettings.Snapshot) -> String {
+        let saved = settings.string(key) ?? ""
         if !saved.isEmpty && !sources.sources.contains(where: { $0.id == saved }) {
             AppSettings.set(key, string: "")
             return ""
@@ -1042,48 +1046,60 @@ struct SettingsHome: View {
     }
 
     private func reload() {
-        parallel = AppSettings.bool("parallel_shaders", default: true)
-        lowPerf = AppSettings.bool("low_performance", default: false)
-        optimized = AppSettings.bool("xlate_optimized", default: false)
-        fast = AppSettings.bool("fast_build", default: false)
-        gentleBg = AppSettings.bool("build_gentle_bg", default: false)
-        keepCache = AppSettings.bool("shader_cache_keep", default: false)
-        adaptiveThermal = AppSettings.bool("adaptive_thermal", default: false)
-        fastBootMode = AppSettings.fastBootShaders
-        minify = AppSettings.bool("shader_minify", default: false)
-        shaderCarve = AppSettings.bool("shader_carve", default: false)
-        fp16Relax = AppSettings.bool("shader_fp16_relax", default: false)
-        structDedup = AppSettings.bool("shader_struct_dedup", default: false)
-        glCapture = AppSettings.bool("shader_gl_capture", default: false)
-        gameHUD = AppSettings.bool("game_hud", default: false)
-        pipelinedPrep = AppSettings.bool("pipelined_metal_prep", default: false)
-        autoOvernightPrep = AppSettings.bool("auto_overnight_prep", default: false)
-        singleFileCas = AppSettings.bool("shader_single_file_cas", default: true)
-        airEmit = AppSettings.bool("shader_air_emit", default: true)
-        autoShaderPrep = AppSettings.bool("auto_shader_prep", default: true)
-        appleTurbo = AppSettings.bool("apple_silicon_turbo", default: false)
-        mirrorEnabled = AppSettings.bool("shader_pack_mirror_enabled", default: false)
-        mirrorURL = AppSettings.string("shader_pack_mirror_url") ?? ""
+        let settings = AppSettings.snapshot()
+        parallel = settings.bool("parallel_shaders", default: true)
+        lowPerf = settings.bool("low_performance", default: false)
+        optimized = settings.bool("xlate_optimized", default: false)
+        fast = settings.bool("fast_build", default: false)
+        gentleBg = settings.bool("build_gentle_bg", default: false)
+        keepCache = settings.bool("shader_cache_keep", default: false)
+        adaptiveThermal = settings.bool("adaptive_thermal", default: false)
+        fastBootMode = settings.string("fast_boot_shaders") ?? AppSettings.fastBootDefault
+        minify = settings.bool("shader_minify", default: false)
+        shaderCarve = settings.bool("shader_carve", default: false)
+        fp16Relax = settings.bool("shader_fp16_relax", default: false)
+        structDedup = settings.bool("shader_struct_dedup", default: false)
+        glCapture = settings.bool("shader_gl_capture", default: false)
+        gameHUD = settings.bool("game_hud", default: false)
+        pipelinedPrep = settings.bool("pipelined_metal_prep", default: false)
+        autoOvernightPrep = settings.bool("auto_overnight_prep", default: false)
+        singleFileCas = settings.bool("shader_single_file_cas", default: true)
+        airEmit = settings.bool("shader_air_emit", default: true)
+        autoShaderPrep = settings.bool("auto_shader_prep", default: true)
+        appleTurbo = settings.bool("apple_silicon_turbo", default: false)
+        mirrorEnabled = settings.bool("shader_pack_mirror_enabled", default: false)
+        mirrorURL = settings.string("shader_pack_mirror_url") ?? ""
+        impactBadges = settings.bool("perf_impact_badges", default: true)
         notify = UIPrefs.notifyOnBuildEnd
-        validateAutoSaveTarget()
+        validateAutoSaveTarget(settings)
         var len = 0
         let st = gameapp_identity_status(&len)
         identity = Int(st)
         haveInfo = ibuilder_address_space_info(&info) == 0
+        refreshStorage()
+    }
+
+    private func refreshStorage() {
+        storageTask?.cancel()
         let games = library.imports.reduce(Int64(0)) { $0 + $1.size }
         reloadGen &+= 1
         let gen = reloadGen
-        Task.detached {
+        storageTask = Task.detached(priority: .utility) {
+            // Let a tab switch finish first; rapid switches should not queue multiple disk walks.
+            do { try await Task.sleep(for: .milliseconds(280)) } catch { return }
             let docs = Engine.documents
             let builds = Storage.totalBuildsBytes(docs: docs)
+            guard !Task.isCancelled else { return }
             let cache = Storage.sizeOffMain(docs.appendingPathComponent("shadercache"))
+            guard !Task.isCancelled else { return }
             let sh = Storage.sizeOffMain(docs.appendingPathComponent("shaders")) + cache
+            guard !Task.isCancelled else { return }
             let apps = Storage.exclusiveExportsBytes(docs: docs)
             let attrs = try? FileManager.default.attributesOfFileSystem(forPath: docs.path)
             let total = (attrs?[.systemSize] as? Int64) ?? 0
             let free = Engine.freeBytes
             await MainActor.run {
-                guard reloadGen == gen else { return }
+                guard !Task.isCancelled, reloadGen == gen else { return }
                 storage = StorageBar(games: games, builds: builds, shaders: sh, apps: apps, free: max(0, free), total: total)
                 shaderCache = cache
             }

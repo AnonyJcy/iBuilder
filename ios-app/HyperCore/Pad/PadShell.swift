@@ -34,15 +34,15 @@ struct PadShell: View {
         ZStack {
             LibraryView()
                 .environment(\.padLibraryActive, tab == .library)
-                .opacity(tab == .library ? 1 : 0)
+                .modifier(RootPageMotion(active: tab == .library, stacked: true))
                 .allowsHitTesting(tab == .library)
                 .accessibilityHidden(tab != .library)
             BuildView()
-                .opacity(tab == .build ? 1 : 0)
+                .modifier(RootPageMotion(active: tab == .build, stacked: true))
                 .allowsHitTesting(tab == .build)
                 .accessibilityHidden(tab != .build)
             SettingsHome(isActive: tab == .settings)
-                .opacity(tab == .settings ? 1 : 0)
+                .modifier(RootPageMotion(active: tab == .settings, stacked: true))
                 .allowsHitTesting(tab == .settings)
                 .accessibilityHidden(tab != .settings)
         }

@@ -15,9 +15,15 @@ struct FrameRateCounter: Equatable {
     /// Closer than this, two readings measure nothing (the one `stop` adds).
     static let minInterval: TimeInterval = 0.4
 
-    private var last: UInt64 = 0
+    private var lastNVN: UInt64 = 0
+    private var lastPresent: UInt64 = 0
     private var lastAt: TimeInterval
-    private var countsNVN = false
+    private(set) var nativeFPS: Double?
+    private(set) var outputFPS: Double?
+    var nativeIntervalMS: Double? {
+        guard let nativeFPS, nativeFPS > 0 else { return nil }
+        return 1000 / nativeFPS
+    }
 
     init(startedAt: TimeInterval) { lastAt = startedAt }
 
@@ -25,11 +31,18 @@ struct FrameRateCounter: Equatable {
     mutating func reading(nvnFrames: UInt64, presents: UInt64, at now: TimeInterval) -> Double? {
         let dt = now - lastAt
         guard dt >= Self.minInterval else { return nil }
-        let nvn = nvnFrames > 0, current = nvn ? nvnFrames : presents
-        let base = nvn == countsNVN ? last : 0
-        (last, lastAt, countsNVN) = (current, now, nvn)
-        guard base > 0, current >= base else { return nil }
-        return Double(current - base) / dt
+        // Keep two independent baselines. A game's first NVN frame must not reset the
+        // presentation rate, and a present-only renderer has no measured native FPS.
+        func rate(_ current: UInt64, since base: UInt64) -> Double? {
+            guard base > 0, current >= base else { return nil }
+            return Double(current - base) / dt
+        }
+        nativeFPS = rate(nvnFrames, since: lastNVN)
+        outputFPS = rate(presents, since: lastPresent)
+        let switched = (lastNVN > 0) != (nvnFrames > 0)
+        (lastNVN, lastPresent, lastAt) = (nvnFrames, presents, now)
+        guard !switched else { return nil }
+        return nvnFrames > 0 ? nativeFPS : outputFPS
     }
 }
 

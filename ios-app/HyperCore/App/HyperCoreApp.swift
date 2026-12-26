@@ -76,6 +76,8 @@ struct HyperCoreApp: App {
                 .font(Theme.body(15))
                 .tint(Theme.tint)
                 .task {
+                    // Start the folder watcher once per window, before its first library scan.
+                    if !ExportedGame.isPlayer { GamesFolder.shared.prepare() }
                     library.refresh()
                     // installed through LiveContainer: reuse the certificate it signs with when none is imported yet (not in exported players)
                     if !ExportedGame.isPlayer {

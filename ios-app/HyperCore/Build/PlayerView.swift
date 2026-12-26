@@ -563,6 +563,9 @@ private struct PerfHudPill: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: LivePerformanceCard.hudSummary(perf))
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Theme.accent)
             Text(perf.hudLine)
                 .font(.system(size: 9, design: .monospaced))
                 .foregroundStyle(Theme.text.opacity(0.75))
@@ -636,8 +639,8 @@ private struct PlayerGameBarOverlay: View {
     let onGuide: () -> Void
     let onQuit: () -> Void
 
-    @ObservedObject private var perf = PerfMeter.shared
     @State private var openTab: PopoverTab? = .image
+    @State private var performanceRequest = 0
     @State private var consoleMode = 0
     @State private var pictureMode = PictureMode.fit
     @State private var lowLatency = false
@@ -698,25 +701,19 @@ private struct PlayerGameBarOverlay: View {
 
     private func topBarRow(iconsOnly: Bool) -> some View {
         HStack(spacing: iconsOnly ? 2 : 6) {
-            // Live FPS + thermal status
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(perf.thermal.rawValue >= 2 ? Theme.warn : Theme.ok)
-                    .frame(width: 7, height: 7)
-                Text(String(localized: "\(perf.liveFps.map { String(format: "%.0f", $0) } ?? "—") i/s"))
-                    .font(Theme.display(12, .bold))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                    .fixedSize()
-                if size.width >= 520 && !iconsOnly {
-                    Text(perf.thermalDisplay)
-                        .font(Theme.body(11, .medium))
-                        .foregroundStyle(perf.thermal.rawValue >= 2 ? Theme.warn : Theme.ok)
-                        .lineLimit(1)
-                        .fixedSize()
+            Button {
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.18)) {
+                    openTab = .profile
+                    performanceRequest &+= 1
                 }
+            } label: {
+                LivePerformanceBadge(showThermal: size.width >= 520 && !iconsOnly)
+                    .padding(.horizontal, iconsOnly ? 4 : 8)
+                    .frame(minHeight: 34)
+                    .contentShape(Rectangle())
             }
-            .padding(.horizontal, iconsOnly ? 4 : 8)
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: ConsoleStrings.performanceDetails))
 
             Divider().frame(height: 20).overlay(Theme.line)
 
@@ -883,6 +880,14 @@ private struct PlayerGameBarOverlay: View {
                 .onChange(of: gamepad.state.tab) { _, _ in
                     scrollFocusedItem(proxy: proxy)
                 }
+                .onChange(of: tab) { _, next in
+                    if next == .profile && !gamepad.hasController {
+                        proxy.scrollTo("player.performance", anchor: .top)
+                    }
+                }
+                .onChange(of: performanceRequest) { _, _ in
+                    proxy.scrollTo("player.performance", anchor: .top)
+                }
                 .onAppear {
                     scrollFocusedItem(proxy: proxy)
                 }
@@ -899,6 +904,7 @@ private struct PlayerGameBarOverlay: View {
     }
 
     private func scrollFocusedItem(proxy: ScrollViewProxy) {
+        guard gamepad.hasController else { return }
         let caps = OverlayGamepadCapabilities(
             hasLowLatency: InGameLiveBridge.isLowLatencySupported,
             hasHeatGears: InGameLiveBridge.isHeatGearsSupported,
@@ -910,8 +916,14 @@ private struct PlayerGameBarOverlay: View {
             showApplyAndQuit: showApplyAndQuit
         )
         guard let focused = gamepad.state.focusedItem(caps: caps) else { return }
-        withAnimation(.easeOut(duration: 0.16)) {
-            proxy.scrollTo(focused, anchor: .center)
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+            // On a short display keep the first action visible, rather than centering it
+            // and scrolling the metrics out of view even when there is room for both.
+            if gamepad.state.tab == .profile && focused == .saveCheckpoint {
+                proxy.scrollTo(focused, anchor: .bottom)
+            } else {
+                proxy.scrollTo(focused, anchor: .center)
+            }
         }
     }
 
@@ -1203,23 +1215,9 @@ private struct PlayerGameBarOverlay: View {
 
     @ViewBuilder
     private var profilePopoverBody: some View {
-        // Live sparkline card
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title)
-                    .font(Theme.display(13, .bold))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                Spacer()
-                Text(perf.liveFps.map { String(localized: "\(String(format: "%.0f", $0)) i/s") } ?? "—")
-                    .font(Theme.display(12, .bold))
-                    .foregroundStyle(Theme.accent)
-            }
-            frameSparkline(perf.liveFrameMs)
-                .frame(height: 30)
-        }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface.opacity(0.85)))
+        LivePerformanceCard(title: title)
+            .id("player.performance")
+            .accessibilityIdentifier("player-performance")
 
         if let gid = gameID, !gid.isEmpty {
             checkpointButton
@@ -1373,12 +1371,14 @@ private struct PlayerGameBarOverlay: View {
     }
 
     private func syncGamepadTab() {
+        let previous = gamepad.state.tab
         switch openTab {
         case .image: gamepad.state.tab = .image
         case .controller: gamepad.state.tab = .controller
         case .profile: gamepad.state.tab = .profile
         case nil: break
         }
+        if previous != gamepad.state.tab { gamepad.state.focusedIndex = 0 }
     }
 
     private func handleGamepadAction(_ action: OverlayGamepadAction) {
@@ -1551,6 +1551,109 @@ private struct PlayerGameBarOverlay: View {
             activePreset = GameSettingsFile.preset(gid)
         }
         customProfiles = CustomProfilesStore.load(from: GameSettingsFile.customProfilesURL)
+    }
+}
+
+// Observe the existing 1 Hz samples here, not on the menu with its settings and controller rows.
+private struct LivePerformanceBadge: View {
+    let showThermal: Bool
+    @ObservedObject private var perf = PerfMeter.shared
+
+    var body: some View {
+        let tint = perf.thermal.rawValue >= 2 ? Theme.warn : Theme.ok
+        HStack(spacing: 5) {
+            Circle().fill(tint).frame(width: 7, height: 7)
+            Text(String(localized: "\(perf.liveFps.map { String(format: "%.0f", $0) } ?? "—") i/s"))
+                .font(Theme.display(12, .bold)).monospacedDigit().foregroundStyle(Theme.text)
+            if showThermal {
+                Text(perf.thermalDisplay).font(Theme.body(11, .medium)).foregroundStyle(tint)
+            }
+            Image(systemName: "chart.xyaxis.line").font(.system(size: 11)).foregroundStyle(Theme.accent)
+        }
+        .lineLimit(1).fixedSize()
+    }
+}
+
+private struct LivePerformanceCard: View {
+    let title: String
+    @ObservedObject private var perf = PerfMeter.shared
+
+    private static func number(_ value: Double?, unit: String = "") -> String {
+        guard let value, value.isFinite else { return "—" }
+        return String(format: "%.1f", value) + unit
+    }
+
+    static func hudSummary(_ perf: PerfMeter) -> String {
+        let rates = perf.frameRate
+        let memory = perf.footprintMB.map { "\($0) MB" } ?? "—"
+        return "\(ConsoleStrings.nativeFPS) \(number(rates.nativeFPS))  ·  \(ConsoleStrings.outputFPS) \(number(rates.outputFPS))  ·  \(memory)"
+    }
+
+    private func metric(_ label: String, _ value: String, tint: Color = Theme.text) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: label).font(Theme.body(10, .medium)).foregroundStyle(Theme.muted)
+            Text(verbatim: value).font(Theme.display(15, .bold)).monospacedDigit().foregroundStyle(tint)
+        }
+        .lineLimit(1).minimumScaleFactor(0.72)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    // These are launch requests, not a claim that a particular game honours a scale or uses a specific encoder.
+    private var requestedScale: String {
+        guard let raw = getenv("DM_RENDER_SCALE"), let scale = Double(String(cString: raw)),
+              scale.isFinite, scale > 0, scale <= 2 else { return "—" }
+        return String(format: "%.0f%%", scale * 100)
+    }
+
+    private var requestedFrameGen: String {
+        guard let flag = getenv("DM_FRAMEGEN") else { return "—" }
+        switch String(cString: flag) {
+        case "0": return String(localized: "Off")
+        case "1":
+            if let engine = getenv("DM_FRAMEGEN_ENGINE"), String(cString: engine) == "auto" {
+                return ConsoleStrings.framegenAuto
+            }
+            return "2×"
+        default: return "—"
+        }
+    }
+
+    var body: some View {
+        let rate = perf.frameRate
+        let hot = perf.thermal.rawValue >= 2
+        let gpuReady = (perf.liveFps ?? 0) > 0 && !perf.liveFrameMs.isEmpty
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Text(verbatim: title).font(Theme.display(14, .bold)).foregroundStyle(Theme.text).lineLimit(1)
+                Spacer(minLength: 2)
+                Label(perf.thermalDisplay, systemImage: "thermometer.medium")
+                    .font(Theme.body(11, .semibold)).foregroundStyle(hot ? Theme.warn : Theme.ok).fixedSize()
+            }
+            HStack(spacing: 6) {
+                metric(ConsoleStrings.nativeFPS, Self.number(rate.nativeFPS), tint: Theme.accent)
+                metric(ConsoleStrings.outputFPS, Self.number(rate.outputFPS), tint: Theme.accent)
+                metric(ConsoleStrings.meanFrameTime, Self.number(rate.nativeIntervalMS, unit: " ms"))
+            }
+            HStack(spacing: 6) {
+                metric(ConsoleStrings.gpuMean, Self.number(gpuReady ? perf.mean : nil, unit: " ms"))
+                metric("GPU P95", Self.number(gpuReady ? perf.p95 : nil, unit: " ms"))
+                metric(ConsoleStrings.memoryUse, perf.footprintMB.map { "\($0) MB" } ?? "—")
+            }
+            if !perf.liveFrameMs.isEmpty {
+                Text(verbatim: ConsoleStrings.gpuHistory).font(Theme.body(10)).foregroundStyle(Theme.muted)
+                frameSparkline(perf.liveFrameMs).frame(height: 28).accessibilityHidden(true)
+            }
+            Divider().overlay(Theme.line)
+            HStack(spacing: 6) {
+                metric(ConsoleStrings.renderRequest, requestedScale)
+                metric(ConsoleStrings.framegenRequest, requestedFrameGen)
+                metric("MetalFX", GameLayerRegistry.plan?.mode.label ?? "—")
+            }
+        }
+        .padding(12)
+        .background(Theme.surface.opacity(0.85), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .contain)
     }
 
     private func frameSparkline(_ msList: [Double]) -> some View {
