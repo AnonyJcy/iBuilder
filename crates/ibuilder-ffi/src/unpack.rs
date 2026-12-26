@@ -715,6 +715,11 @@ pub fn compress_game_file(
     };
 
     // All checks and sidecar rebinds passed; remove the original .nsp/.xci to reclaim disk space.
+    // Drop any cached DirectArchive mounts from earlier play sessions in this process so the next
+    // launch opens the newly compressed .nsz instead of an old file descriptor.
+    if rebound > 0 {
+        crate::direct::clear_mounts();
+    }
     if let Err(e) = fs::remove_file(src) {
         // Even if deletion failed, the new .nsz is valid and sidecars point to it.
         set_error(format!("compression : ancien fichier non supprimé ({e})"));

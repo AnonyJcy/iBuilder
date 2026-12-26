@@ -287,6 +287,7 @@ enum ConsoleStrings {
     static var nszCompressCancel: String { pick(zh: "取消", hant: "取消", fr: "Annuler", en: "Cancel") }
     static var nszCompressCancelled: String { pick(zh: "已取消压缩，原文件未改动。", hant: "已取消壓縮，原檔案未更動。", fr: "Compression annulée, fichier d'origine conservé.", en: "Compression cancelled; original file kept.") }
     static var nszCompressSkipped: String { pick(zh: "该游戏内部已高度压缩（节省不足 5%），已保留原文件。", hant: "該遊戲內部已高度壓縮（節省不足 5%），已保留原檔案。", fr: "Gain inférieur à 5 % (jeu déjà très compressé) : fichier d'origine conservé.", en: "Savings under 5% (already highly compressed); original file kept.") }
+    static var nszCompressNothing: String { pick(zh: "该文件无可压缩的常规游戏分段（如增量更新或仅元数据），已保留原文件。", hant: "該檔案無可壓縮的常規遊戲分段（如增量更新或僅中繼資料），已保留原檔案。", fr: "Aucune section compressible dans ce fichier (mise à jour delta ou métadonnées) : fichier d'origine conservé.", en: "No compressible standard NCA sections in this file (e.g. delta update); original file kept.") }
     static var nszCompressNeedKeys: String { pick(zh: "需要先导入 prod.keys 才能压缩游戏文件。", hant: "需要先匯入 prod.keys 才能壓縮遊戲檔案。", fr: "Importe prod.keys avant de compresser ce jeu.", en: "Import prod.keys before compressing this game.") }
     static var nszCompressBusy: String { pick(zh: "构建、游玩或着色器准备进行中，请稍后再压缩。", hant: "建置、遊玩或著色器準備進行中，請稍後再壓縮。", fr: "Un build, un jeu ou une préparation est en cours.", en: "Busy with a build, game or shader prep.") }
     static func nszCompressDone(saved: String, before: String, after: String, rebound: Int) -> String {

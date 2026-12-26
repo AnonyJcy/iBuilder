@@ -207,7 +207,7 @@ private struct PipelineCacheDetails: View {
                     confirmClear = true
                 }
                 .consoleTarget("gsh.pipeline-clear", layer: .gameSheet, enabled: inGameSheet) { confirmClear = true }
-                .alert(Text(verbatim: ConsoleStrings.pipelineClearQuestion), isPresented: $confirmClear) {
+                .alert(ConsoleStrings.pipelineClearQuestion, isPresented: $confirmClear) {
                     Button("Vider", role: .destructive) {
                         guard canEdit() else { editFailed = true; return }
                         editFailed = GpuArchivePrepLogic.clearArchives(gameDir: Engine.gameDir(gameID)) == 0

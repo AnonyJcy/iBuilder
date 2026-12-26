@@ -121,7 +121,7 @@ struct GameCompressCard: View {
                     .fill(Theme.surface)
                     .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.line))
             )
-            .alert(Text(verbatim: ConsoleStrings.nszCompressConfirm), isPresented: $confirmCompress) {
+            .alert(ConsoleStrings.nszCompressConfirm, isPresented: $confirmCompress) {
                 Button(ConsoleStrings.nszCompressButton) { startCompression(path: path) }
                 Button(ConsoleStrings.nszCompressCancel, role: .cancel) {}
             } message: {
@@ -152,7 +152,9 @@ struct GameCompressCard: View {
                 case .success(let outcome):
                     if outcome.skipped {
                         statusOk = false
-                        statusText = ConsoleStrings.nszCompressSkipped
+                        statusText = outcome.reason == "nothing_compressible"
+                            ? ConsoleStrings.nszCompressNothing
+                            : ConsoleStrings.nszCompressSkipped
                     } else {
                         let saved = max(0, outcome.originalBytes - outcome.compressedBytes)
                         statusOk = true
