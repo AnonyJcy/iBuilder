@@ -229,6 +229,41 @@ enum StorageOptimizer {
             let known = Set(games.map { $0.id.uppercased() })
             // `games/<id>` is there, in any case (as `BuildSlots.gameFolderExists`)
             let gameFolders = Set(((try? fm.contentsOfDirectory(atPath: gamesDir.path)) ?? []).map { $0.uppercased() })
+            let importTIDs = Set(imports.compactMap { e in
+                (e.titleId ?? FolderScan.titleId(in: URL(fileURLWithPath: e.id).lastPathComponent))?.uppercased()
+            })
+            // 2c. stale older shader chain images (`b-<old-chain>.img` + `.digests` when >= 2 chain images sit in the same
+            // pack folder) and orphan shader pack folders for uninstalled games no longer in the library, games/, or imports/.
+            for parent in [shaders] + caches {
+                for u in (try? fm.contentsOfDirectory(at: parent, includingPropertiesForKeys: [.isDirectoryKey])) ?? [] {
+                    let isDir = (try? u.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                    let name = u.lastPathComponent
+                    guard isDir, name.count == 16, name.allSatisfy(\.isHexDigit) else { continue }
+                    let tid = name.uppercased()
+                    if keepWorkFor.contains(tid) || tid == owner { continue }
+                    if !known.contains(tid) && !gameFolders.contains(tid) && !importTIDs.contains(tid) {
+                        leftovers.append(u)
+                        continue
+                    }
+                    let entries = (try? fm.contentsOfDirectory(at: u, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+                    let imgs = entries
+                        .filter { $0.lastPathComponent.hasPrefix("b-") && $0.lastPathComponent.hasSuffix(".img") }
+                        .sorted { a, b in
+                            let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                            let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                            return da > db
+                        }
+                    if imgs.count >= 2 {
+                        for staleImg in imgs.dropFirst() {
+                            leftovers.append(staleImg)
+                            let digests = URL(fileURLWithPath: staleImg.path + ".digests")
+                            if fm.fileExists(atPath: digests.path) {
+                                leftovers.append(digests)
+                            }
+                        }
+                    }
+                }
+            }
             for u in (try? fm.contentsOfDirectory(at: BuildSlots.rootDir, includingPropertiesForKeys: [.contentModificationDateKey], options: [])) ?? [] {
                 let n = u.lastPathComponent
                 let modified = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
@@ -353,6 +388,30 @@ enum StorageOptimizer {
             // C2-C-1.13: a paused `.work` folder only stays protected while its game is still known in the library.
             if protectedWorkIDs.contains(tid) || tid == extractionTitle(in: docs) { return false }
             if knownGameIDs.contains(tid), isPausedWork(f) { return false }
+            return true
+        }
+        if p.hasPrefix(shadersPrefix), name.count == 16, name.allSatisfy(\.isHexDigit) {
+            let tid = name.uppercased()
+            if protectedWorkIDs.contains(tid) || tid == extractionTitle(in: docs) || knownGameIDs.contains(tid) { return false }
+            let gameFolder = gamesDir.appendingPathComponent(tid, isDirectory: true)
+            if fm.fileExists(atPath: gameFolder.path) { return false }
+            return true
+        }
+        if p.hasPrefix(shadersPrefix), name.hasPrefix("b-"),
+           (name.hasSuffix(".img") || name.hasSuffix(".img.digests")) {
+            let packDir = resolved.deletingLastPathComponent()
+            let tid = packDir.lastPathComponent.uppercased()
+            if protectedWorkIDs.contains(tid) || tid == extractionTitle(in: docs) { return false }
+            let targetImgName = name.hasSuffix(".digests") ? String(name.dropLast(".digests".count)) : name
+            let imgs = ((try? fm.contentsOfDirectory(at: packDir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+                .filter { $0.lastPathComponent.hasPrefix("b-") && $0.lastPathComponent.hasSuffix(".img") }
+                .sorted { a, b in
+                    let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                    let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                    return da > db
+                }
+            // Never delete the newest (active) shader library image.
+            guard imgs.count >= 2, imgs.first?.lastPathComponent != targetImgName else { return false }
             return true
         }
 

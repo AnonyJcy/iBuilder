@@ -204,6 +204,7 @@ pub fn machine_model() -> Option<String> {
 }
 
 /// A string `sysctlbyname` value (`kern.osversion`, `hw.machine`, ...), `None` where the name does not exist or the value is not text.
+#[cfg(target_vendor = "apple")]
 pub fn sysctl_text(name: &str) -> Option<String> {
     let cname = CString::new(name).ok()?;
     let mut len: libc::size_t = 0;
@@ -239,6 +240,11 @@ pub fn sysctl_text(name: &str) -> Option<String> {
         buf.pop();
     }
     String::from_utf8(buf).ok().filter(|s| !s.is_empty())
+}
+
+#[cfg(not(target_vendor = "apple"))]
+pub fn sysctl_text(_name: &str) -> Option<String> {
+    None
 }
 
 #[cfg(test)]

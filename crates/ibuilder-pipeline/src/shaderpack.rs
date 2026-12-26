@@ -2006,16 +2006,21 @@ pub fn tool_memo_wanted(ctx: &Ctx) -> bool {
     }
 }
 
-/// The cache's limit in bytes: `shader_cache_gib`, else 4 GiB for a kept cache and 2 GiB for one that goes after the build
+/// The cache's limit in bytes: `shader_cache_gib` in config or `gameapp.settings.tsv`, else 4 GiB for a kept cache and 2 GiB for one that goes after the build
 pub fn cache_limit_bytes(ctx: &Ctx) -> u64 {
     let dflt = if cache_keep_effective(ctx) { 4.0 } else { 2.0 };
-    let gib = ctx
-        .cfg
-        .get_or("shader_cache_gib", "")
-        .trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|g| g.is_finite() && *g >= 0.0)
+    let parse_gib = |s: &str| {
+        s.trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|g| g.is_finite() && *g >= 0.0)
+    };
+    let gib = parse_gib(ctx.cfg.get_or("shader_cache_gib", ""))
+        .or_else(|| {
+            crate::shaders::app_setting(ctx, "shader_cache_gib")
+                .as_deref()
+                .and_then(parse_gib)
+        })
         .unwrap_or(dflt);
     (gib * (1u64 << 30) as f64) as u64
 }

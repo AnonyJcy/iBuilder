@@ -158,6 +158,36 @@ enum Storage {
         return max(0, extractSize - shared)
     }
 
+    /// Bytes of compiled GPU pipeline archives (`.mtlarchive` + `metal4_archive/*.mtl4a`) in `games/<ID>/`.
+    nonisolated static func gpuArchiveBytes(titleID: String, docs: URL = Engine.documents) -> Int64 {
+        let dir = docs.appendingPathComponent("games", isDirectory: true).appendingPathComponent(titleID.uppercased(), isDirectory: true)
+        let fm = FileManager.default
+        var total: Int64 = 0
+        for u in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey, .totalFileAllocatedSizeKey])) ?? [] {
+            let name = u.lastPathComponent
+            if (name.hasPrefix("pipelines-") || name.hasPrefix("layer-pipelines-")),
+               (name.hasSuffix(".mtlarchive") || name.hasSuffix(".mtlarchive.hdr")) {
+                let v = try? u.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
+                total += Int64(v?.totalFileAllocatedSize ?? v?.fileSize ?? 0)
+            }
+        }
+        let metal4 = dir.appendingPathComponent("metal4_archive", isDirectory: true)
+        if fm.fileExists(atPath: metal4.path) {
+            total += entrySize(metal4)
+        }
+        return total
+    }
+
+    nonisolated private static func buildEntrySubtitle(titleID: String, total: Int64, docs: URL) -> String {
+        let archive = gpuArchiveBytes(titleID: titleID, docs: docs)
+        guard archive > 0 else { return titleID }
+        let rest = max(0, total - archive)
+        if rest > 0 {
+            return "\(titleID) · \(ConsoleStrings.buildSubtitleArchive) \(byteText(archive)) · \(ConsoleStrings.buildSubtitleSlot) \(byteText(rest))"
+        }
+        return "\(titleID) · \(ConsoleStrings.buildSubtitleArchive) \(byteText(archive))"
+    }
+
     /// Bytes of `Documents/DmGameProbe.framework` that are NOT shared via APFS clone with the active game's `slots/<owner>/DmGameProbe.framework`.
     nonisolated private static func unsharedFrameworkBytes(docs: URL = Engine.documents) -> Int64 {
         let fwDir = docs.appendingPathComponent("DmGameProbe.framework")
@@ -276,7 +306,7 @@ enum Storage {
                 buildEntries.append(GameBreakdownEntry(
                     id: "build:" + tid,
                     title: gameName(for: tid, docs: docs),
-                    subtitle: tid,
+                    subtitle: buildEntrySubtitle(titleID: tid, total: total, docs: docs),
                     bytes: total,
                     deletablePath: nil
                 ))
@@ -292,7 +322,7 @@ enum Storage {
                 buildEntries.append(GameBreakdownEntry(
                     id: "build:" + tid,
                     title: gameName(for: tid, docs: docs),
-                    subtitle: tid,
+                    subtitle: buildEntrySubtitle(titleID: tid, total: total, docs: docs),
                     bytes: total,
                     deletablePath: nil
                 ))

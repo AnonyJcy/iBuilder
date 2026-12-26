@@ -1218,6 +1218,122 @@ impl Mount {
     }
 }
 
+/// Collects every `.img.src` DirectArchive sidecar under `docs_root` (`extract/`, `slots/*/extract/`,
+/// `games/*/aoc/`, including multi-program `romfs_programs/`).
+fn collect_sidecar_paths(docs_root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    fn push_if_file(out: &mut Vec<PathBuf>, p: PathBuf) {
+        if p.is_file() {
+            out.push(p);
+        }
+    }
+    fn push_dir_srcs(out: &mut Vec<PathBuf>, dir: PathBuf) {
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            return;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_file()
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.ends_with(".img.src"))
+            {
+                out.push(p);
+            }
+        }
+    }
+
+    let extract = docs_root.join("extract");
+    push_if_file(&mut out, extract.join("RomFS.img.src"));
+    push_dir_srcs(&mut out, extract.join("romfs_programs"));
+
+    if let Ok(rd) = std::fs::read_dir(docs_root.join("slots")) {
+        for e in rd.flatten() {
+            let ex = e.path().join("extract");
+            push_if_file(&mut out, ex.join("RomFS.img.src"));
+            push_dir_srcs(&mut out, ex.join("romfs_programs"));
+        }
+    }
+
+    if let Ok(rd) = std::fs::read_dir(docs_root.join("games")) {
+        for e in rd.flatten() {
+            push_dir_srcs(&mut out, e.path().join("aoc"));
+        }
+    }
+    out
+}
+
+fn map_nca_name(current: &str, renames: &[(String, String)]) -> String {
+    for (old, new) in renames {
+        if current.eq_ignore_ascii_case(old) {
+            return new.clone();
+        }
+    }
+    current.to_string()
+}
+
+/// Re-points every `DMSRC002` sidecar under `docs_root` referencing `old_rel` to `new_rel`
+/// (updating renamed `.nca` → `.ncz` entry names), verifying every rebound sidecar through a
+/// full `Mount::open` (including SHA-256 verification of the RomFS tables) before committing any
+/// rename. If any sidecar fails verification, all temporary files are removed and no existing
+/// sidecar is modified.
+pub fn rebind_sidecars_for_container(
+    docs_root: &Path,
+    old_rel: &str,
+    new_rel: &str,
+    nca_renames: &[(String, String)],
+    keys: &Arc<Keys>,
+) -> Result<usize> {
+    let candidates = collect_sidecar_paths(docs_root);
+    let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
+
+    let verify_result: Result<()> = (|| {
+        for path in candidates {
+            let Ok(mut sc) = read_sidecar(&path) else {
+                continue; // skip DMSRC001 or unrelated files
+            };
+            let mut changed = false;
+            if sc.container == old_rel {
+                sc.container = new_rel.to_string();
+                sc.program = map_nca_name(&sc.program, nca_renames);
+                sc.flags &= !FLAG_SOLID_NCZ;
+                changed = true;
+            }
+            if sc.update_container.as_deref() == Some(old_rel) {
+                sc.update_container = Some(new_rel.to_string());
+                if let Some(u) = sc.update.take() {
+                    sc.update = Some(map_nca_name(&u, nca_renames));
+                }
+                sc.flags &= !FLAG_SOLID_NCZ;
+                changed = true;
+            }
+            if !changed {
+                continue;
+            }
+            let bytes = sc.encode()?;
+            let tmp = PathBuf::from(format!("{}.rebind.part", path.display()));
+            std::fs::write(&tmp, &bytes)?;
+            staged.push((tmp.clone(), path.clone()));
+            // Full DirectArchive mount + SHA-256 RomFS tables verification against the new container!
+            let _mount = Mount::open(docs_root, &tmp, Arc::clone(keys), Config::default())?;
+        }
+        Ok(())
+    })();
+
+    if let Err(e) = verify_result {
+        for (tmp, _) in &staged {
+            let _ = std::fs::remove_file(tmp);
+        }
+        return Err(e);
+    }
+
+    let count = staged.len();
+    for (tmp, dst) in staged {
+        std::fs::rename(&tmp, &dst)?;
+    }
+    Ok(count)
+}
+
 /// `{path: (is dir, image offset, size)}` of a DMROMFS2 (or DMROMFS1) image's index, depth-first:
 /// what the host will serve, for the tools and the tests.
 pub fn image_index(img: &Path) -> Result<Vec<(String, bool, u64, u64)>> {
@@ -1918,5 +2034,74 @@ mod tests {
             err.contains("do not fit the index"),
             "unexpected error: {err}"
         );
+    }
+
+    #[test]
+    fn rebind_sidecars_switches_built_game_from_nsp_to_256k_nsz_seamlessly() {
+        let root = std::env::temp_dir().join(format!(
+            "ibuilder-nup-rebind-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("games")).unwrap();
+        std::fs::create_dir_all(root.join("extract")).unwrap();
+        std::fs::create_dir_all(root.join("slots/0100000000010000/extract")).unwrap();
+
+        let payload_a = vec![0x5Au8; 1_200_000];
+        let payload_b: Vec<u8> = (0..900_000).map(|i| ((i / 32) & 0xFF) as u8).collect();
+        let romfs = g::romfs(&[("a.bin", payload_a), ("b.bin", payload_b)], &[]);
+        let prog = g::program_nca(g::exefs(b"MAIN"), &romfs);
+        let nsp = root.join("games/game.nsp");
+        std::fs::write(&nsp, g::pfs0(&[("prog.nca", prog)])).unwrap();
+
+        let keys = Arc::new(g::keys());
+        let active_img = root.join("extract/RomFS.img");
+        let slot_img = root.join("slots/0100000000010000/extract/RomFS.img");
+        write_descriptor(&root, &nsp, None, &keys, &active_img, &DescriptorOptions::default()).unwrap();
+        write_descriptor(&root, &nsp, None, &keys, &slot_img, &DescriptorOptions::default()).unwrap();
+
+        // Read a slice before compression.
+        let active_src = sidecar_path(&active_img);
+        let m_before = Mount::open(&root, &active_src, Arc::clone(&keys), Config::default()).unwrap();
+        let mut before_buf = vec![0u8; 4096];
+        m_before.read_image_at(32, &mut before_buf).unwrap();
+        drop(m_before);
+
+        // Compress .nsp -> 256 KiB .nsz.
+        let nsz = root.join("games/game.nsz");
+        let part = root.join("games/game.nsz.part");
+        let report = hc_vfs::compress::compress_to_nsz_part(
+            &nsp,
+            &part,
+            &keys,
+            &hc_vfs::compress::Options::default(),
+            &mut |_, _| true,
+        )
+        .unwrap();
+        std::fs::rename(&part, &nsz).unwrap();
+
+        // Rebind both active and slot sidecars, then delete the old .nsp!
+        let count = rebind_sidecars_for_container(
+            &root,
+            "games/game.nsp",
+            "games/game.nsz",
+            &report.renamed_entries,
+            &keys,
+        )
+        .unwrap();
+        assert_eq!(count, 2);
+        std::fs::remove_file(&nsp).unwrap();
+
+        // Mount both active and slot sidecars against the .nsz and verify identical bytes!
+        for img in [&active_img, &slot_img] {
+            let src = sidecar_path(img);
+            let m_after = Mount::open(&root, &src, Arc::clone(&keys), Config::default()).unwrap();
+            assert_eq!(m_after.sidecar().container, "games/game.nsz");
+            assert_eq!(m_after.sidecar().program, "prog.ncz");
+            let mut after_buf = vec![0u8; 4096];
+            m_after.read_image_at(32, &mut after_buf).unwrap();
+            assert_eq!(before_buf, after_buf);
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

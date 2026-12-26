@@ -28,7 +28,10 @@ struct PreFlightCard: View {
         let game: Int64 = kind == "NUP" || kind == "DUMP" ? max(Int64(Double(item.size) * 1.1), 512 << 20) : 512 << 20
         // stage 3 refuses to start under `shader_free_gib` (8 GB: the translation's work plus its library), whatever the game
         let shaders = max(shaderBytes, 8 << 30)
-        let cache: Int64 = AppSettings.bool("shader_cache_keep", default: false) ? 4 << 30 : 512 << 20
+        let configuredCapGiB = Double(AppSettings.string("shader_cache_gib") ?? "") ?? 4.0
+        let cache: Int64 = AppSettings.bool("shader_cache_keep", default: false)
+            ? Int64(max(0.5, configuredCapGiB) * Double(1 << 30))
+            : 512 << 20
         return Estimate(game: game, shaders: shaders, cache: cache)
     }
 

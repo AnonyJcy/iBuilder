@@ -573,6 +573,17 @@ int ibuilder_mods_rebuild_needed(const char *docs, const char *title_id);
 typedef void (*ibuilder_import_progress_fn)(void *user, double fraction);
 int ibuilder_import_normalize(const char *path, int *cancel, ibuilder_import_progress_fn progress, void *user, char *buf, int cap);
 
+/* ibuilder_compress_game  compresses a local .nsp or .xci into a 256 KiB-aligned NCZBLOCK .nsz beside it,
+ * verifies the output, atomically rebinds every affected DMSRC002 DirectArchive sidecar under `docs`, and removes
+ * the original file only after full verification.  Returns 0 on success (JSON in buf: path, original_bytes,
+ * compressed_bytes, rebound), 1 when skipped because savings < 5% or no compressible NCA exists (JSON in buf:
+ * skipped=true, reason, original_bytes, compressed_bytes), IBUILDER_E_CANCELLED on cancel, IBUILDER_E_IO on error. */
+int ibuilder_compress_game(const char *docs, const char *path, int *cancel, ibuilder_import_progress_fn progress, void *user, char *buf, int cap);
+
+/* ibuilder_prune_shader_cache  compacts/prunes Documents/shadercache down to at most `max_bytes` (both single-file
+ * PackCas archives and legacy loose files).  Returns 0 with JSON in buf (before_bytes, after_bytes, freed_bytes). */
+int ibuilder_prune_shader_cache(const char *docs, uint64_t max_bytes, char *buf, int cap);
+
 /* ---- the engine host's over-the-air update (docs/HOST-OTA.md) ----
  * The host (host-prebuilt.dylib) can be replaced by a signed .ibhost pack WITHOUT a new IPA, as long as nothing the app produces or reads changes: the pack's shader chain id must be the
  * one this app's stage 3 produces, its ABI and the symbols the app resolves must match, and the app build must be inside its range.  NO key is pinned in the library: a pack (IBHOST02) carries

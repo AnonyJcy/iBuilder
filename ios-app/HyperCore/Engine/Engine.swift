@@ -627,6 +627,101 @@ enum Engine {
         return .success(out)
     }
 
+    // MARK: - On-device .nsp / .xci -> 256 KiB block .nsz compression (`ibuilder_compress_game`)
+
+    struct GameCompressOutcome {
+        var skipped: Bool
+        var reason: String
+        var newPath: String
+        var originalBytes: Int64
+        var compressedBytes: Int64
+        var rebound: Int
+    }
+
+    enum GameCompressError: Error {
+        case cancelled
+        case failed(String)
+    }
+
+    /// Compresses a local `.nsp` or `.xci` into a 256 KiB-aligned block `.nsz` beside it,
+    /// rebinds any `DMSRC002` DirectArchive sidecars, and removes the source only after verification.
+    /// Blocking and long: always call off the main thread.
+    static func compressGame(
+        path: String,
+        cancel: UnsafeMutablePointer<Int32>? = nil,
+        progress: @escaping (Double) -> Void
+    ) -> Result<GameCompressOutcome, GameCompressError> {
+        let docs = documents.path
+        let box = ImportProgress(progress)
+        var buf = [CChar](repeating: 0, count: 16_384)
+        let rc: Int32 = withExtendedLifetime(box) {
+            let user = Unmanaged.passUnretained(box).toOpaque()
+            return docs.withCString { d in
+                path.withCString { p in
+                    buf.withUnsafeMutableBufferPointer { b in
+                        ibuilder_compress_game(d, p, cancel, { user, fraction in
+                            guard let user else { return }
+                            Unmanaged<ImportProgress>.fromOpaque(user).takeUnretainedValue().report(fraction)
+                        }, user, b.baseAddress, Int32(b.count))
+                    }
+                }
+            }
+        }
+        let text = String(cString: buf)
+        if rc == SFTP.cancelled { return .failure(.cancelled) }
+        guard rc == 0 || rc == 1 else {
+            return .failure(.failed(text.isEmpty ? "erreur \(rc)" : text))
+        }
+        guard let data = text.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return .failure(.failed(text.isEmpty ? "réponse invalide" : text))
+        }
+        let orig = (obj["original_bytes"] as? NSNumber)?.int64Value ?? 0
+        let comp = (obj["compressed_bytes"] as? NSNumber)?.int64Value ?? orig
+        let skipped = (rc == 1) || (obj["skipped"] as? Bool == true)
+        let reason = (obj["reason"] as? String) ?? ""
+        let newPath = (obj["path"] as? String) ?? ""
+        let rebound = (obj["rebound"] as? NSNumber)?.intValue ?? 0
+        return .success(GameCompressOutcome(
+            skipped: skipped,
+            reason: reason,
+            newPath: newPath,
+            originalBytes: orig,
+            compressedBytes: comp,
+            rebound: rebound
+        ))
+    }
+
+    // MARK: - Immediate shader translation cache pruning (`ibuilder_prune_shader_cache`)
+
+    struct ShaderCachePruneOutcome {
+        var beforeBytes: Int64
+        var afterBytes: Int64
+        var freedBytes: Int64
+    }
+
+    /// Compacts PackCas archives and prunes legacy files in `Documents/shadercache/` down to `maxBytes`.
+    static func pruneShaderCache(maxBytes: UInt64) -> Result<ShaderCachePruneOutcome, String> {
+        let docs = documents.path
+        var buf = [CChar](repeating: 0, count: 4096)
+        let rc: Int32 = docs.withCString { d in
+            buf.withUnsafeMutableBufferPointer { b in
+                ibuilder_prune_shader_cache(d, maxBytes, b.baseAddress, Int32(b.count))
+            }
+        }
+        let text = String(cString: buf)
+        guard rc == 0,
+              let data = text.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return .failure(text.isEmpty ? "erreur \(rc)" : text)
+        }
+        return .success(ShaderCachePruneOutcome(
+            beforeBytes: (obj["before_bytes"] as? NSNumber)?.int64Value ?? 0,
+            afterBytes: (obj["after_bytes"] as? NSNumber)?.int64Value ?? 0,
+            freedBytes: (obj["freed_bytes"] as? NSNumber)?.int64Value ?? 0
+        ))
+    }
+
     // MARK: - The buf/cap protocol of ibuilder.h, in one place
 
     static func text(_ call: (UnsafeMutablePointer<CChar>, Int32) -> Int32) -> String {

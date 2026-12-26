@@ -604,6 +604,396 @@ pub unsafe extern "C" fn ibuilder_import_normalize(
     })
 }
 
+/// Compresses a local `.nsp` / `.xci` container into a 256 KiB-aligned `NCZBLOCK` `.nsz`,
+/// rebinds any `DMSRC002` DirectArchive sidecars under `docs`, and removes the original container
+/// only after verification passes.
+pub enum CompressOutcome {
+    Compressed {
+        new_path: PathBuf,
+        original_bytes: u64,
+        compressed_bytes: u64,
+        rebound: usize,
+    },
+    Skipped {
+        reason: &'static str,
+        original_bytes: u64,
+        compressed_bytes: u64,
+    },
+}
+
+pub fn compress_game_file(
+    docs: &Path,
+    src: &Path,
+    progress: &mut dyn FnMut(u64, u64) -> bool,
+) -> Result<CompressOutcome, String> {
+    let dest = hc_vfs::compress::output_nsz_path(src)
+        .ok_or_else(|| "seuls les fichiers .nsp et .xci peuvent être compressés en .nsz".to_string())?;
+    if dest.exists() {
+        return Err(format!("{} existe déjà", dest.display()));
+    }
+    let keys_path = docs.join("prod.keys");
+    let keys_text = fs::read_to_string(&keys_path)
+        .map_err(|_| "prod.keys absent dans Documents : impossible de compresser le jeu".to_string())?;
+    let keys = std::sync::Arc::new(
+        hc_keys::Keys::parse(&keys_text)
+            .map_err(|e| format!("prod.keys illisible : {e}"))?,
+    );
+    let src_bytes = fs::metadata(src)
+        .map_err(|e| format!("fichier introuvable : {e}"))?
+        .len();
+    let dir = dest.parent().ok_or("dossier inconnu")?;
+    if let Some(free) = free_bytes(dir)
+        && free < src_bytes.saturating_add(MARGIN)
+    {
+        return Err(format!(
+            "espace insuffisant : {} Mo nécessaires, {} Mo libres",
+            (src_bytes.saturating_add(MARGIN)) >> 20,
+            free >> 20
+        ));
+    }
+    let old_rel = ibuilder_nup::romfs_src::relative_to(docs, src)
+        .ok()
+        .and_then(|p| p.to_str().map(|s| s.to_string()));
+    let new_rel = ibuilder_nup::romfs_src::relative_to(docs, &dest)
+        .ok()
+        .and_then(|p| p.to_str().map(|s| s.to_string()));
+
+    let part = PathBuf::from(format!("{}.part", dest.display()));
+    let mut p = |d: u64, t: u64| progress(d, t);
+    let report = match hc_vfs::compress::compress_to_nsz_part(
+        src,
+        &part,
+        &keys,
+        &hc_vfs::compress::Options::default(),
+        &mut p,
+    ) {
+        Ok(r) => r,
+        Err(hc_vfs::compress::Error::Cancelled) => return Err(CANCELLED.into()),
+        Err(hc_vfs::compress::Error::TooLittleSavings {
+            original_bytes,
+            compressed_bytes,
+        }) => {
+            return Ok(CompressOutcome::Skipped {
+                reason: "too_little_savings",
+                original_bytes,
+                compressed_bytes,
+            });
+        }
+        Err(hc_vfs::compress::Error::NothingCompressible) => {
+            return Ok(CompressOutcome::Skipped {
+                reason: "nothing_compressible",
+                original_bytes: src_bytes,
+                compressed_bytes: src_bytes,
+            });
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+
+    // Place the verified .nsz in its final path so Mount::open can validate rebound sidecars.
+    if let Err(e) = fs::rename(&part, &dest) {
+        let _ = fs::remove_file(&part);
+        return Err(format!("renommage impossible : {e}"));
+    }
+
+    let rebound = if let (Some(old_r), Some(new_r)) = (old_rel.as_deref(), new_rel.as_deref()) {
+        match ibuilder_nup::romfs_nca::rebind_sidecars_for_container(
+            docs,
+            old_r,
+            new_r,
+            &report.renamed_entries,
+            &keys,
+        ) {
+            Ok(n) => n,
+            Err(e) => {
+                // Roll back the new .nsz cleanly; original file and sidecars remain intact.
+                let _ = fs::remove_file(&dest);
+                return Err(format!("vérification DirectArchive échouée : {e}"));
+            }
+        }
+    } else {
+        0
+    };
+
+    // All checks and sidecar rebinds passed; remove the original .nsp/.xci to reclaim disk space.
+    if let Err(e) = fs::remove_file(src) {
+        // Even if deletion failed, the new .nsz is valid and sidecars point to it.
+        set_error(format!("compression : ancien fichier non supprimé ({e})"));
+    }
+
+    Ok(CompressOutcome::Compressed {
+        new_path: dest,
+        original_bytes: report.original_bytes,
+        compressed_bytes: report.compressed_bytes,
+        rebound,
+    })
+}
+
+/// `ibuilder_compress_game`: see ibuilder.h.
+///
+/// # Safety
+/// `docs` and `path` are NUL-terminated; `cancel` is NULL or a 4-byte aligned `int`;
+/// `progress` NULL or callable with `user`; `buf` NULL or valid for `cap` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ibuilder_compress_game(
+    docs: *const c_char,
+    path: *const c_char,
+    cancel: *mut c_int,
+    progress: Option<ProgressFn>,
+    user: *mut c_void,
+    buf: *mut c_char,
+    cap: c_int,
+) -> c_int {
+    guard(E_PANIC, || {
+        let Some(docs) = (unsafe { cstr(docs) }) else {
+            return E_BAD_ARG;
+        };
+        let Some(path) = (unsafe { cstr(path) }) else {
+            return E_BAD_ARG;
+        };
+        if cap < 0 || (buf.is_null() && cap > 0) {
+            return E_BAD_ARG;
+        }
+        let user = user as usize;
+        let mut last = -1.0f64;
+        let mut tick = |done: u64, total: u64| {
+            if !cancel.is_null()
+                && unsafe { AtomicI32::from_ptr(cancel) }.load(Ordering::Relaxed) != 0
+            {
+                return false;
+            }
+            if let Some(cb) = progress {
+                let f = if total == 0 {
+                    0.0
+                } else {
+                    done as f64 / total as f64
+                };
+                if f - last >= 0.005 || f >= 1.0 {
+                    last = f;
+                    unsafe { cb(user as *mut c_void, f.clamp(0.0, 1.0)) };
+                }
+            }
+            true
+        };
+        match compress_game_file(Path::new(&docs), Path::new(&path), &mut tick) {
+            Ok(CompressOutcome::Compressed {
+                new_path,
+                original_bytes,
+                compressed_bytes,
+                rebound,
+            }) => {
+                let json = serde_json::json!({
+                    "path": new_path.to_string_lossy(),
+                    "original_bytes": original_bytes,
+                    "compressed_bytes": compressed_bytes,
+                    "rebound": rebound,
+                })
+                .to_string();
+                unsafe { fill(buf, cap, &json) };
+                0
+            }
+            Ok(CompressOutcome::Skipped {
+                reason,
+                original_bytes,
+                compressed_bytes,
+            }) => {
+                let json = serde_json::json!({
+                    "skipped": true,
+                    "reason": reason,
+                    "original_bytes": original_bytes,
+                    "compressed_bytes": compressed_bytes,
+                })
+                .to_string();
+                unsafe { fill(buf, cap, &json) };
+                1
+            }
+            Err(e) if e == CANCELLED => E_CANCELLED,
+            Err(e) => {
+                set_error(format!("compression : {e}"));
+                unsafe { fill(buf, cap, &e) };
+                E_IO
+            }
+        }
+    })
+}
+
+fn dir_bytes(dir: &Path) -> u64 {
+    let Ok(rd) = fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut total = 0u64;
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            total = total.saturating_add(dir_bytes(&p));
+        } else if let Ok(m) = e.metadata() {
+            total = total.saturating_add(m.len());
+        }
+    }
+    total
+}
+
+/// Compacts a single `DMSBCASP` append-only PackCas archive (`cas-<chain>.pack`) in place down to
+/// at most `max_bytes`, keeping the newest unique digest records and removing the stale `.idx` so
+/// `PackCas::open` rebuilds the index cleanly on next use.
+fn compact_packcas_file(pack_path: &Path, max_bytes: u64) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::FileExt;
+    const MAGIC: &[u8; 8] = b"DMSBCASP";
+    const FIXED: usize = 8 + 4 + 2 + 8;
+    const MAX_REC: u64 = (64 << 20) + (1 << 20);
+
+    let file = fs::File::open(pack_path).map_err(|e| format!("open {}: {e}", pack_path.display()))?;
+    let file_len = file
+        .metadata()
+        .map_err(|e| format!("stat {}: {e}", pack_path.display()))?
+        .len();
+    if file_len <= max_bytes {
+        return Ok(());
+    }
+
+    let mut off = 0u64;
+    let mut records: Vec<(Vec<u8>, u64, u64)> = Vec::new();
+    let mut head = [0u8; FIXED];
+    while off.saturating_add(FIXED as u64) <= file_len {
+        if file.read_exact_at(&mut head, off).is_err() {
+            break;
+        }
+        if &head[0..8] != MAGIC {
+            break;
+        }
+        let ver = u32::from_le_bytes(head[8..12].try_into().unwrap());
+        if ver != 1 && ver != 2 {
+            break;
+        }
+        let dlen = u16::from_le_bytes(head[12..14].try_into().unwrap()) as u64;
+        let flen = u64::from_le_bytes(head[14..22].try_into().unwrap());
+        let total = (FIXED as u64).saturating_add(dlen).saturating_add(flen);
+        if dlen == 0 || dlen > 512 || total > MAX_REC || off.saturating_add(total) > file_len {
+            break;
+        }
+        let mut digest = vec![0u8; dlen as usize];
+        if file.read_exact_at(&mut digest, off + FIXED as u64).is_err() {
+            break;
+        }
+        records.push((digest, off, total));
+        off += total;
+    }
+
+    // Walk newest-first (tail of append-only pack), deduplicating by digest, up to max_bytes.
+    let mut seen = std::collections::HashSet::new();
+    let mut keep: Vec<(u64, u64)> = Vec::new();
+    let mut acc = 0u64;
+    for (digest, rec_off, rec_len) in records.into_iter().rev() {
+        if !seen.insert(digest) {
+            continue;
+        }
+        if acc.saturating_add(rec_len) > max_bytes {
+            continue;
+        }
+        acc += rec_len;
+        keep.push((rec_off, rec_len));
+    }
+    keep.reverse();
+
+    let tmp = pack_path.with_extension("pack.tmp");
+    let write_res: std::io::Result<()> = (|| {
+        let out_f = fs::OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .open(&tmp)?;
+        let mut w = std::io::BufWriter::with_capacity(2 << 20, out_f);
+        let mut buf = Vec::new();
+        for (rec_off, rec_len) in keep {
+            buf.resize(rec_len as usize, 0);
+            file.read_exact_at(&mut buf, rec_off)?;
+            w.write_all(&buf)?;
+        }
+        w.flush()?;
+        w.get_ref().sync_all()
+    })();
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("compact {}: {e}", pack_path.display()));
+    }
+    drop(file);
+    fs::rename(&tmp, pack_path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("rename {}: {e}", pack_path.display())
+    })?;
+    let idx_path = pack_path.with_extension("idx");
+    let _ = fs::remove_file(idx_path);
+    Ok(())
+}
+
+/// Compacts PackCas archives and prunes legacy loose files in `docs/shadercache/` to `max_bytes`.
+pub fn prune_shader_cache_dir(docs: &Path, max_bytes: u64) -> Result<(u64, u64), String> {
+    let cache = docs.join("shadercache");
+    if !cache.is_dir() {
+        return Ok((0, 0));
+    }
+    let before = dir_bytes(&cache);
+    let mut packs = Vec::new();
+    if let Ok(rd) = fs::read_dir(&cache) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if let Some(s) = p.file_name().and_then(|n| n.to_str())
+                && s.starts_with("cas-")
+                && s.ends_with(".pack")
+            {
+                packs.push(p);
+            }
+        }
+    }
+    let pack_count = packs.len().max(1) as u64;
+    let per_pack_limit = max_bytes / pack_count;
+    for pack in packs {
+        compact_packcas_file(&pack, per_pack_limit)?;
+    }
+    let _ = ibuilder_pipeline::shaderpack::prune_lru(&cache, max_bytes);
+    let after = dir_bytes(&cache);
+    Ok((before, after))
+}
+
+/// `ibuilder_prune_shader_cache`: see ibuilder.h.
+///
+/// # Safety
+/// `docs` is NUL-terminated; `buf` is NULL or valid for `cap` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ibuilder_prune_shader_cache(
+    docs: *const c_char,
+    max_bytes: u64,
+    buf: *mut c_char,
+    cap: c_int,
+) -> c_int {
+    guard(E_PANIC, || {
+        let Some(docs) = (unsafe { cstr(docs) }) else {
+            return E_BAD_ARG;
+        };
+        if cap < 0 || (buf.is_null() && cap > 0) {
+            return E_BAD_ARG;
+        }
+        match prune_shader_cache_dir(Path::new(&docs), max_bytes) {
+            Ok((before, after)) => {
+                let freed = before.saturating_sub(after);
+                let json = serde_json::json!({
+                    "before_bytes": before,
+                    "after_bytes": after,
+                    "freed_bytes": freed,
+                })
+                .to_string();
+                unsafe { fill(buf, cap, &json) };
+                0
+            }
+            Err(e) => {
+                set_error(format!("prune_shader_cache : {e}"));
+                unsafe { fill(buf, cap, &e) };
+                E_IO
+            }
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -807,5 +1197,88 @@ mod tests {
         assert!(check_entry_size("game.nsp", None, 80_000).is_ok());
         let err = check_entry_size("game.nsp", Some(102_400), 80_000).unwrap_err();
         assert!(err.contains("80000") && err.contains("102400"), "{err}");
+    }
+
+    #[test]
+    fn compress_game_file_converts_rebinds_and_deletes_source() {
+        use hc_vfs::testgen as g;
+        let d = tmp("compress-e2e");
+        fs::create_dir_all(d.join("games")).unwrap();
+        fs::create_dir_all(d.join("extract")).unwrap();
+        fs::write(d.join("prod.keys"), g::keys_text()).unwrap();
+
+        let payload = vec![0x77u8; 1_500_000];
+        let romfs = g::romfs(&[("big.bin", payload)], &[]);
+        let prog = g::program_nca(g::exefs(b"E2E-MAIN"), &romfs);
+        let nsp = d.join("games/demo.nsp");
+        fs::write(&nsp, g::pfs0(&[("prog.nca", prog)])).unwrap();
+
+        let keys = std::sync::Arc::new(g::keys());
+        let img = d.join("extract/RomFS.img");
+        ibuilder_nup::romfs_nca::write_descriptor(
+            &d,
+            &nsp,
+            None,
+            &keys,
+            &img,
+            &ibuilder_nup::romfs_nca::DescriptorOptions::default(),
+        )
+        .unwrap();
+
+        let outcome = compress_game_file(&d, &nsp, &mut |_, _| true).unwrap();
+        match outcome {
+            CompressOutcome::Compressed {
+                new_path,
+                original_bytes,
+                compressed_bytes,
+                rebound,
+            } => {
+                assert_eq!(new_path, d.join("games/demo.nsz"));
+                assert!(new_path.is_file());
+                assert!(!nsp.exists(), "original .nsp should be removed after verification");
+                assert!(compressed_bytes < original_bytes / 4);
+                assert_eq!(rebound, 1);
+            }
+            CompressOutcome::Skipped { .. } => panic!("expected compression to succeed"),
+        }
+        let src = ibuilder_nup::romfs_nca::sidecar_path(&img);
+        let m = ibuilder_nup::romfs_nca::Mount::open(
+            &d,
+            &src,
+            keys,
+            hc_vfs::direct::Config::default(),
+        )
+        .unwrap();
+        assert_eq!(m.sidecar().container, "games/demo.nsz");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn prune_shader_cache_dir_compacts_packcas_to_target_limit() {
+        use std::io::Write;
+        let d = tmp("prune-cas");
+        let cache = d.join("shadercache");
+        fs::create_dir_all(&cache).unwrap();
+        let pack_path = cache.join("cas-abc123.pack");
+        let idx_path = cache.join("cas-abc123.idx");
+        {
+            let mut f = fs::File::create(&pack_path).unwrap();
+            for i in 0..20u32 {
+                let digest = format!("digest-{i:04}");
+                let payload = vec![(i & 0xFF) as u8; 32 * 1024];
+                f.write_all(b"DMSBCASP").unwrap();
+                f.write_all(&1u32.to_le_bytes()).unwrap();
+                f.write_all(&(digest.len() as u16).to_le_bytes()).unwrap();
+                f.write_all(&(payload.len() as u64).to_le_bytes()).unwrap();
+                f.write_all(digest.as_bytes()).unwrap();
+                f.write_all(&payload).unwrap();
+            }
+        }
+        fs::write(&idx_path, b"DMSBIDX2stale").unwrap();
+        let (before, after) = prune_shader_cache_dir(&d, 200 * 1024).unwrap();
+        assert!(before > 500 * 1024, "expected >500 KiB before, got {before}");
+        assert!(after <= 200 * 1024 && after > 0, "expected compacted size <=200 KiB, got {after} (before {before})");
+        assert!(!idx_path.exists(), "stale .idx must be removed so PackCas rebuilds it");
+        let _ = fs::remove_dir_all(&d);
     }
 }

@@ -316,6 +316,7 @@ struct GameSheet: View {
                             case .files:
                                 AnyView(tiles)
                                 PreFlightCard(item: item)
+                                GameCompressCard(item: item)
                                 if let game, isBuilt { ShaderPrepSection(game: game, inGameSheet: true) }
                                 AnyView(savesCard(palette: palette))
                                 AnyView(actionsCard)

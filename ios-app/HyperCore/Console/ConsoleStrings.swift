@@ -264,6 +264,57 @@ enum ConsoleStrings {
     static var technicalTools: String { pick(zh: "技术信息与诊断", hant: "技術資訊與診斷", fr: "Informations techniques et diagnostic", en: "Technical details & diagnostics") }
     static var technicalHint: String { pick(zh: "设备信息、MetalFX、验证与原始日志", hant: "裝置資訊、MetalFX、驗證與原始記錄", fr: "Appareil, MetalFX, vérifications et journaux bruts", en: "Device details, MetalFX, validation and raw logs") }
     static var appAndCore: String { pick(zh: "应用与内核", hant: "應用與核心", fr: "Application et noyau", en: "App & core") }
+    static var nszCompressTitle: String { pick(zh: "压缩为分块 NSZ", hant: "壓縮為分塊 NSZ", fr: "Compresser en NSZ par blocs", en: "Compress to block NSZ") }
+    static var nszCompressDesc: String {
+        pick(
+            zh: "将 .nsp / .xci 压为 256 KiB 对齐分块 .nsz（匹配 DirectArchive 块大小）。已构建游戏会自动重绑，无需重建或重编着色器；节省不足 5% 时自动取消。",
+            hant: "將 .nsp / .xci 壓為 256 KiB 對齊分塊 .nsz（匹配 DirectArchive 區塊大小）。已建置遊戲會自動重綁，無需重建或重編著色器；節省不足 5% 時自動取消。",
+            fr: "Compresse le .nsp / .xci en .nsz par blocs de 256 Kio (aligné sur DirectArchive). Les jeux déjà construits sont reliés automatiquement sans recompiler les shaders ; annulé si le gain est inférieur à 5 %.",
+            en: "Compresses .nsp / .xci into 256 KiB-aligned block .nsz (matching DirectArchive). Built games rebind automatically without rebuilding shaders; skipped if savings are under 5%."
+        )
+    }
+    static var nszCompressButton: String { pick(zh: "压缩为分块 NSZ", hant: "壓縮為分塊 NSZ", fr: "Compresser en .nsz", en: "Compress to .nsz") }
+    static var nszCompressConfirm: String { pick(zh: "压缩这个游戏文件？", hant: "壓縮這個遊戲檔案？", fr: "Compresser ce fichier de jeu ?", en: "Compress this game file?") }
+    static var nszCompressConfirmMsg: String {
+        pick(
+            zh: "压缩期间会临时占用同等可用空间，校验并自动重绑 DirectArchive 后才会删除原文件。请保持屏幕常亮并等待完成。",
+            hant: "壓縮期間會暫時佔用同等可用空間，驗證並自動重綁 DirectArchive 後才會刪除原檔案。請保持螢幕常亮並等待完成。",
+            fr: "L'opération nécessite temporairement autant d'espace libre. Le fichier d'origine n'est supprimé qu'après vérification complète et mise à jour de DirectArchive.",
+            en: "Requires temporary free space equal to the source file. The original file is removed only after full verification and DirectArchive rebinding."
+        )
+    }
+    static var nszCompressing: String { pick(zh: "正在压缩并校验…", hant: "正在壓縮並驗證…", fr: "Compression et vérification…", en: "Compressing & verifying…") }
+    static var nszCompressCancel: String { pick(zh: "取消", hant: "取消", fr: "Annuler", en: "Cancel") }
+    static var nszCompressCancelled: String { pick(zh: "已取消压缩，原文件未改动。", hant: "已取消壓縮，原檔案未更動。", fr: "Compression annulée, fichier d'origine conservé.", en: "Compression cancelled; original file kept.") }
+    static var nszCompressSkipped: String { pick(zh: "该游戏内部已高度压缩（节省不足 5%），已保留原文件。", hant: "該遊戲內部已高度壓縮（節省不足 5%），已保留原檔案。", fr: "Gain inférieur à 5 % (jeu déjà très compressé) : fichier d'origine conservé.", en: "Savings under 5% (already highly compressed); original file kept.") }
+    static var nszCompressNeedKeys: String { pick(zh: "需要先导入 prod.keys 才能压缩游戏文件。", hant: "需要先匯入 prod.keys 才能壓縮遊戲檔案。", fr: "Importe prod.keys avant de compresser ce jeu.", en: "Import prod.keys before compressing this game.") }
+    static var nszCompressBusy: String { pick(zh: "构建、游玩或着色器准备进行中，请稍后再压缩。", hant: "建置、遊玩或著色器準備進行中，請稍後再壓縮。", fr: "Un build, un jeu ou une préparation est en cours.", en: "Busy with a build, game or shader prep.") }
+    static func nszCompressDone(saved: String, before: String, after: String, rebound: Int) -> String {
+        let suffix = rebound > 0
+            ? pick(zh: "（已自动重绑，可直接游玩）", hant: "（已自動重綁，可直接遊玩）", fr: " (relié automatiquement, prêt à jouer)", en: " (rebound automatically, ready to play)")
+            : ""
+        return pick(
+            zh: "已压缩：\(before) → \(after)，节省 \(saved)\(suffix)",
+            hant: "已壓縮：\(before) → \(after)，節省 \(saved)\(suffix)",
+            fr: "Compressé : \(before) → \(after), \(saved) libérés\(suffix)",
+            en: "Compressed: \(before) → \(after), saved \(saved)\(suffix)"
+        )
+    }
+    static var shaderCacheCapTitle: String { pick(zh: "翻译缓存上限", hant: "翻譯快取上限", fr: "Limite du cache de traduction", en: "Translation cache limit") }
+    static var shaderCacheCapHint: String {
+        pick(
+            zh: "限制公共着色器翻译缓存（shadercache/）占用的最大空间；超出时自动按最近最少使用裁剪，不影响已构建游戏直接运行。",
+            hant: "限制公共著色器翻譯快取（shadercache/）佔用的最大空間；超出時自動按最近最少使用裁剪，不影響已建置遊戲直接執行。",
+            fr: "Limite la taille du cache partagé de traduction (shadercache/). Les entrées les plus anciennes sont retirées sans toucher aux jeux construits.",
+            en: "Caps the shared translation cache (shadercache/). Oldest entries are pruned without affecting built games."
+        )
+    }
+    static var shaderCachePruneNow: String { pick(zh: "按上限裁剪", hant: "按上限裁剪", fr: "Réduire maintenant", en: "Trim to limit") }
+    static func shaderCachePruned(freed: String) -> String {
+        pick(zh: "已裁剪缓存，释放 \(freed)", hant: "已裁剪快取，釋放 \(freed)", fr: "Cache réduit : \(freed) libérés", en: "Cache trimmed: freed \(freed)")
+    }
+    static var buildSubtitleArchive: String { pick(zh: "管线归档", hant: "管線歸檔", fr: "archive GPU", en: "GPU archive") }
+    static var buildSubtitleSlot: String { pick(zh: "槽位", hant: "槽位", fr: "slot", en: "slot") }
     static var essentialsTitle: String { pick(zh: "核心设置", hant: "核心設定", fr: "Essentiel", en: "Essentials") }
     static var essentialsNote: String { pick(zh: "游戏语言、画面比例、分辨率与帧率", hant: "遊戲語言、畫面比例、解析度與影格率", fr: "Langue, écran, résolution et cadence", en: "Language, display, resolution, and frame rate") }
     static var githubTokenTitle: String { pick(zh: "GitHub 只读令牌（可选）", hant: "GitHub 唯讀權杖（選填）", fr: "Jeton GitHub en lecture seule (optionnel)", en: "GitHub read-only token (optional)") }

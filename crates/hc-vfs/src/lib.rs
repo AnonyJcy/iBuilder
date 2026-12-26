@@ -17,6 +17,7 @@
 #![deny(unsafe_code)]
 
 pub mod container;
+pub mod compress;
 pub mod ctr;
 pub mod ctr_ex;
 pub mod direct;
