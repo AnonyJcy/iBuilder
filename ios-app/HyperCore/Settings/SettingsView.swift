@@ -70,6 +70,49 @@ struct SettingsView: View {
     /// The `-geometrySelftest` trace, or the last button press's.
     @State private var geometryOutcome = MetalFXSelftest.lastResult
     @State private var shareURL: URL?
+    @State private var expandedGroups: Set<SettingsToolGroup> = []
+    @State private var storageLoaded = false
+
+    init(openAt: String? = nil) {
+        self.openAt = openAt
+        if let openAt, let group = SettingsToolGroup.containing(openAt) {
+            _expandedGroups = State(initialValue: [group])
+        }
+    }
+
+    private func groupExpanded(_ group: SettingsToolGroup) -> Binding<Bool> {
+        Binding(
+            get: { expandedGroups.contains(group) },
+            set: { open in
+                if open { expandedGroups.insert(group) } else { expandedGroups.remove(group) }
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func toolGroup<Content: View>(
+        _ group: SettingsToolGroup,
+        title: String,
+        hint: String,
+        symbol: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            GroupCard {
+                SettingsFoldButton(
+                    title: title,
+                    hint: hint,
+                    symbol: symbol,
+                    target: "util.tools.\(group.rawValue)",
+                    layer: .utilitySheet,
+                    expanded: groupExpanded(group)
+                )
+            }
+            if expandedGroups.contains(group) {
+                content()
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -77,90 +120,184 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Réglages").font(.hyper(28, .bold)).foregroundStyle(Theme.text)
+                        Text(verbatim: ConsoleStrings.moreTools).font(.hyper(28, .bold)).foregroundStyle(Theme.text)
                             .accessibilityAddTraits(.isHeader)
-                        Text("Ce que l'app sait d'elle-même, lu par le noyau Rust.")
+                        Text(verbatim: ConsoleStrings.toolsHint)
                             .font(.hyper(12)).foregroundStyle(Theme.muted)
                     }
 
-                    Theme.card(
-                        VStack(alignment: .leading, spacing: 9) {
-                            SectionHeader(title: "Application")
-                            InfoRow(label: "Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
-                            InfoRow(label: "Bundle", value: Bundle.main.bundleIdentifier ?? "?", mono: true)
-                            InfoRow(label: "Signature", value: identifier, mono: true, tint: Theme.dim)
-                            InfoRow(label: Text(verbatim: "prod.keys"),
-                                    value: library.keysPresent
-                                        ? (Engine.keyCount == 1 ? String(localized: "présent · 1 clé") : String(localized: "présent · \(Engine.keyCount) clés"))
-                                        : String(localized: "manquant (dépose-le dans Documents)"),
-                                    tint: library.keysPresent ? Theme.ok : Theme.warn)
-                            Button { Engine.openDocumentsInFiles() } label: { pill("Ouvrir Documents dans Fichiers") }
-                                .buttonStyle(.plain)
-                        })
+                    toolGroup(.online, title: ConsoleStrings.onlineTools, hint: ConsoleStrings.onlineHint, symbol: "arrow.down.circle") {
+                        AnyView(onlineToolsSection)
+                    }
+                    toolGroup(.storage, title: ConsoleStrings.storageTools, hint: ConsoleStrings.storageHint, symbol: "internaldrive") {
+                        AnyView(storageToolsSection)
+                    }
+                    toolGroup(.signing, title: ConsoleStrings.signingTools, hint: ConsoleStrings.signingHint, symbol: "checkmark.seal") {
+                        AnyView(signingToolsSection)
+                    }
+                    toolGroup(.system, title: ConsoleStrings.systemTools, hint: ConsoleStrings.systemHint, symbol: "folder.badge.gearshape") {
+                        AnyView(systemToolsSection)
+                    }
+                    toolGroup(.technical, title: ConsoleStrings.technicalTools, hint: ConsoleStrings.technicalHint, symbol: "stethoscope") {
+                        AnyView(technicalToolsSection)
+                    }
 
-                    Theme.card(
-                        VStack(alignment: .leading, spacing: 9) {
-                            SectionHeader(title: "Noyau Rust")
-                            InfoRow(label: Text(verbatim: "ABI"), value: "v\(Engine.abi)")
-                            InfoRow(label: "Version", value: Engine.version, mono: true, tint: Theme.dim)
-                            InfoRow(label: "Mémoire", value: Engine.memoryText, mono: true, tint: Theme.dim)
-                            InfoRow(label: "Espace disque", value: byteText(library.freeBytes))
-                            InfoRow(label: "Adressage", value: addressSpace, mono: true, tint: Theme.dim)
-                        })
+                    Text("Le dossier Documents est visible dans Fichiers : c'est là que vont prod.keys, les imports et les caches.")
+                        .font(.hyper(11)).foregroundStyle(Theme.dim)
+                }
+                .padding(.horizontal, Theme.inset)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+            }
+            .scrollIndicators(.hidden)
+            .background(Theme.ground.ignoresSafeArea())
+            .navigationBarHidden(true)
+            .preferredColorScheme(.dark)
+            .alert("Restaurer cette sauvegarde ?", isPresented: restorePrompt, presenting: restoreCandidate) { snap in
+                Button("Restaurer") {
+                    // a build (or a hot re-assembly) reads that save folder: nothing is swapped under it
+                    guard !chain.running else {
+                        freed = (String(localized: "Un build est en cours : la sauvegarde ne peut pas être remplacée maintenant."), false)
+                        return
+                    }
+                    guard !saveBusy else { return }
+                    saveBusy = true
+                    Task {
+                        let outcome = await Task.detached(priority: .userInitiated) { Saves.restoreChosen(snap) }.value
+                        saveBusy = false
+                        freed = (outcome.message, outcome.ok)
+                        reloadSaves()
+                    }
+                }
+                Button("Annuler", role: .cancel) {}
+            } message: { snap in
+                Text("Celle du \(Saves.humanStamp.string(from: snap.date)) remplacera la sauvegarde actuelle. L'état actuel sera d'abord conservé en « avant-restauration ».")
+            }
+            .alert("Supprimer cette copie ?", isPresented: Binding(get: { deleteCandidate != nil }, set: { if !$0 { deleteCandidate = nil } }),
+                   presenting: deleteCandidate) { snap in
+                Button("Supprimer", role: .destructive) { deleteSnapshot(snap) }
+                Button("Annuler", role: .cancel) {}
+            } message: { snap in
+                Text("La copie du \(Saves.humanStampPrecise.string(from: snap.date)) sera supprimée. Les contenus qu'elle partage avec d'autres copies restent. Cela ne peut pas être annulé.")
+            }
+            .safeFileImporter(isPresented: $jksvPicking, allowedContentTypes: JKSV.zipTypes, allowsMultipleSelection: false) { result in
+                guard case .success(let urls) = result, let url = urls.first, let save = jksvTarget else { return }
+                importJKSV(url, into: save)
+            }
+            .alert("Vider « \(String(localized: "Exports")) » ?",
+                   isPresented: Binding(get: { clearingExports != nil }, set: { if !$0 { clearingExports = nil } })) {
+                Button("Vider", role: .destructive) {
+                    let bytes = clearingExports ?? 0
+                    clearingExports = nil
+                    // the state may have changed while the confirmation was up
+                    guard !exportsBusy else { freed = (Self.exportsBusyText, false); return }
+                    // off the main thread, the size the alert announced (not walked again)
+                    Task {
+                        let n = await Storage.clearExports(bytes: bytes)
+                        freed = (String(localized: "Exports supprimés : \(fileByteText(n))"), true)
+                        reloadSaves()
+                    }
+                }
+                Button("Annuler", role: .cancel) { clearingExports = nil }
+            } message: {
+                Text("\(byteText(clearingExports ?? 0)) seront supprimés de cet \(DeviceCompat.deviceWord). Cela ne peut pas être annulé.")
+            }
+            .alert("Optimiser le stockage ?", isPresented: $confirmOptimize) {
+                Button("Optimiser (\(sizeText(usage?.plan.bytes ?? 0)))", role: .destructive) { runOptimization() }
+                Button("Annuler", role: .cancel) {}
+            } message: { Text(optimizeMessage) }
+            .sheet(item: $shareURL) { ShareSheet(url: $0) }
+            // re-run once the library has loaded: a Siri request at a cold start arrives before the games are known
+            .task(id: [optimizeRequest.pending, library.hasLoaded]) {
+                if optimizeRequest.pending { expandedGroups.insert(.storage) }
+                await answerOptimizeRequest()
+            }
+            .task(id: expandedGroups.contains(.storage)) {
+                guard expandedGroups.contains(.storage), !storageLoaded else { return }
+                storageLoaded = true
+                await reloadSavesAsync()
+            }
+            // the plan names the slots of games that are gone: measured again whenever the library's games change
+            .onChange(of: library.games.map(\.id)) { _, _ in
+                if storageLoaded || expandedGroups.contains(.storage) { measureUsage() }
+            }
+            // a library with no game: its list does not change when it finishes loading, the load itself must trigger the measure
+            .onChange(of: library.hasLoaded) { _, loaded in
+                if loaded && (storageLoaded || expandedGroups.contains(.storage)) { measureUsage() }
+            }
+            .task {
+                guard let openAt else { return }
+                if let group = SettingsToolGroup.containing(openAt) {
+                    expandedGroups.insert(group)
+                }
+                // the sheet is still coming up: its cards have no position before; then again, once the cards above have their final height
+                for delay: UInt64 in [400_000_000, 700_000_000] {
+                    try? await Task.sleep(nanoseconds: delay)
+                    guard !Task.isCancelled else { return }
+                    withAnimation { proxy.scrollTo(openAt, anchor: .top) }
+                }
+            }
+            .task {
+                readFacts()
+                let args = ProcessInfo.processInfo.arguments
+                let needsSavesAtLaunch = args.contains("-jksvImport") || args.contains("-exportSaves") || args.contains("-snapshotSelftest")
+                if needsSavesAtLaunch {
+                    expandedGroups.insert(.storage)
+                    storageLoaded = true
+                    await reloadSavesAsync()
+                }
+                // `-jksvImport <zip or folder>`: the picker's answer for the first game with a save (simulators whose file picker cannot be driven)
+                if let i = args.firstIndex(of: "-jksvImport"), i + 1 < args.count, let first = saves.first {
+                    importJKSV(URL(fileURLWithPath: args[i + 1]), into: first)
+                }
+                // `-exportSaves` runs one export and writes the outcome where a test can read it.
+                if args.contains("-exportSaves"), let first = saves.first(where: \.hasSave) {
+                    let url = Saves.export(first)
+                    let line = "export: \(url?.path ?? "nil") bytes \(url.map { Storage.size(of: $0) } ?? 0)\n"
+                    let diag = Engine.documents.appendingPathComponent(".diag", isDirectory: true)
+                    try? FileManager.default.createDirectory(at: diag, withIntermediateDirectories: true)
+                    try? line.write(to: diag.appendingPathComponent("selftest.txt"), atomically: true, encoding: .utf8)
+                }
+                // `-snapshotSelftest`: create / list / restore, then leave the trace in
+                // Documents/.diag/selftest.txt for the simulator run to be read back from the Mac.
+                if args.contains("-snapshotSelftest") {
+                    _ = SavesSelftest.run()
+                    reloadSaves()
+                }
+                // `-scrollTo stockage` lands on a section: screenshots, and one tap saved on a phone.
+                if args.contains("-geometrySelftest") {
+                    geometryOutcome = MetalFXSelftest.lastResult
+                }
+                // `-perfSelftest`: runs the GPU/thermal meter for three seconds and stops it, so the
+                // journal and its warning path can be checked without a game (the numbers are the
+                // run's own: with no game, `gpu_source` is `none` and `gpu_ms` stays null, never 0).
+                if args.contains("-perfSelftest") {
+                    PerfMeter.shared.start(metalFX: false)
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    PerfMeter.shared.stop()
+                }
+                if let i = args.firstIndex(of: "-scrollTo"), i + 1 < args.count {
+                    let target = args[i + 1]
+                    if let group = SettingsToolGroup.containing(target) {
+                        expandedGroups.insert(group)
+                    }
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    withAnimation { proxy.scrollTo(target, anchor: .top) }
+                }
+            }
+            }
+        }
+    }
 
-                    Theme.card(
-                        VStack(alignment: .leading, spacing: 9) {
-                            SectionHeader(title: "Pont de shaders")
-                            InfoRow(label: "Framework",
-                                    value: ShaderBridge.frameworkPresent ? "embarqué" : "absent",
-                                    tint: ShaderBridge.frameworkPresent ? Theme.ok : Theme.error)
-                            InfoRow(label: "Chargé", value: ShaderBridge.shared.loaded ? "oui" : "non",
-                                    tint: ShaderBridge.shared.loaded ? Theme.warn : Theme.dim)
-                            InfoRow(label: "Drapeaux", value: "\(Engine.flagsCatalogue.count) connus")
-                        })
+    // MARK: - Grouped Sections
 
-                    UpstreamProfilesCard().settingsAnchor("profils")
+    @ViewBuilder private var onlineToolsSection: some View {
+        UpstreamProfilesCard().settingsAnchor("profils")
+        ProfilePacksCard().settingsAnchor("packs")
+        EngineHostCard().settingsAnchor("moteur")
+    }
 
-                    ProfilePacksCard().settingsAnchor("packs")
-
-                    EngineHostCard().settingsAnchor("moteur")
-
-                    ExportSigningCard().settingsAnchor("export")
-
-                    AccessibilityCard().settingsAnchor("accessibilite")
-
-                    accelCard.settingsAnchor("accel")
-
-                    metalFXCard.settingsAnchor("metalfx")
-
-                    MemorylessEvidenceCard().settingsAnchor("preuves")
-
-                    HCValidateCard().settingsAnchor("hcv")
-
-                    // The one button to press when something is wrong: it copies everything.
-                    Theme.card(
-                        VStack(alignment: .leading, spacing: 8) {
-                            SectionHeader(title: "Diagnostic", caption: "à m'envoyer")
-                            if let ev = lastSessionEvent {
-                                InfoRow(label: "Dernier événement session", value: ev.summaryLine, mono: true,
-                                        tint: ev.outcome == "quit" ? Theme.ok : Theme.warn)
-                            }
-                            Button {
-                                UIPasteboard.general.string = diagnosticText()
-                                copiedDiagnostic = true
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedDiagnostic = false }
-                            } label: {
-                                Label(copiedDiagnostic ? "Copié — colle-le ici" : "Copier le diagnostic",
-                                      systemImage: copiedDiagnostic ? "checkmark.circle.fill" : "doc.on.doc.fill")
-                                    .font(.hyper(13, .semibold))
-                                    .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                    .background(RoundedRectangle(cornerRadius: 14).fill(copiedDiagnostic ? Theme.ok.opacity(0.35) : Theme.tint))
-                                    .foregroundStyle(Theme.onAccent)
-                            }
-                            .buttonStyle(.plain)
-                        })
-                    .settingsAnchor("diagnostic")
-
+    @ViewBuilder private var storageToolsSection: some View {
                     VStack(alignment: .leading, spacing: 10) {
                         SectionHeader(title: "Stockage", caption: "par jeu")
                         ObsidianStorageSection {
@@ -207,7 +344,9 @@ struct SettingsView: View {
                             .buttonStyle(.plain)
                         })
                     .settingsAnchor("sauvegardes")
+    }
 
+    @ViewBuilder private var signingToolsSection: some View {
                     Theme.card(
                         VStack(alignment: .leading, spacing: 10) {
                             SectionHeader(title: Text("Signature"), caption: Text(verbatim: "kernel · csops"))
@@ -235,21 +374,16 @@ struct SettingsView: View {
                                         mono: true,
                                         tint: (SigningInspector.current.isExpired || SigningInspector.current.isExpiringSoon) ? Theme.warn : Theme.dim)
                             }
-                            Button {
-                                UIPasteboard.general.string = diagnosticText()
-                                copiedDiagnostic = true
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedDiagnostic = false }
-                            } label: {
-                                Label(copiedDiagnostic ? "Copié" : "Copier le diagnostic",
-                                      systemImage: copiedDiagnostic ? "checkmark" : "doc.on.doc")
-                                    .font(.hyper(12, .semibold))
-                                    .frame(maxWidth: .infinity).padding(.vertical, 9)
-                                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.tint.opacity(0.85)))
-                                    .foregroundStyle(Theme.onAccent)
-                            }
-                            .buttonStyle(.plain)
                         })
                     .settingsAnchor("signature")
+
+                    ExportSigningCard().settingsAnchor("export")
+
+                    certificateCard
+    }
+
+    @ViewBuilder private var systemToolsSection: some View {
+                    AccessibilityCard().settingsAnchor("accessibilite")
 
                     Theme.card(
                         VStack(alignment: .leading, spacing: 10) {
@@ -430,11 +564,88 @@ struct SettingsView: View {
                     }
 
                     Theme.card(
+                        VStack(alignment: .leading, spacing: 9) {
+                            SectionHeader(title: "Documents")
+                            Text(library.documentsPath)
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(Theme.dim)
+                                .textSelection(.enabled)
+                            HStack(spacing: 8) {
+                                Button { Engine.openDocumentsInFiles() } label: { pill("Ouvrir Documents dans Fichiers") }
+                                Button {
+                                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                                        UIApplication.shared.open(url)
+                                    }
+                                } label: { pill("Ouvrir les réglages iOS") }
+                            }
+                            .buttonStyle(.plain)
+                        })
+    }
+
+    @ViewBuilder private var technicalToolsSection: some View {
+                    // The one button to press when something is wrong: it copies everything.
+                    Theme.card(
+                        VStack(alignment: .leading, spacing: 8) {
+                            SectionHeader(title: "Diagnostic", caption: "à m'envoyer")
+                            if let ev = lastSessionEvent {
+                                InfoRow(label: "Dernier événement session", value: ev.summaryLine, mono: true,
+                                        tint: ev.outcome == "quit" ? Theme.ok : Theme.warn)
+                            }
+                            Button {
+                                UIPasteboard.general.string = diagnosticText()
+                                copiedDiagnostic = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedDiagnostic = false }
+                            } label: {
+                                Label(copiedDiagnostic ? "Copié — colle-le ici" : "Copier le diagnostic",
+                                      systemImage: copiedDiagnostic ? "checkmark.circle.fill" : "doc.on.doc.fill")
+                                    .font(.hyper(13, .semibold))
+                                    .frame(maxWidth: .infinity).padding(.vertical, 11)
+                                    .background(RoundedRectangle(cornerRadius: 14).fill(copiedDiagnostic ? Theme.ok.opacity(0.35) : Theme.tint))
+                                    .foregroundStyle(Theme.onAccent)
+                            }
+                            .buttonStyle(.plain)
+                        })
+                    .settingsAnchor("diagnostic")
+
+                    Theme.card(
+                        VStack(alignment: .leading, spacing: 9) {
+                            SectionHeader(title: Text(verbatim: ConsoleStrings.appAndCore))
+                            InfoRow(label: "Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
+                            InfoRow(label: "Bundle", value: Bundle.main.bundleIdentifier ?? "?", mono: true)
+                            InfoRow(label: "Signature", value: identifier, mono: true, tint: Theme.dim)
+                            InfoRow(label: Text(verbatim: "ABI"), value: "v\(Engine.abi) · \(Engine.version)", mono: true, tint: Theme.dim)
+                            InfoRow(label: "Mémoire", value: Engine.memoryText, mono: true, tint: Theme.dim)
+                            InfoRow(label: "Adressage", value: addressSpace, mono: true, tint: Theme.dim)
+                            InfoRow(label: "Pont de shaders",
+                                    value: "\(ShaderBridge.frameworkPresent ? String(localized: "embarqué") : String(localized: "absent")) · \(Engine.flagsCatalogue.count)",
+                                    tint: ShaderBridge.frameworkPresent ? Theme.ok : Theme.error)
+                        })
+
+                    accelCard.settingsAnchor("accel")
+
+                    metalFXCard.settingsAnchor("metalfx")
+
+                    MemorylessEvidenceCard().settingsAnchor("preuves")
+
+                    HCValidateCard().settingsAnchor("hcv")
+
+                    Theme.card(
                         VStack(alignment: .leading, spacing: 10) {
                             SectionHeader(title: "Sélecteur", caption: "log")
                             LogPane(title: "Derniers événements", source: .text(pickerLog.text), maxLines: 20)
                         })
 
+                    Theme.card(
+                        VStack(alignment: .leading, spacing: 14) {
+                            SectionHeader(title: "Logs")
+                            LogPane(title: Text(verbatim: "gameapp.chain.log"), source: .file("gameapp.chain.log"))
+                            LogPane(title: Text(verbatim: "pipeline.stages.log"), source: .file("pipeline.stages.log"))
+                            LogPane(title: Text(verbatim: "gameapp.guest.log"), source: .file("gameapp.guest.log"))
+                        })
+                    .settingsAnchor("logs")
+    }
+
+    private var certificateCard: some View {
                     Theme.card(
                         VStack(alignment: .leading, spacing: 10) {
                             SectionHeader(title: "Certificat", caption: "pour jouer dans l'app")
@@ -535,159 +746,6 @@ struct SettingsView: View {
                     .onReceive(NotificationCenter.default.publisher(for: .identityDidChange)) { _ in
                         readFacts()
                     }
-
-                    Theme.card(
-                        VStack(alignment: .leading, spacing: 14) {
-                            SectionHeader(title: "Logs")
-                            LogPane(title: Text(verbatim: "gameapp.chain.log"), source: .file("gameapp.chain.log"))
-                            LogPane(title: Text(verbatim: "pipeline.stages.log"), source: .file("pipeline.stages.log"))
-                            LogPane(title: Text(verbatim: "gameapp.guest.log"), source: .file("gameapp.guest.log"))
-                        })
-
-                    Theme.card(
-                        VStack(alignment: .leading, spacing: 9) {
-                            SectionHeader(title: "Documents")
-                            Text(library.documentsPath)
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(Theme.dim)
-                                .textSelection(.enabled)
-                            Button {
-                                if let url = URL(string: UIApplication.openSettingsURLString) {
-                                    UIApplication.shared.open(url)
-                                }
-                            } label: {
-                                Text("Ouvrir les réglages iOS")
-                                    .font(.hyper(12, .semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 9)
-                                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(Color.white.opacity(0.08)))
-                                    .foregroundStyle(Theme.text)
-                            }
-                            .buttonStyle(.plain)
-                        })
-
-                    Text("Le dossier Documents est visible dans Fichiers : c'est là que vont prod.keys, les imports et les caches.")
-                        .font(.hyper(11)).foregroundStyle(Theme.dim)
-                }
-                .padding(.horizontal, Theme.inset)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-            }
-            .scrollIndicators(.hidden)
-            .background(Theme.ground.ignoresSafeArea())
-            .navigationBarHidden(true)
-            .preferredColorScheme(.dark)
-            .alert("Restaurer cette sauvegarde ?", isPresented: restorePrompt, presenting: restoreCandidate) { snap in
-                Button("Restaurer") {
-                    // a build (or a hot re-assembly) reads that save folder: nothing is swapped under it
-                    guard !chain.running else {
-                        freed = (String(localized: "Un build est en cours : la sauvegarde ne peut pas être remplacée maintenant."), false)
-                        return
-                    }
-                    guard !saveBusy else { return }
-                    saveBusy = true
-                    Task {
-                        let outcome = await Task.detached(priority: .userInitiated) { Saves.restoreChosen(snap) }.value
-                        saveBusy = false
-                        freed = (outcome.message, outcome.ok)
-                        reloadSaves()
-                    }
-                }
-                Button("Annuler", role: .cancel) {}
-            } message: { snap in
-                Text("Celle du \(Saves.humanStamp.string(from: snap.date)) remplacera la sauvegarde actuelle. L'état actuel sera d'abord conservé en « avant-restauration ».")
-            }
-            .alert("Supprimer cette copie ?", isPresented: Binding(get: { deleteCandidate != nil }, set: { if !$0 { deleteCandidate = nil } }),
-                   presenting: deleteCandidate) { snap in
-                Button("Supprimer", role: .destructive) { deleteSnapshot(snap) }
-                Button("Annuler", role: .cancel) {}
-            } message: { snap in
-                Text("La copie du \(Saves.humanStampPrecise.string(from: snap.date)) sera supprimée. Les contenus qu'elle partage avec d'autres copies restent. Cela ne peut pas être annulé.")
-            }
-            .safeFileImporter(isPresented: $jksvPicking, allowedContentTypes: JKSV.zipTypes, allowsMultipleSelection: false) { result in
-                guard case .success(let urls) = result, let url = urls.first, let save = jksvTarget else { return }
-                importJKSV(url, into: save)
-            }
-            .alert("Vider « \(String(localized: "Exports")) » ?",
-                   isPresented: Binding(get: { clearingExports != nil }, set: { if !$0 { clearingExports = nil } })) {
-                Button("Vider", role: .destructive) {
-                    let bytes = clearingExports ?? 0
-                    clearingExports = nil
-                    // the state may have changed while the confirmation was up
-                    guard !exportsBusy else { freed = (Self.exportsBusyText, false); return }
-                    // off the main thread, the size the alert announced (not walked again)
-                    Task {
-                        let n = await Storage.clearExports(bytes: bytes)
-                        freed = (String(localized: "Exports supprimés : \(fileByteText(n))"), true)
-                        reloadSaves()
-                    }
-                }
-                Button("Annuler", role: .cancel) { clearingExports = nil }
-            } message: {
-                Text("\(byteText(clearingExports ?? 0)) seront supprimés de cet \(DeviceCompat.deviceWord). Cela ne peut pas être annulé.")
-            }
-            .alert("Optimiser le stockage ?", isPresented: $confirmOptimize) {
-                Button("Optimiser (\(sizeText(usage?.plan.bytes ?? 0)))", role: .destructive) { runOptimization() }
-                Button("Annuler", role: .cancel) {}
-            } message: { Text(optimizeMessage) }
-            .sheet(item: $shareURL) { ShareSheet(url: $0) }
-            // re-run once the library has loaded: a Siri request at a cold start arrives before the games are known
-            .task(id: [optimizeRequest.pending, library.hasLoaded]) { await answerOptimizeRequest() }
-            // the plan names the slots of games that are gone: measured again whenever the library's games change
-            .onChange(of: library.games.map(\.id)) { _, _ in measureUsage() }
-            // a library with no game: its list does not change when it finishes loading, the load itself must trigger the measure
-            .onChange(of: library.hasLoaded) { _, loaded in if loaded { measureUsage() } }
-            .task {
-                guard let openAt else { return }
-                // the sheet is still coming up: its cards have no position before; then again, once the cards above have their final height
-                for delay: UInt64 in [400_000_000, 700_000_000] {
-                    try? await Task.sleep(nanoseconds: delay)
-                    guard !Task.isCancelled else { return }
-                    withAnimation { proxy.scrollTo(openAt, anchor: .top) }
-                }
-            }
-            .task {
-                readFacts()
-                await reloadSavesAsync()
-                // `-jksvImport <zip or folder>`: the picker's answer for the first game with a save (simulators whose file picker cannot be driven)
-                if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-jksvImport"), i + 1 < ProcessInfo.processInfo.arguments.count, let first = saves.first {
-                    importJKSV(URL(fileURLWithPath: ProcessInfo.processInfo.arguments[i + 1]), into: first)
-                }
-                // `-exportSaves` runs one export and writes the outcome where a test can read it.
-                if ProcessInfo.processInfo.arguments.contains("-exportSaves"), let first = saves.first(where: \.hasSave) {
-                    let url = Saves.export(first)
-                    let line = "export: \(url?.path ?? "nil") bytes \(url.map { Storage.size(of: $0) } ?? 0)\n"
-                    let diag = Engine.documents.appendingPathComponent(".diag", isDirectory: true)
-                    try? FileManager.default.createDirectory(at: diag, withIntermediateDirectories: true)
-                    try? line.write(to: diag.appendingPathComponent("selftest.txt"), atomically: true, encoding: .utf8)
-                }
-                // `-snapshotSelftest`: create / list / restore, then leave the trace in
-                // Documents/.diag/selftest.txt for the simulator run to be read back from the Mac.
-                if ProcessInfo.processInfo.arguments.contains("-snapshotSelftest") {
-                    _ = SavesSelftest.run()
-                    reloadSaves()
-                }
-                // `-scrollTo stockage` lands on a section: screenshots, and one tap saved on a phone.
-                let args = ProcessInfo.processInfo.arguments
-                if args.contains("-geometrySelftest") {
-                    geometryOutcome = MetalFXSelftest.lastResult
-                }
-                // `-perfSelftest`: runs the GPU/thermal meter for three seconds and stops it, so the
-                // journal and its warning path can be checked without a game (the numbers are the
-                // run's own: with no game, `gpu_source` is `none` and `gpu_ms` stays null, never 0).
-                if args.contains("-perfSelftest") {
-                    PerfMeter.shared.start(metalFX: false)
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
-                    PerfMeter.shared.stop()
-                }
-                if let i = args.firstIndex(of: "-scrollTo"), i + 1 < args.count {
-                    try? await Task.sleep(nanoseconds: 400_000_000)
-                    withAnimation { proxy.scrollTo(args[i + 1], anchor: .top) }
-                }
-            }
-            }
-        }
     }
 
     // MARK: - Accélérateurs

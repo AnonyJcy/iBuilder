@@ -702,7 +702,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
             focusedID = key
             pane.activate()
         } else if activeTabLayer == .settings && !settingsDetailActive {
-            let anchors: Set<String> = ["set.tile.keys", "set.storage", "set.console.controllers", "set.pace.balanced", "set.advanced", "set.experimental", "set.sources", "set.log"]
+            let anchors: Set<String> = ["set.tile.keys", "set.storage", "set.console.controllers", "set.pace.balanced", "set.shaders.fold", "set.advanced", "set.experimental", "set.sources", "set.tools", "set.log"]
             let stops = rows.filter { anchors.contains($0.id) }
             guard !stops.isEmpty else { return }
             let y = rows.first(where: { $0.id == focusedID })?.frame.midY ?? stops[0].frame.midY

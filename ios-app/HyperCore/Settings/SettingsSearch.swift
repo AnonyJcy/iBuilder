@@ -1,5 +1,42 @@
 import SwiftUI
 
+/// A single focusable header for touch, VoiceOver and gamepad. Callers only build the rows when open.
+struct SettingsFoldButton: View {
+    let title: String
+    let hint: String
+    let symbol: String
+    let target: String
+    var layer: ConsoleFocusLayer = .settings
+    var warning = false
+    @Binding var expanded: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 16, weight: .medium))
+                    .frame(width: 24).foregroundStyle(warning ? Theme.warn : Theme.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: title).font(Theme.body(15, .semibold)).foregroundStyle(Theme.text)
+                    Text(verbatim: hint).font(Theme.body(12)).foregroundStyle(warning ? Theme.warn : Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.muted).rotationEffect(.degrees(expanded ? 180 : 0))
+            }
+            .padding(.horizontal, 16).padding(.vertical, 13).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(Text(verbatim: expanded ? ConsoleStrings.collapseSection : ConsoleStrings.expandSection))
+        .consoleTarget(target, layer: layer, radius: 12, action: toggle)
+    }
+
+    private func toggle() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { expanded.toggle() }
+    }
+}
+
 extension LocalizedStringKey {
     /// The texts a search reads for this key: what is on screen, and its English version, so that a setting is also found by the name
     /// it has in guides and forums (« auto mode », « game language »).  Variable parts stay as `%@`.

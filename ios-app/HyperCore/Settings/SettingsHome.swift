@@ -44,8 +44,11 @@ struct SettingsHome: View {
     @State private var mirrorURL = ""
     @State private var autoSaveSourceId = ""
     @State private var shaderSyncSourceId = ""
+    @State private var prefsOpen = false
+    @State private var shaderSettingsOpen = false
     @State private var buildAdvancedOpen = false
     @State private var buildExperimentalOpen = false
+    @State private var logsOpen = false
     @State private var notify = UIPrefs.notifyOnBuildEnd
     @State private var impactBadges = true
     @State private var quitClosesApp = UIPrefs.quitClosesApp
@@ -56,8 +59,6 @@ struct SettingsHome: View {
     /// the app language chosen in the « Langue » row (nil: « Système »), and whether the running app still shows another one
     @State private var identity = -1
     @State private var identityGeneration = 0
-    @State private var info = ibuilder_address_space()
-    @State private var haveInfo = false
     @State private var confirmClear = false
     @State private var shaderCache: Int64 = 0
     @State private var confirmShow = false
@@ -139,17 +140,6 @@ struct SettingsHome: View {
                 query = value
                 queryWords = SettingsSearchLogic.words(value)
             }), prompt: Text(verbatim: ConsoleStrings.searchSettings))
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { consoleFocus.openControllers() } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: consoleFocus.controllers.isEmpty ? "gamecontroller" : "gamecontroller.fill")
-                            Text(verbatim: "\(consoleFocus.controllers.count)").monospacedDigit()
-                        }
-                    }
-                    .accessibilityLabel(ConsoleStrings.controllers)
-                }
-            }
             .navigationDestination(item: $page) { p in
                 Group {
                     switch p {
@@ -192,7 +182,7 @@ struct SettingsHome: View {
             if isActive { reload() }
         }
         .onChange(of: showAdvanced) { _, shown in if !shown { advancedSection = nil; if isActive { reload() } } }
-        .onChange(of: optimizeRequest.pending, initial: true) { _, asked in if asked { showAdvanced = true } }
+        .onChange(of: optimizeRequest.pending, initial: true) { _, asked in if asked { openAdvanced("stockage") } }
         .onChange(of: chain.runEndCount) { _, _ in
             if isActive { reload(); refreshStorage() }
         }
@@ -237,7 +227,7 @@ struct SettingsHome: View {
     }
 
     @ViewBuilder private var sectionCards: some View {
-        DeferredSettingsCard { AnyView(consoleExperienceCard) }
+        DeferredSettingsCard { AnyView(preferencesCard) }
         DeferredSettingsCard { AnyView(buildGroup) }
         DeferredSettingsCard { AnyView(sourcesCard) }
         DeferredSettingsCard { AnyView(diagnostics) }
@@ -245,13 +235,16 @@ struct SettingsHome: View {
 
     /// Same rule as the storage page (G-1.27): a build, a game or a shader preparation reads the shader cache, so it is not emptied under them.
     private var busy: Bool { prep.busyElsewhere || prep.current != nil || prep.clearing || RunJournal.running }
+    private var hasActiveExperiment: Bool {
+        appleTurbo || optimized || pipelinedPrep || shaderCarve || fp16Relax || structDedup || glCapture
+    }
     @State private var showAdvanced = false
     @State private var showLog = false
 
     // MARK: Tiles
 
     private var tiles: some View {
-        let cols = Array(repeating: GridItem(.flexible(), spacing: 12), count: wideTiles ? 4 : 2)
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
         return LazyVGrid(columns: cols, spacing: 12) {
             tile(String(localized: "Clés"), "key.fill", library.keysPresent ? String(localized: "Importées") : String(localized: "Manquantes"), library.keysPresent ? Theme.ok : Theme.error,
                  library.keysPresent ? String(localized: "prod.keys, sur cet \(DeviceCompat.deviceWord) seulement") : String(localized: "Touche pour importer ton prod.keys")) { page = "cles" }
@@ -279,18 +272,8 @@ struct SettingsHome: View {
                 return identity == 1 ? String(localized: "Pour jouer dans Switch Play") : String(localized: "Utile seulement pour jouer dans Switch Play : sans lui, un build s'exporte")
             }()
             tile(String(localized: "Certificat"), "checkmark.seal.fill", certValue, certTone,
-                 certNote) { showAdvanced = true }
-                .consoleTarget("set.tile.cert", layer: .settings, radius: 16) { showAdvanced = true }
-            let availBytes = ibuilder_available_bytes()
-            let incMem = SigningInspector.current.increasedMemory(file: haveInfo ? info.increased_memory : -1)
-            let extVA = SigningInspector.current.extendedAddressing(file: haveInfo ? info.extended : -1)
-            tile(String(localized: "Mémoire étendue"), "memorychip.fill", incMem.map { $0 ? String(localized: "Oui") : String(localized: "Non") } ?? "—",
-                 incMem == true ? Theme.ok : Theme.warn,
-                 availBytes > 0 ? String(localized: "Ce qu'iOS laisse au jeu : \(byteText(availBytes))") : String(localized: "Ce qu'iOS laisse au jeu")) { page = "cles" }
-                .consoleTarget("set.tile.mem", layer: .settings, radius: 16) { page = "cles" }
-            tile(String(localized: "Adressage étendu"), "gauge.with.dots.needle.67percent", haveInfo ? byteText(Int64(info.largest)) : "—", extVA == true ? Theme.ok : Theme.accent,
-                 haveInfo ? (extVA == true ? String(localized: "Plus grand trou : EVA oui") : String(localized: "Plus grand trou : EVA non")) : String(localized: "Indisponible ici")) { page = "cles" }
-                .consoleTarget("set.tile.eva", layer: .settings, radius: 16) { page = "cles" }
+                 certNote) { page = "cles" }
+                .consoleTarget("set.tile.cert", layer: .settings, radius: 16) { page = "cles" }
         }
     }
 
@@ -332,10 +315,15 @@ struct SettingsHome: View {
         }
     }
 
-    private var consoleExperienceCard: some View {
+    private var preferencesCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(title: Text(verbatim: ConsoleStrings.controllers))
-            GroupCard {
+            SectionLabel(title: Text(verbatim: ConsoleStrings.preferences))
+            GroupCard { preferenceRows }
+        }
+    }
+
+    @ViewBuilder private var preferenceRows: some View {
+        foundText([ConsoleStrings.controllers, "手柄", "控制器", "controller", "gamepad", "manettes"]) {
                 Button { consoleFocus.openControllers() } label: {
                     ListRow(
                         title: Text(verbatim: ConsoleStrings.controllers),
@@ -347,8 +335,50 @@ struct SettingsHome: View {
                 .consoleTarget("set.console.controllers", layer: .settings, radius: 14) {
                     consoleFocus.openControllers()
                 }
-
-                Hairline()
+        }
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            separator
+            foundText([ConsoleStrings.consoleLayout, ConsoleStrings.classicLayout, "3D Cover Flow", "封面流", "layout"]) {
+                    let on = UIPrefs.consoleHome
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            UIPrefs.consoleHome = !on
+                            shelf.prefsVersion &+= 1
+                        }
+                    } label: {
+                        ListRow(
+                            title: Text(verbatim: ConsoleStrings.consoleLayout),
+                            value: Text(verbatim: on ? "3D Cover Flow" : ConsoleStrings.classicLayout),
+                            symbol: "square.stack.3d.forward.dottedline",
+                            chevron: false
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .consoleTarget("set.console.layout", layer: .settings, radius: 14) {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            UIPrefs.consoleHome.toggle()
+                            shelf.prefsVersion &+= 1
+                        }
+                    }
+            }
+        }
+        if !searching {
+            separator
+            SettingsFoldButton(
+                title: ConsoleStrings.morePreferences,
+                hint: ConsoleStrings.preferencesHint,
+                symbol: "slider.horizontal.3",
+                target: "set.prefs",
+                expanded: $prefsOpen
+            )
+        }
+        if prefsOpen || searching {
+            separator
+            found("Langue", "La langue de l'app ; « Système » suit celle de l'\(DeviceCompat.deviceWord).", names: ["Language", "语言"]) {
+                AppLanguageRow()
+            }
+            separator
+            foundText([ConsoleStrings.padHaptics, ConsoleStrings.padHapticsNote, "震动", "haptics", "vibrations"]) {
                 HStack(spacing: 12) {
                     Image(systemName: "waveform.path")
                         .font(.system(size: 15, weight: .medium))
@@ -381,32 +411,27 @@ struct SettingsHome: View {
                     UIPrefs.consolePadHaptics = padHaptics
                     if padHaptics { consoleFocus.playFeedback(.confirm) }
                 }
-
-                if UIDevice.current.userInterfaceIdiom == .pad {
-                    Hairline()
-                    let on = UIPrefs.consoleHome
-                    Button {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            UIPrefs.consoleHome = !on
-                            shelf.prefsVersion &+= 1
-                        }
-                    } label: {
-                        ListRow(
-                            title: Text(verbatim: ConsoleStrings.consoleLayout),
-                            value: Text(verbatim: on ? "3D Cover Flow" : ConsoleStrings.classicLayout),
-                            symbol: "square.stack.3d.forward.dottedline",
-                            chevron: false
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .consoleTarget("set.console.layout", layer: .settings, radius: 14) {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            UIPrefs.consoleHome.toggle()
-                            shelf.prefsVersion &+= 1
-                        }
-                    }
-                }
             }
+            separator
+            switchRow("Barre de diagnostic en jeu", "La barre en haut de l'écran pendant la partie : temps GPU, thermique, chemin MetalFX et état de CoolBoost. Éteinte par défaut. En jeu : le petit bouton en haut de l'écran, « Image », puis « Compteur à l'écran » choisit entre rien, FPS et cette barre.", $gameHUD, names: ["HUD", "FPS", "GPU", "性能"]) { AppSettings.set("game_hud", bool: $0) }
+            separator
+            switchRow("Fermer l'app en quittant un jeu", "Désactivé : Quitter arrête le jeu et te ramène dans Switch Play (rouvrir l'app pour lancer un autre jeu). Activé : Quitter ferme l'app, comme avant.", $quitClosesApp, names: ["退出", "quit"]) { UIPrefs.quitClosesApp = $0 }
+            separator
+            switchRow("Me prévenir à la fin d'un build", "Une notification quand un build ou la file se termine. iOS demande l'autorisation la première fois.", $notify, names: ["通知", "notification"]) { on in
+                if on { BuildQueue.requestPermission { ok in notify = ok; UIPrefs.notifyOnBuildEnd = ok; notifyDenied = !ok } } else { UIPrefs.notifyOnBuildEnd = false; notifyDenied = false }
+            }
+            if notifyDenied, !searching {
+                // iOS asks only once: after a refusal only its Settings can turn notifications back on
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(BuildQueue.permissionDeniedMessage).font(Theme.body(12)).foregroundStyle(Theme.warn)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(String(localized: "Ouvrir les Réglages")) { BuildQueue.openSystemSettings() }
+                        .font(Theme.body(13, .medium)).foregroundStyle(Theme.accent)
+                }
+                .padding(.horizontal, 16).padding(.bottom, 10)
+            }
+            separator
+            switchRow("Estimations d'impact des réglages", "Sur la fiche d'un jeu, trois pastilles (images par seconde, chauffe, mémoire) estiment l'effet de ses réglages. Ce sont des ordres de grandeur, pas des mesures.", $impactBadges) { AppSettings.set("perf_impact_badges", bool: $0) }
         }
     }
 
@@ -501,14 +526,6 @@ struct SettingsHome: View {
 
     @ViewBuilder private var buildRows: some View {
         let curPace = buildPaceSelection.wrappedValue
-        found("Appliquer les réglages recommandés") {
-            Button { applyRecommendedBuildSettings() } label: {
-                ListRow(title: "Appliquer les réglages recommandés", symbol: "wand.and.stars", chevron: false,
-                        caption: "Cadence équilibrée, cache conservé et gouverneur thermique activés ; options expérimentales coupées.")
-            }.buttonStyle(.plain)
-                .consoleTarget("set.recommended", layer: .settings) { applyRecommendedBuildSettings() }
-        }
-        separator
         found("Cadence de build", "Doux : une tâche sur les cœurs éco, continue en arrière-plan. Équilibré : tous les cœurs (recommandé). Rapide : priorité haute (plus chaud).") {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
@@ -560,41 +577,7 @@ struct SettingsHome: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
         separator
-        switchRow("Compilateur AIR automatique", "Compile chaque shader compatible en binaire AIR (.metallib) et bascule automatiquement en .metal sur les autres. Plus rapide au lancement et sans compilation en jeu.", $airEmit) { AppSettings.set("shader_air_emit", bool: $0) }
-        separator
-        switchRow("Préparer les shaders .metal après le build", "Si le compilateur AIR n'a pas pu tout couvrir, prépare automatiquement le reliquat .metal en arrière-plan dès la fin du build.", $autoShaderPrep) { AppSettings.set("auto_shader_prep", bool: $0) }
-        separator
-        switchRow("Garder le cache de traduction", "Un rebuild réutilise les shaders déjà traduits au lieu de tout retraduire (Ocarina sur Mac : 1 042 s → 41 s). Occupe jusqu'à 4 Go, les plus anciens sont retirés d'abord. Désactivé, il est quand même gardé si « Shaders construits avant le premier lancement » n'est pas sur « Tous ».", $keepCache) { AppSettings.set("shader_cache_keep", bool: $0) }
-        separator
-        found("Shaders construits avant le premier lancement", "« Tous » prépare tout le jeu : le build est plus long et prend plus de place. « Essentiels » va plus vite : les autres shaders sont traduits pendant la partie, avec de courtes pauses, et le build d'après complète la bibliothèque. S'applique au prochain build.") {
-            VStack(alignment: .leading, spacing: 6) {
-                Segmented(label: "Shaders construits avant le premier lancement",
-                          caption: "« Tous » prépare tout le jeu : le build est plus long et prend plus de place. « Essentiels » va plus vite : les autres shaders sont traduits pendant la partie, avec de courtes pauses, et le build d'après complète la bibliothèque. S'applique au prochain build.",
-                          options: [("off", "Tous"), ("seen", "Essentiels"), ("no_effects", "Sans effets")],
-                          selection: Binding(get: { fastBootMode }, set: { fastBootMode = $0; AppSettings.set("fast_boot_shaders", string: $0) }), consoleID: "set.shaders")
-            }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-        }
-        separator
-        switchRow("Me prévenir à la fin d'un build", "Une notification quand un build ou la file se termine. iOS demande l'autorisation la première fois.", $notify) { on in
-            if on { BuildQueue.requestPermission { ok in notify = ok; UIPrefs.notifyOnBuildEnd = ok; notifyDenied = !ok } } else { UIPrefs.notifyOnBuildEnd = false; notifyDenied = false }
-        }
-        if notifyDenied, !searching {
-            // iOS asks only once: after a refusal only its Settings can turn notifications back on
-            VStack(alignment: .leading, spacing: 6) {
-                Text(BuildQueue.permissionDeniedMessage).font(Theme.body(12)).foregroundStyle(Theme.warn)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(String(localized: "Ouvrir les Réglages")) { BuildQueue.openSystemSettings() }
-                    .font(Theme.body(13, .medium)).foregroundStyle(Theme.accent)
-            }
-            .padding(.horizontal, 16).padding(.bottom, 10)
-        }
-        separator
-        switchRow("Estimations d'impact des réglages", "Sur la fiche d'un jeu, trois pastilles (images par seconde, chauffe, mémoire) estiment l'effet de ses réglages. Ce sont des ordres de grandeur, pas des mesures.", $impactBadges) { AppSettings.set("perf_impact_badges", bool: $0) }
-        separator
-        switchRow("Fermer l'app en quittant un jeu", "Désactivé : Quitter arrête le jeu et te ramène dans Switch Play (rouvrir l'app pour lancer un autre jeu). Activé : Quitter ferme l'app, comme avant.", $quitClosesApp) { UIPrefs.quitClosesApp = $0 }
-        separator
-        found("Cache de shaders : \(byteText(shaderCache))") {
+        found("Cache de shaders : \(byteText(shaderCache))", names: ["cache", "缓存", "着色器", "shader"]) {
             HStack {
                 Text("Cache de shaders : \(byteText(shaderCache))").font(Theme.display(16, .medium)).foregroundStyle(Theme.text)
                 Spacer()
@@ -608,83 +591,112 @@ struct SettingsHome: View {
         }
         separator
         if !searching {
-            Button { withAnimation(.easeInOut(duration: 0.2)) { buildAdvancedOpen.toggle() } } label: {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Options avancées du build").font(Theme.display(16, .medium)).foregroundStyle(Theme.text)
-                        Text("Chauffe, taille des shaders, cache et miroir").font(Theme.body(12)).foregroundStyle(Theme.muted)
-                    }
-                    Spacer(minLength: 8)
-                    Image(systemName: buildAdvancedOpen ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.dim)
-                }
-                .padding(.horizontal, 16).padding(.vertical, 13).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("settings-build-advanced")
-            .consoleTarget("set.advanced", layer: .settings) { buildAdvancedOpen.toggle() }
+            SettingsFoldButton(
+                title: ConsoleStrings.shaderSettings,
+                hint: ConsoleStrings.shaderSettingsHint,
+                symbol: "sparkles.rectangle.stack",
+                target: "set.shaders.fold",
+                expanded: $shaderSettingsOpen
+            )
         }
-        if buildAdvancedOpen || searching {
+        if shaderSettingsOpen || searching {
             separator
-            switchRow("Gouverneur thermique", "Ralentit le build dès que l'\(DeviceCompat.deviceWord) chauffe (moins de tâches, petites pauses) au lieu de rester à pleine vitesse. Activé ou non, le build attend si l'\(DeviceCompat.deviceWord) devient critique. S'applique au prochain build.", $adaptiveThermal) { AppSettings.set("adaptive_thermal", bool: $0) }
+            found("Shaders construits avant le premier lancement", "« Tous » prépare tout le jeu : le build est plus long et prend plus de place. « Essentiels » va plus vite : les autres shaders sont traduits pendant la partie, avec de courtes pauses, et le build d'après complète la bibliothèque. S'applique au prochain build.") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Segmented(label: "Shaders construits avant le premier lancement",
+                              caption: "« Tous » prépare tout le jeu : le build est plus long et prend plus de place. « Essentiels » va plus vite : les autres shaders sont traduits pendant la partie, avec de courtes pauses, et le build d'après complète la bibliothèque. S'applique au prochain build.",
+                              options: [("off", "Tous"), ("seen", "Essentiels"), ("no_effects", "Sans effets")],
+                              selection: Binding(get: { fastBootMode }, set: { fastBootMode = $0; AppSettings.set("fast_boot_shaders", string: $0) }), consoleID: "set.shaders")
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+            }
             separator
-            switchRow("Barre de diagnostic en jeu", "La barre en haut de l'écran pendant la partie : temps GPU, thermique, chemin MetalFX et état de CoolBoost. Éteinte par défaut. En jeu : le petit bouton en haut de l'écran, « Image », puis « Compteur à l'écran » choisit entre rien, FPS et cette barre.", $gameHUD) { AppSettings.set("game_hud", bool: $0) }
+            switchRow("Compilateur AIR automatique", "Compile chaque shader compatible en binaire AIR (.metallib) et bascule automatiquement en .metal sur les autres. Plus rapide au lancement et sans compilation en jeu.", $airEmit) { AppSettings.set("shader_air_emit", bool: $0) }
+            separator
+            switchRow("Préparer les shaders .metal après le build", "Si le compilateur AIR n'a pas pu tout couvrir, prépare automatiquement le reliquat .metal en arrière-plan dès la fin du build.", $autoShaderPrep) { AppSettings.set("auto_shader_prep", bool: $0) }
+            separator
+            switchRow("Garder le cache de traduction", "Un rebuild réutilise les shaders déjà traduits au lieu de tout retraduire (Ocarina sur Mac : 1 042 s → 41 s). Occupe jusqu'à 4 Go, les plus anciens sont retirés d'abord. Désactivé, il est quand même gardé si « Shaders construits avant le premier lancement » n'est pas sur « Tous ».", $keepCache) { AppSettings.set("shader_cache_keep", bool: $0) }
+            separator
+            switchRow("Pré-chauffe nocturne sur chargeur", "Après un build, prépare les shaders restants quand l'\(DeviceCompat.deviceWord) est branché et n'est pas chaud, le plus souvent la nuit.", $autoOvernightPrep) { AppSettings.set("auto_overnight_prep", bool: $0) }
             separator
             // the shared ranges of identical files are not part of this: every build makes them (`shaderpack::lib_dedup_wanted`), and unlike this they translate nothing again
             switchRow("Réduire la taille des shaders", "Allège le code des shaders : plus de shaders tiennent dans le cache de Metal. S'applique au prochain build, qui traduit de nouveau tous les shaders.", $minify) { AppSettings.set("shader_minify", bool: $0) }
             separator
-            switchRow("Pré-chauffe nocturne sur chargeur", "Après un build, prépare les shaders restants quand l'\(DeviceCompat.deviceWord) est branché et n'est pas chaud, le plus souvent la nuit.", $autoOvernightPrep) { AppSettings.set("auto_overnight_prep", bool: $0) }
-            separator
             switchRow("Cache de traduction en deux fichiers", "Au lieu d'environ 42 000 petits fichiers : les scans d'iOS sont plus rapides. S'applique au prochain build.", $singleFileCas) { AppSettings.set("shader_single_file_cas", bool: $0) }
-            separator
-            found("Dépôt de packs de shaders (.shaders.tar)") { mirrorRow }
         }
         separator
         if !searching {
-            Button { withAnimation(.easeInOut(duration: 0.2)) { buildExperimentalOpen.toggle() } } label: {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Expérimental (build)").font(Theme.display(16, .medium)).foregroundStyle(Theme.warn)
-                        Text("Turbo Apple Silicon, traducteur optimisé").font(Theme.body(12)).foregroundStyle(Theme.muted)
-                    }
-                    Spacer(minLength: 8)
-                    Image(systemName: buildExperimentalOpen ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.dim)
-                }
-                .padding(.horizontal, 16).padding(.vertical, 13).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("settings-build-experimental")
-            .consoleTarget("set.experimental", layer: .settings) { buildExperimentalOpen.toggle() }
+            SettingsFoldButton(
+                title: ConsoleStrings.advancedBuild,
+                hint: hasActiveExperiment ? ConsoleStrings.experimentsEnabled : ConsoleStrings.buildHint,
+                symbol: "wrench.and.screwdriver",
+                target: "set.advanced",
+                warning: hasActiveExperiment,
+                expanded: $buildAdvancedOpen
+            )
+            .accessibilityIdentifier("settings-build-advanced")
         }
-        if buildExperimentalOpen || searching {
+        if buildAdvancedOpen || searching {
             separator
-            if !searching { Label("Options expérimentales de compilation : peuvent allonger le build ou provoquer des erreurs graphiques.",
-                  systemImage: "exclamationmark.triangle.fill")
-                .font(Theme.body(11, .medium))
-                .foregroundStyle(Theme.warn)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16).padding(.vertical, 10) }
-            separator
-            switchRow("Turbo Apple Silicon (expérimental)", "Réécrit les boucles atomiques et active aussi la réduction des shaders et la pré-compilation Metal en parallèle. Gain non mesuré. S'applique au prochain build.", $appleTurbo) { on in
-                AppSettings.set("apple_silicon_turbo", bool: on)
-                if on {
-                    minify = true
-                    pipelinedPrep = true
-                    AppSettings.set("shader_minify", bool: true)
-                    AppSettings.set("pipelined_metal_prep", bool: true)
-                }
+            found("Appliquer les réglages recommandés") {
+                Button { applyRecommendedBuildSettings() } label: {
+                    ListRow(title: "Appliquer les réglages recommandés", symbol: "wand.and.stars", chevron: false,
+                            caption: "Cadence équilibrée, cache conservé et gouverneur thermique activés ; options expérimentales coupées.")
+                }.buttonStyle(.plain)
+                    .consoleTarget("set.recommended", layer: .settings) { applyRecommendedBuildSettings() }
             }
             separator
-            switchRow("Traducteur optimisé (expérimental)", "Shaders plus petits et plus rapides, mais un jeu construit avec peut avoir des erreurs graphiques. S'applique au prochain build ; coupe-le et reconstruis si un jeu est abîmé.", $optimized) { AppSettings.set("xlate_optimized", bool: $0) }
+            switchRow("Gouverneur thermique", "Ralentit le build dès que l'\(DeviceCompat.deviceWord) chauffe (moins de tâches, petites pauses) au lieu de rester à pleine vitesse. Activé ou non, le build attend si l'\(DeviceCompat.deviceWord) devient critique. S'applique au prochain build.", $adaptiveThermal) { AppSettings.set("adaptive_thermal", bool: $0) }
             separator
-            switchRow("Pré-compilation Metal en parallèle", "Prépare les shaders prioritaires sur le GPU pendant que le CPU traduit le reste. Gain non mesuré.", $pipelinedPrep) { AppSettings.set("pipelined_metal_prep", bool: $0) }
+            found("Dépôt de packs de shaders (.shaders.tar)") { mirrorRow }
             separator
-            switchRow("Recherche générique de shaders (expérimental)", "Automatique par défaut quand le format des shaders d'un jeu n'est pas reconnu. Activer cette option force la recherche octet par octet sur tous les fichiers non ouverts, même pour les formats connus (build plus long). S'applique au prochain build.", $shaderCarve) { AppSettings.set("shader_carve", bool: $0) }
-            separator
-            switchRow("FP16 des pixel shaders (expérimental)", "Passe en demi-précision (half) les variables de couleur sûres des pixel shaders en .metal : moins de travail GPU. Les shaders compilés en AIR ne changent pas. Peut causer du banding ; coupe-le et reconstruis si un jeu est abîmé. S'applique au prochain build.", $fp16Relax) { AppSettings.set("shader_fp16_relax", bool: $0) }
-            separator
-            switchRow("Fusion des shaders identiques (expérimental)", "Un shader identique à un autre, au nommage près, reprend exactement le même texte : moins de compilations Metal en double. S'applique au prochain build.", $structDedup) { AppSettings.set("shader_struct_dedup", bool: $0) }
-            separator
-            switchRow("Shaders OpenGL gardés d'une session à l'autre (expérimental)", "Les shaders OpenGL qu'un jeu compile en jouant sont gardés, puis traduits au lancement suivant : ce qui manquait à l'écran apparaît dès la session d'après. S'applique au prochain lancement du jeu.", $glCapture) { AppSettings.set("shader_gl_capture", bool: $0) }
+            if !searching {
+                Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { buildExperimentalOpen.toggle() } } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Expérimental (build)").font(Theme.display(16, .medium)).foregroundStyle(Theme.warn)
+                            Text("Turbo Apple Silicon, traducteur optimisé").font(Theme.body(12)).foregroundStyle(Theme.muted)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: buildExperimentalOpen ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.dim)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 13).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings-build-experimental")
+                .consoleTarget("set.experimental", layer: .settings) { buildExperimentalOpen.toggle() }
+            }
+            if buildExperimentalOpen || searching {
+                separator
+                if !searching { Label("Options expérimentales de compilation : peuvent allonger le build ou provoquer des erreurs graphiques.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(Theme.body(11, .medium))
+                    .foregroundStyle(Theme.warn)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16).padding(.vertical, 10) }
+                separator
+                switchRow("Turbo Apple Silicon (expérimental)", "Réécrit les boucles atomiques et active aussi la réduction des shaders et la pré-compilation Metal en parallèle. Gain non mesuré. S'applique au prochain build.", $appleTurbo) { on in
+                    AppSettings.set("apple_silicon_turbo", bool: on)
+                    if on {
+                        minify = true
+                        pipelinedPrep = true
+                        AppSettings.set("shader_minify", bool: true)
+                        AppSettings.set("pipelined_metal_prep", bool: true)
+                    }
+                }
+                separator
+                switchRow("Traducteur optimisé (expérimental)", "Shaders plus petits et plus rapides, mais un jeu construit avec peut avoir des erreurs graphiques. S'applique au prochain build ; coupe-le et reconstruis si un jeu est abîmé.", $optimized) { AppSettings.set("xlate_optimized", bool: $0) }
+                separator
+                switchRow("Pré-compilation Metal en parallèle", "Prépare les shaders prioritaires sur le GPU pendant que le CPU traduit le reste. Gain non mesuré.", $pipelinedPrep) { AppSettings.set("pipelined_metal_prep", bool: $0) }
+                separator
+                switchRow("Recherche générique de shaders (expérimental)", "Automatique par défaut quand le format des shaders d'un jeu n'est pas reconnu. Activer cette option force la recherche octet par octet sur tous les fichiers non ouverts, même pour les formats connus (build plus long). S'applique au prochain build.", $shaderCarve) { AppSettings.set("shader_carve", bool: $0) }
+                separator
+                switchRow("FP16 des pixel shaders (expérimental)", "Passe en demi-précision (half) les variables de couleur sûres des pixel shaders en .metal : moins de travail GPU. Les shaders compilés en AIR ne changent pas. Peut causer du banding ; coupe-le et reconstruis si un jeu est abîmé. S'applique au prochain build.", $fp16Relax, names: ["FP16", "half"]) { AppSettings.set("shader_fp16_relax", bool: $0) }
+                separator
+                switchRow("Fusion des shaders identiques (expérimental)", "Un shader identique à un autre, au nommage près, reprend exactement le même texte : moins de compilations Metal en double. S'applique au prochain build.", $structDedup) { AppSettings.set("shader_struct_dedup", bool: $0) }
+                separator
+                switchRow("Shaders OpenGL gardés d'une session à l'autre (expérimental)", "Les shaders OpenGL qu'un jeu compile en jouant sont gardés, puis traduits au lancement suivant : ce qui manquait à l'écran apparaît dès la session d'après. S'applique au prochain lancement du jeu.", $glCapture) { AppSettings.set("shader_gl_capture", bool: $0) }
+            }
         }
     }
 
@@ -748,8 +760,8 @@ struct SettingsHome: View {
         .padding(16)
     }
 
-    private func switchRow(_ title: LocalizedStringKey, _ caption: LocalizedStringKey, _ value: Binding<Bool>, line: Int = #line, _ onChange: @escaping (Bool) -> Void) -> some View {
-        found(title, caption) {
+    private func switchRow(_ title: LocalizedStringKey, _ caption: LocalizedStringKey, _ value: Binding<Bool>, names: [String] = [], line: Int = #line, _ onChange: @escaping (Bool) -> Void) -> some View {
+        found(title, caption, names: names) {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Text(title).font(Theme.body(15, .medium)).foregroundStyle(Theme.text).accessibilityHidden(true)
@@ -795,6 +807,19 @@ struct SettingsHome: View {
         return AnyView(EmptyView())
     }
 
+    private func foundText<V: View>(_ texts: [String], @ViewBuilder _ content: () -> V) -> AnyView {
+        if !searching {
+            return AnyView(content())
+        } else if SettingsSearchLogic.matches(words: queryWords, texts: texts) {
+            return AnyView(VStack(spacing: 0) {
+                content()
+                Hairline()
+            }
+            .preference(key: SettingsMatchCount.self, value: 1))
+        }
+        return AnyView(EmptyView())
+    }
+
     /// A page or a card found by the search: one row that opens it.
     private func place(_ title: LocalizedStringKey, _ value: LocalizedStringKey? = nil, _ symbol: String, names: [String] = [], _ open: @escaping () -> Void) -> some View {
         found(title, value, names: names) {
@@ -820,20 +845,23 @@ struct SettingsHome: View {
                     place("Adressage étendu", nil, "gauge.with.dots.needle.67percent") { page = "cles" }
                     place("Stockage", "Optimiser le stockage", "internaldrive") { page = "stockage" }
                 }
+                preferenceRows
                 buildRows
                 sourceRows
                 diagnosticRows
                 place("Jeux compatibles", "liste & fiches", "checkmark.seal") { showCompatible = true }
                 Group {
-                    place("Sauvegardes", "snapshots · Exports", "clock.arrow.circlepath") { openAdvanced("sauvegardes") }
+                    place("Sauvegardes", "snapshots · Exports", "clock.arrow.circlepath", names: ["saves", "JKSV", "存档", "备份"]) { openAdvanced("sauvegardes") }
                     place("Export IPA", "signature par défaut", "shippingbox") { openAdvanced("export") }
                     place("Accessibilité", nil, "accessibility") { openAdvanced("accessibilite") }
-                    place("Profils en ligne", nil, "arrow.down.circle") { openAdvanced("profils") }
+                    place("Profils en ligne", nil, "arrow.down.circle", names: ["GitHub", "token", "令牌", "PAT", "profiles"]) { openAdvanced("profils") }
                     place("Packs de profils", "hors ligne · signés", "shippingbox") { openAdvanced("packs") }
                     place("Moteur", "mise à jour sans IPA", "cpu") { openAdvanced("moteur") }
                     place("Accélérateurs", "ce que le moteur lit", "bolt") { openAdvanced("accel") }
                     place("Signature", nil, "signature") { openAdvanced("signature") }
-                    place("Dossier Games", "dépôt direct", "folder") { openAdvanced("games") }
+                    place("Dossier Games", "dépôt direct", "folder", names: ["Games", "游戏目录"]) { openAdvanced("games") }
+                    place("Console, Miis & dossiers", "DM_SYSTEM_DIR · Album · SD", "folder.badge.gearshape", names: ["Mii", "sysdata", "SD", "Album"]) { openAdvanced("console") }
+                    place("Sync iCloud Drive & Prewarm", "DMSYNC1 · prewarm-filtered-v2", "icloud", names: ["iCloud", "DMSYNC1", "prewarm", "云存档"]) { openAdvanced("icloud") }
                     place("Diagnostic", "Copier le diagnostic", "stethoscope") { openAdvanced("diagnostic") }
                 }
             }
@@ -852,29 +880,30 @@ struct SettingsHome: View {
 
     private var sourcesCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(title: "Sources")
+            SectionLabel(title: Text(verbatim: ConsoleStrings.sourcesAndSync))
             GroupCard { sourceRows }
         }
     }
 
     @ViewBuilder private var sourceRows: some View {
-        ForEach(sources.sources) { s in
-            if !searching { Button { page = "sources" } label: {
-                ListRow(title: Text(verbatim: s.kind == .lan ? String(localized: "Réseau local") : s.kind == .sftp ? String(localized: "NAS (SFTP)") : s.location),
-                        value: Text(verbatim: s.count == 1 ? String(localized: "\(s.name) · 1 jeu") : String(localized: "\(s.name) · \(s.count) jeux")),
-                        symbol: s.kind == .lan ? "network" : s.kind == .sftp ? "externaldrive.connected.to.line.below" : "icloud")
-            }.buttonStyle(.plain)
-            Hairline() }
-        }
-        if !UIPrefs.hidden.isEmpty {
-            found("Masqués de la bibliothèque") { Button { confirmShow = true } label: { ListRow(title: "Masqués de la bibliothèque", value: "\(UIPrefs.hidden.count) · les remontrer", symbol: "eye.slash") }.buttonStyle(.plain) }
-            separator
-        }
-        found("Ajouter une source", "iCloud, NAS (SFTP), dossier") {
+        let sourceSummary: String = {
+            guard !sources.sources.isEmpty else { return String(localized: "iCloud, NAS (SFTP), dossier") }
+            let names = sources.sources.prefix(2).map(\.name).joined(separator: ", ")
+            return sources.sources.count > 2 ? "\(sources.sources.count) · \(names)…" : "\(sources.sources.count) · \(names)"
+        }()
+        found("Ajouter une source", "iCloud, NAS (SFTP), dossier", names: [ConsoleStrings.sourceManager, "来源", "NAS", "SFTP", "iCloud"] + sources.sources.map(\.name)) {
             Button { page = "sources" } label: {
-                ListRow(title: "Ajouter une source", value: sources.sources.isEmpty ? "iCloud, NAS (SFTP), dossier" : nil, symbol: "plus")
+                ListRow(
+                    title: Text(verbatim: ConsoleStrings.sourceManager),
+                    value: Text(verbatim: sourceSummary),
+                    symbol: sources.sources.isEmpty ? "plus" : "externaldrive.connected.to.line.below"
+                )
             }.buttonStyle(.plain)
                 .consoleTarget("set.sources", layer: .settings) { page = "sources" }
+        }
+        if !UIPrefs.hidden.isEmpty {
+            separator
+            found("Masqués de la bibliothèque") { Button { confirmShow = true } label: { ListRow(title: "Masqués de la bibliothèque", value: "\(UIPrefs.hidden.count) · les remontrer", symbol: "eye.slash") }.buttonStyle(.plain) }
         }
         // shown while a source is chosen even when none is usable now: its « (indisponible) » line is reachable and « Désactivé » can be picked
         if !UploadStore.shared.targets.isEmpty || !autoSaveSourceId.isEmpty {
@@ -957,62 +986,66 @@ struct SettingsHome: View {
 
     private var diagnostics: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(title: "Diagnostics")
+            SectionLabel(title: Text(verbatim: ConsoleStrings.moreTools))
             GroupCard { diagnosticRows }
         }
     }
 
     @ViewBuilder private var diagnosticRows: some View {
-        found("Langue", "La langue de l'app ; « Système » suit celle de l'\(DeviceCompat.deviceWord).") { AppLanguageRow() }
-        separator
-        found("Cet \(DeviceCompat.deviceWord)", "clés, certificat, mémoire") {
-            Button { page = "cles" } label: { ListRow(title: "Cet \(DeviceCompat.deviceWord)", value: "clés, certificat, mémoire", symbol: DeviceCompat.deviceSymbol) }.buttonStyle(.plain)
+        found("Avancé", "stockage, signature, preuves", names: [ConsoleStrings.moreTools, ConsoleStrings.toolsHint, "高级", "工具"]) {
+            Button { showAdvanced = true } label: {
+                ListRow(
+                    title: Text(verbatim: ConsoleStrings.moreTools),
+                    symbol: "slider.horizontal.3",
+                    caption: Text(verbatim: ConsoleStrings.toolsHint)
+                )
+            }.buttonStyle(.plain)
+                .consoleTarget("set.tools", layer: .settings) { showAdvanced = true }
         }
-        separator
-        found("Logs") {
-            Button { showLog = true } label: { ListRow(title: "Logs", value: chain.lines.isEmpty ? nil : (chain.lines.count == 1 ? String(localized: "1 ligne") : String(localized: "\(chain.lines.count) lignes")), symbol: "doc.text") }.buttonStyle(.plain)
-                .consoleTarget("set.log", layer: .settings) { showLog = true }
+        if !searching {
+            separator
+            SettingsFoldButton(
+                title: ConsoleStrings.logTools,
+                hint: ConsoleStrings.logToolsHint,
+                symbol: "doc.text.magnifyingglass",
+                target: "set.log",
+                expanded: $logsOpen
+            )
         }
-        separator
-        found("Partager les logs") {
-            Button { shareLogs() } label: { ListRow(title: "Partager les logs", symbol: "square.and.arrow.up") }.buttonStyle(.plain)
-            if let logsMessage {
-                Text(logsMessage).font(Theme.body(12)).foregroundStyle(Theme.warn)
-                    .padding(.horizontal, 16).padding(.bottom, 10)
+        if logsOpen || searching {
+            separator
+            found("Logs", names: ["日志", "log"]) {
+                Button { showLog = true } label: { ListRow(title: "Logs", value: chain.lines.isEmpty ? nil : (chain.lines.count == 1 ? String(localized: "1 ligne") : String(localized: "\(chain.lines.count) lignes")), symbol: "doc.text") }.buttonStyle(.plain)
+                    .consoleTarget("set.log.view", layer: .settings) { showLog = true }
+            }
+            separator
+            found("Partager les logs") {
+                Button { shareLogs() } label: { ListRow(title: "Partager les logs", symbol: "square.and.arrow.up") }.buttonStyle(.plain)
+                if let logsMessage {
+                    Text(logsMessage).font(Theme.body(12)).foregroundStyle(Theme.warn)
+                        .padding(.horizontal, 16).padding(.bottom, 10)
+                }
+            }
+            separator
+            found("Envoyer les logs") {
+                Button { sendAirReport() } label: {
+                    ListRow(title: "Envoyer les logs",
+                            value: buildingAirReport ? "…" : nil,
+                            symbol: "envelope",
+                            caption: "Un problème ? Envoie tes logs pour aider à améliorer l'app (sans données privées).")
+                }.buttonStyle(.plain).disabled(buildingAirReport).accessibilityIdentifier("settings-air-report")
+            }
+            separator
+            found("Pourquoi ?", "moteur choisi, lancements, fins de partie") {
+                Button { page = "pourquoi" } label: { ListRow(title: "Pourquoi ?", value: "moteur choisi, lancements, fins de partie", symbol: "questionmark.bubble") }.buttonStyle(.plain)
+                    .consoleTarget("set.why", layer: .settings) { page = "pourquoi" }
+            }
+            separator
+            found("Labo moteur", "fonctions exportées, réglages en jeu") {
+                Button { page = "labo" } label: { ListRow(title: "Labo moteur", value: "fonctions exportées, réglages en jeu", symbol: "cpu") }.buttonStyle(.plain)
+                    .consoleTarget("set.lab", layer: .settings) { page = "labo" }
             }
         }
-        separator
-        found("Envoyer les logs") {
-            Button { sendAirReport() } label: {
-                ListRow(title: "Envoyer les logs",
-                        value: buildingAirReport ? "…" : nil,
-                        symbol: "envelope",
-                        caption: "Un problème ? Envoie tes logs pour aider à améliorer l'app (sans données privées).")
-            }.buttonStyle(.plain).disabled(buildingAirReport).accessibilityIdentifier("settings-air-report")
-        }
-        separator
-        found("Avancé", "stockage, signature, preuves") {
-            Button { showAdvanced = true } label: { ListRow(title: "Avancé", value: "stockage, signature, preuves", symbol: "slider.horizontal.3") }.buttonStyle(.plain)
-        }
-        separator
-        found("Pourquoi ?", "moteur choisi, lancements, fins de partie") {
-            Button { page = "pourquoi" } label: { ListRow(title: "Pourquoi ?", value: "moteur choisi, lancements, fins de partie", symbol: "questionmark.bubble") }.buttonStyle(.plain)
-                .consoleTarget("set.why", layer: .settings) { page = "pourquoi" }
-        }
-        separator
-        found("Labo moteur", "fonctions exportées, réglages en jeu") {
-            Button { page = "labo" } label: { ListRow(title: "Labo moteur", value: "fonctions exportées, réglages en jeu", symbol: "cpu") }.buttonStyle(.plain)
-                .consoleTarget("set.lab", layer: .settings) { page = "labo" }
-        }
-        separator
-        found("Diagnostics cachés") { ListRow(title: "Diagnostics cachés", value: "dossier .diag de l'app", chevron: false) }
-        separator
-        found("Version") { ListRow(title: "Version", value: Self.versionText, chevron: false) }
-    }
-
-    /// « 1.0 (12) »: data, shown as it is.
-    private static var versionText: String {
-        "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))"
     }
 
     // MARK: Actions
@@ -1108,7 +1141,6 @@ struct SettingsHome: View {
         var len = 0
         let st = gameapp_identity_status(&len)
         identity = Int(st)
-        haveInfo = ibuilder_address_space_info(&info) == 0
     }
 
     private func refreshStorage() {

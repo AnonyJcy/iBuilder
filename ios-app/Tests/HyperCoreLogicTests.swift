@@ -1086,6 +1086,12 @@ private func testSettingsSearch() {
             checkEqual(SettingsSearchLogic.matches(words: words, texts: labels), SettingsSearchLogic.matches(query, texts: labels), "cached search terms preserve matching across cards")
         }
     }
+    checkEqual(SettingsToolGroup.containing("profils"), .online, "online profiles anchor maps to .online")
+    checkEqual(SettingsToolGroup.containing("stockage"), .storage, "storage anchor maps to .storage")
+    checkEqual(SettingsToolGroup.containing("certificat"), .signing, "certificate anchor maps to .signing")
+    checkEqual(SettingsToolGroup.containing("accessibilite"), .system, "accessibility anchor maps to .system")
+    checkEqual(SettingsToolGroup.containing("diagnostic"), .technical, "diagnostic anchor maps to .technical")
+    check(SettingsToolGroup.containing("unknown") == nil, "unknown anchor returns nil")
     let card = hyperCoreSourceSlice("Library/GameSettingsCard.swift", from: "func essentialRows(", to: "func sections(")
     if let lang = card.range(of: "\"Langue du jeu\""), let auto = card.range(of: "\"Mode Auto\"") {
         check(lang.lowerBound < auto.lowerBound, "« Langue du jeu » comes before « Mode Auto »")

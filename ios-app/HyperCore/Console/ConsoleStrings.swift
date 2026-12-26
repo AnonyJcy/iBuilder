@@ -236,6 +236,34 @@ enum ConsoleStrings {
     static var overlayHintTab: String { pick(zh: "切换分区", hant: "切換分區", fr: "Onglet", en: "Tab") }
     static var gameLanguage: String { pick(zh: "游戏语言", hant: "遊戲語言", fr: "Langue du jeu", en: "Game language") }
     static var searchSettings: String { pick(zh: "搜索设置", hant: "搜尋設定", fr: "Rechercher un réglage", en: "Search settings") }
+    static var deviceAndKeys: String { pick(zh: "密钥、证书与设备", hant: "金鑰、憑證與裝置", fr: "Clés, certificat et appareil", en: "Keys, certificate & device") }
+    static var collapseSection: String { pick(zh: "已展开", hant: "已展開", fr: "Déplié", en: "Expanded") }
+    static var expandSection: String { pick(zh: "已收起", hant: "已收合", fr: "Replié", en: "Collapsed") }
+    static var preferences: String { pick(zh: "界面与手柄", hant: "介面與手把", fr: "Interface et manettes", en: "Interface & controllers") }
+    static var morePreferences: String { pick(zh: "更多界面与行为", hant: "更多介面與行為", fr: "Plus d'options d'interface", en: "More interface options") }
+    static var preferencesHint: String { pick(zh: "语言、震动、游戏内显示与退出方式", hant: "語言、震動、遊戲內顯示與離開方式", fr: "Langue, vibrations, HUD et sortie du jeu", en: "Language, haptics, HUD and quitting games") }
+    static var shaderSettings: String { pick(zh: "着色器与缓存", hant: "著色器與快取", fr: "Shaders et cache", en: "Shaders & cache") }
+    static var shaderSettingsHint: String { pick(zh: "AIR 编译、后台准备与缓存策略", hant: "AIR 編譯、背景準備與快取策略", fr: "Compilateur AIR, préparation et gestion du cache", en: "AIR compiler, background prep and cache policy") }
+    static var advancedBuild: String { pick(zh: "高级构建选项", hant: "進階建置選項", fr: "Options avancées du build", en: "Advanced build options") }
+    static var buildHint: String { pick(zh: "温控、镜像源、推荐设置与实验功能", hant: "溫控、鏡像來源、建議設定與實驗功能", fr: "Thermique, miroir, recommandations et essais", en: "Thermal controls, mirror, recommendations and experiments") }
+    static var experimentsEnabled: String { pick(zh: "实验功能已开启", hant: "實驗功能已開啟", fr: "Options expérimentales actives", en: "Experimental options enabled") }
+    static var sourcesAndSync: String { pick(zh: "来源与同步", hant: "來源與同步", fr: "Sources et synchronisation", en: "Sources & sync") }
+    static var sourceManager: String { pick(zh: "管理游戏来源", hant: "管理遊戲來源", fr: "Gérer les sources", en: "Manage game sources") }
+    static var logTools: String { pick(zh: "日志与诊断", hant: "記錄與診斷", fr: "Journaux et diagnostic", en: "Logs & diagnostics") }
+    static var logToolsHint: String { pick(zh: "查看、分享、发送日志与引擎实验室", hant: "檢視、分享、傳送記錄與引擎實驗室", fr: "Consulter, partager les journaux et labo moteur", en: "View, share, send logs and engine lab") }
+    static var moreTools: String { pick(zh: "高级工具", hant: "進階工具", fr: "Outils avancés", en: "Advanced tools") }
+    static var toolsHint: String { pick(zh: "存档、引擎、签名与系统文件", hant: "存檔、引擎、簽署與系統檔案", fr: "Sauvegardes, moteur, signature et fichiers système", en: "Saves, engine, signing and system files") }
+    static var onlineTools: String { pick(zh: "在线配置与引擎", hant: "線上設定與引擎", fr: "Profils et moteur", en: "Profiles & engine") }
+    static var onlineHint: String { pick(zh: "GitHub 令牌、配置包与引擎更新", hant: "GitHub 權杖、設定套件與引擎更新", fr: "Jeton GitHub, packs de profils et mises à jour du moteur", en: "GitHub token, profile packs and engine updates") }
+    static var storageTools: String { pick(zh: "存储与存档", hant: "儲存空間與存檔", fr: "Stockage et sauvegardes", en: "Storage & saves") }
+    static var storageHint: String { pick(zh: "空间优化、备份、恢复与导出", hant: "空間最佳化、備份、回復與匯出", fr: "Optimisation, copies, restauration et export", en: "Cleanup, backups, restore and export") }
+    static var signingTools: String { pick(zh: "签名与导出", hant: "簽署與匯出", fr: "Signature et export", en: "Signing & export") }
+    static var signingHint: String { pick(zh: "证书导入、权限与 IPA 签名", hant: "憑證匯入、權限與 IPA 簽署", fr: "Certificats, droits et signature IPA", en: "Certificates, entitlements and IPA signing") }
+    static var systemTools: String { pick(zh: "系统文件与同步", hant: "系統檔案與同步", fr: "Fichiers système et synchronisation", en: "System files & sync") }
+    static var systemHint: String { pick(zh: "游戏目录、Mii、系统数据与 iCloud", hant: "遊戲目錄、Mii、系統資料與 iCloud", fr: "Games, Mii, données système et iCloud", en: "Games folder, Mii, system data and iCloud") }
+    static var technicalTools: String { pick(zh: "技术信息与诊断", hant: "技術資訊與診斷", fr: "Informations techniques et diagnostic", en: "Technical details & diagnostics") }
+    static var technicalHint: String { pick(zh: "设备信息、MetalFX、验证与原始日志", hant: "裝置資訊、MetalFX、驗證與原始記錄", fr: "Appareil, MetalFX, vérifications et journaux bruts", en: "Device details, MetalFX, validation and raw logs") }
+    static var appAndCore: String { pick(zh: "应用与内核", hant: "應用與核心", fr: "Application et noyau", en: "App & core") }
     static var essentialsTitle: String { pick(zh: "核心设置", hant: "核心設定", fr: "Essentiel", en: "Essentials") }
     static var essentialsNote: String { pick(zh: "游戏语言、画面比例、分辨率与帧率", hant: "遊戲語言、畫面比例、解析度與影格率", fr: "Langue, écran, résolution et cadence", en: "Language, display, resolution, and frame rate") }
     static var githubTokenTitle: String { pick(zh: "GitHub 只读令牌（可选）", hant: "GitHub 唯讀權杖（選填）", fr: "Jeton GitHub en lecture seule (optionnel)", en: "GitHub read-only token (optional)") }
