@@ -201,31 +201,23 @@ final class Shelf: ObservableObject {
     /// a build was running at the last `items(...)`: the framework in Documents is being made, its stamp says nothing of the game listed as active
     private var buildSeen = false
     private var lastDiskInputs: (key: String, games: [GameEntry], imports: [ImportEntry], externals: [ExternalGame])?
-    nonisolated(unsafe) private var lifecycleObservers: [NSObjectProtocol] = []
+    private var metadataVisible = true
     private var cachedItemsKey: ItemsCacheKey?
     private var cachedItems: [ShelfItem] = []
 
-    init() {
-        let nc = NotificationCenter.default
-        lifecycleObservers.append(nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.diskPollTask?.cancel()
-                self?.diskPollTask = nil
-            }
-        })
-        lifecycleObservers.append(nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.diskPollInterval = Self.minDiskPollSeconds
-                if self.playing == nil, let inputs = self.lastDiskInputs {
-                    self.scheduleDiskRefresh(key: inputs.key, games: inputs.games, imports: inputs.imports, externals: inputs.externals)
-                }
-            }
-        })
-    }
-
-    deinit {
-        lifecycleObservers.forEach { NotificationCenter.default.removeObserver($0) }
+    /// Only the library, build page and game detail use disk-backed shelf metadata. Keep the
+    /// last snapshot while hidden, but do not let a redraw of a retained tab restart polling.
+    func setMetadataVisible(_ visible: Bool) {
+        guard metadataVisible != visible else { return }
+        metadataVisible = visible
+        diskPollTask?.cancel()
+        diskPollTask = nil
+        guard visible, let inputs = lastDiskInputs else { return }
+        if diskKey != inputs.key || Date().timeIntervalSince(diskRefreshedAt) >= Self.minDiskPollSeconds {
+            scheduleDiskRefresh(key: inputs.key, games: inputs.games, imports: inputs.imports, externals: inputs.externals)
+        } else if !diskRefreshInFlight {
+            scheduleNextDiskPoll()
+        }
     }
     /// Dynamic ambient glow hue matching the currently focused game in Library Cover Flow. Kept in `FocusGlow`, NOT published here: it changes
     /// for every cover slid past the centre, and a change of the shelf re-renders every view observing it (the whole Library recomputed its items).
@@ -422,7 +414,9 @@ final class Shelf: ObservableObject {
             diskPollInterval = Self.minDiskPollSeconds
         }
         lastDiskInputs = (key, games, imports, externals)
-        guard !diskRefreshInFlight else { return }
+        guard metadataVisible, playing == nil, !diskRefreshInFlight else { return }
+        diskPollTask?.cancel()
+        diskPollTask = nil
         diskRefreshInFlight = true
         let gameSpecs = games.map { ($0.id, $0.built, $0.inSlot, $0.flags) }
         let importSpecs = imports.map { ($0.id, $0.titleId, $0.meta, $0.size) }
@@ -512,12 +506,13 @@ final class Shelf: ObservableObject {
     private func scheduleNextDiskPoll() {
         diskPollTask?.cancel()
         diskPollTask = nil
-        guard playing == nil, UIApplication.shared.applicationState != .background else { return }
-        let waitNs = UInt64(diskPollInterval * 1_000_000_000)
+        guard metadataVisible, playing == nil else { return }
+        let remaining = max(0, diskPollInterval - max(0, Date().timeIntervalSince(diskRefreshedAt)))
+        let waitNs = UInt64(remaining * 1_000_000_000)
         diskPollTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: waitNs)
             guard !Task.isCancelled, let self else { return }
-            guard self.playing == nil, UIApplication.shared.applicationState != .background,
+            guard self.metadataVisible, self.playing == nil,
                   let inputs = self.lastDiskInputs else { return }
             self.scheduleDiskRefresh(key: inputs.key, games: inputs.games, imports: inputs.imports, externals: inputs.externals)
         }
@@ -530,7 +525,7 @@ final class Shelf: ObservableObject {
         let externalsKey = library.externals.map { "\($0.id)|\($0.size)|\($0.titleId ?? "")" }
         let dKey = "\(gamesKey.joined(separator: ";"))#\(importsKey.joined(separator: ";"))#\(externalsKey.joined(separator: ";"))#\(chain.buildRunning)#\(prefsVersion)"
         buildSeen = chain.buildRunning
-        if diskSnapshot == nil || diskKey != dKey || Date().timeIntervalSince(diskRefreshedAt) > diskPollInterval {
+        if diskSnapshot == nil || diskKey != dKey || lastDiskInputs?.key != dKey || Date().timeIntervalSince(diskRefreshedAt) > diskPollInterval {
             scheduleDiskRefresh(key: dKey, games: library.games, imports: library.imports, externals: library.externals)
         }
         let cacheKey = ItemsCacheKey(

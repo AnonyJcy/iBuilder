@@ -249,7 +249,8 @@ struct ControllersPanelView: View {
 // MARK: - Live Controller Button Test (inspired by S2Arm ButtonTestView)
 
 struct ControllerButtonTestView: View {
-    let snapshot: ConsolePadSnapshot?
+    @ObservedObject var feed: ConsoleButtonTestFeed
+    private var snapshot: ConsolePadSnapshot? { feed.snapshot }
     let onClose: () -> Void
 
     private func isOn(_ el: ConsolePadElement) -> Bool {

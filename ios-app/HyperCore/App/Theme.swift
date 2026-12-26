@@ -495,78 +495,161 @@ private struct InfoHintSheet: View {
     }
 }
 
-/// Decoded covers, ready to draw: `UIImage(data:)` in a view's body decoded the JPEG on the main thread at every render (a scrolling grid
-/// redecoded every cover it showed). One decode per cover, downscaled to what a cover is shown at, decoded before it is drawn
-/// (`preparingForDisplay`), kept in a bounded `NSCache`, emptied when a game starts (the game runs in this process).
+/// Cover views share their ImageIO work. Only the two active jobs have worker tasks; leaving the
+/// viewport removes a queued job when its last consumer goes away. GameScreen flushes this at boot.
 enum CoverImageCache {
-    private static let cache: NSCache<NSString, UIImage> = {
-        let c = NSCache<NSString, UIImage>()
-        // Decoded 1024 px covers are ~4 MB each; 192 MB comfortably caches a full library while flushed before game boot.
-        c.totalCostLimit = 192 << 20
-        c.countLimit = 300
-        return c
-    }()
-    private static let thumbCache: NSCache<NSString, UIImage> = {
-        let c = NSCache<NSString, UIImage>()
-        c.countLimit = 200
-        return c
-    }()
-    /// Maximum decoded pixel dimension: matches 1024px+ source art and up to 420 pt covers on 3x Retina displays (1260 px).
     static let maxPixels = 1280
-    /// Tiny blurred-backdrop thumbnail size (matches S2Arm's 48 px `Artwork.thumbnail`).
-    static let thumbPixels = 48
 
-    /// A key for the bytes, without hashing all of them at every render: the size and samples spread over the whole buffer (two covers of the
-    /// same size differ well before 256 samples).
-    static func key(_ data: Data) -> String {
-        var h: UInt64 = 0xcbf29ce484222325
-        let n = data.count
-        let samples = min(n, 256)
-        data.withUnsafeBytes { raw in
-            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
-            for i in 0..<samples {
-                let idx = samples == n ? i : (i * (n - 1)) / max(1, samples - 1)
-                h = (h ^ UInt64(base[idx])) &* 0x100000001b3
+    /// The sample is a hash bucket, not identity. Two edits of an equal-sized icon can differ
+    /// only between sample points; compare the bytes as well (Data shares storage across views).
+    final class Key: NSObject, @unchecked Sendable {
+        let data: Data
+        let pixels: Int
+        private let bucket: Int
+
+        init(_ data: Data, pixels: Int = CoverImageCache.maxPixels) {
+            self.data = data
+            self.pixels = pixels
+            var h = data.count ^ pixels
+            data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+                let samples = min(raw.count, 64)
+                for i in 0..<samples {
+                    h = (h &* 16777619) ^ Int(raw[i * (raw.count - 1) / max(1, samples - 1)])
+                }
+            }
+            bucket = h
+        }
+
+        override var hash: Int { bucket }
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let other = object as? Key else { return false }
+            return bucket == other.bucket && pixels == other.pixels && data == other.data
+        }
+    }
+
+    final class Entry: @unchecked Sendable {
+        let key: Key
+        let image: UIImage
+        let backdrop: UIImage?
+
+        init(key: Key, image: UIImage) {
+            self.key = key
+            self.image = image
+            // The deck and its blurred backdrop share one source decode, even during a fling.
+            backdrop = key.pixels == CoverImageCache.maxPixels ? Self.downsample(image) : nil
+        }
+
+        // Draw from the ready pixels; UIImage's thumbnail API can need the original encoded source.
+        private static func downsample(_ image: UIImage) -> UIImage? {
+            guard let source = image.cgImage else { return nil }
+            let scale = min(1.0, 48.0 / Double(max(source.width, source.height)))
+            let w = max(1, Int(Double(source.width) * scale))
+            let h = max(1, Int(Double(source.height) * scale))
+            guard let bitmap = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            bitmap.interpolationQuality = .medium
+            bitmap.draw(source, in: CGRect(x: 0, y: 0, width: w, height: h))
+            guard let thumbnail = bitmap.makeImage() else { return nil }
+            return UIImage(cgImage: thumbnail)
+        }
+
+        var cost: Int {
+            func bytes(_ image: UIImage?) -> Int {
+                guard let cg = image?.cgImage else { return 0 }
+                return cg.bytesPerRow * cg.height
+            }
+            return key.data.count + bytes(image) + bytes(backdrop)
+        }
+    }
+
+    @MainActor private static let cache: NSCache<Key, Entry> = {
+        let c = NSCache<Key, Entry>()
+        c.totalCostLimit = ProcessInfo.processInfo.physicalMemory <= (8 << 30) ? 96 << 20 : 144 << 20
+        c.countLimit = 160
+        return c
+    }()
+
+    @MainActor private final class Job {
+        let key: Key
+        var priority: Int
+        var waiters: [UUID: CheckedContinuation<Entry?, Never>] = [:]
+        init(key: Key, priority: Int) { self.key = key; self.priority = priority }
+    }
+
+    @MainActor private static var jobs: [Key: Job] = [:]
+    @MainActor private static var pending: [Job] = []
+    @MainActor private static var running = 0
+
+    @MainActor static func cached(_ key: Key) -> Entry? { cache.object(forKey: key) }
+
+    /// The selected artwork jumps ahead of visible rows; padded deck slots are speculative.
+    @MainActor static func load(_ key: Key, priority: Int = 1) async -> Entry? {
+        guard !Task.isCancelled else { return nil }
+        if let hit = cached(key) { return hit }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled { continuation.resume(returning: nil); return }
+                if let job = jobs[key] {
+                    job.priority = max(job.priority, priority)
+                    job.waiters[id] = continuation
+                } else {
+                    let job = Job(key: key, priority: priority)
+                    job.waiters[id] = continuation
+                    jobs[key] = job
+                    pending.append(job)
+                    startNext()
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in
+                guard let job = jobs[key], let waiter = job.waiters.removeValue(forKey: id) else { return }
+                waiter.resume(returning: nil)
+                // Keep a running decode joinable if the user reverses direction before it finishes.
+                if job.waiters.isEmpty, let index = pending.firstIndex(where: { $0 === job }) {
+                    pending.remove(at: index)
+                    jobs[key] = nil
+                }
             }
         }
-        return "\(n)-\(String(h, radix: 16))"
     }
 
-    static func image(for data: Data) -> UIImage? {
-        let k = key(data)
-        return cached(key: k) ?? decodeAndStore(data, key: k)
+    @MainActor private static func startNext() {
+        guard running < 2, !pending.isEmpty else { return }
+        let index = pending.firstIndex { $0.priority == 2 } ?? pending.firstIndex { $0.priority == 1 } ?? 0
+        let job = pending.remove(at: index)
+        let key = job.key
+        running += 1
+        Task.detached(priority: job.priority == 0 ? .utility : .userInitiated) {
+            let result: Entry? = autoreleasepool {
+                decode(key.data, maxPixels: key.pixels).map { Entry(key: key, image: $0) }
+            }
+            await MainActor.run {
+                running -= 1
+                // A game may have started, or a new job may own this same key after a flush.
+                if jobs[key] === job {
+                    jobs[key] = nil
+                    if let result, !job.waiters.isEmpty { cache.setObject(result, forKey: key, cost: result.cost) }
+                    for waiter in job.waiters.values { waiter.resume(returning: result) }
+                }
+                startNext()
+            }
+        }
     }
 
-    /// The decoded cover if it is in the cache, else nil: never decodes (what a view may call while it is being drawn).
-    static func cached(key: String) -> UIImage? { cache.object(forKey: key as NSString) }
-
-    /// The 48 px backdrop thumbnail if already cached.
-    static func cachedThumbnail(key: String) -> UIImage? { thumbCache.object(forKey: key as NSString) }
-
-    /// Decodes and caches a 48 px thumbnail off the main thread for blurred Cover Flow backdrops.
-    nonisolated static func thumbnail(for data: Data, key: String) -> UIImage? {
-        if let hit = thumbCache.object(forKey: key as NSString) { return hit }
-        guard let decoded = decode(data, maxPixels: thumbPixels) else { return nil }
-        thumbCache.setObject(decoded, forKey: key as NSString)
-        return decoded
-    }
-
-    /// Decodes and keeps the cover. ImageIO and `NSCache` are thread-safe: called off the main thread by `CoverView`.
-    nonisolated static func decodeAndStore(_ data: Data, key: String) -> UIImage? {
-        guard let decoded = decode(data, maxPixels: maxPixels) else { return nil }
-        let cost = Int(decoded.size.width * decoded.size.height * decoded.scale * decoded.scale * 4)
-        cache.setObject(decoded, forKey: key as NSString, cost: cost)
-        return decoded
-    }
-
-    static func removeAll() {
+    @MainActor static func removeAll() {
+        for job in jobs.values {
+            for waiter in job.waiters.values { waiter.resume(returning: nil) }
+            job.waiters.removeAll()
+        }
+        jobs.removeAll()
+        pending.removeAll()
         cache.removeAllObjects()
-        thumbCache.removeAllObjects()
     }
 
     nonisolated private static func decode(_ data: Data, maxPixels: Int) -> UIImage? {
         let opts: [CFString: Any] = [kCGImageSourceShouldCache: false]
-        guard let src = CGImageSourceCreateWithData(data as CFData, opts as CFDictionary) else { return UIImage(data: data) }
+        guard let src = CGImageSourceCreateWithData(data as CFData, opts as CFDictionary) else { return nil }
         let props = CGImageSourceCopyPropertiesAtIndex(src, 0, opts as CFDictionary) as? [CFString: Any]
         let srcW = (props?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
         let srcH = (props?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
@@ -586,7 +669,7 @@ enum CoverImageCache {
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceThumbnailMaxPixelSize: targetMax,
         ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumb as CFDictionary) else { return UIImage(data: data) }
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumb as CFDictionary) else { return nil }
         let img = UIImage(cgImage: cg)
         return img.preparingForDisplay() ?? img
     }
@@ -600,20 +683,13 @@ struct CoverView: View {
     var desaturateCloud = true
     var radius: CGFloat = 10
     var initialsSize: CGFloat = 26
-    /// the cover decoded off the main thread, for the bytes whose key it carries (a scrolled grid never decodes while it draws)
-    @State private var loaded: (key: String, image: UIImage)?
-
-    private var iconKey: String? { icon.map { CoverImageCache.key($0) } }
-
-    private func image(forKey k: String?) -> UIImage? {
-        guard let k else { return nil }
-        if let l = loaded, l.key == k { return l.image }
-        return CoverImageCache.cached(key: k)
-    }
+    @Environment(\.displayScale) private var displayScale
+    @State private var pixels = 0
+    @State private var loaded: CoverImageCache.Entry?
 
     var body: some View {
-        let k = iconKey
-        let img = image(forKey: k)
+        let k = pixels > 0 ? icon.map { CoverImageCache.Key($0, pixels: pixels) } : nil
+        let img = k.flatMap { key in loaded?.key == key ? loaded?.image : CoverImageCache.cached(key)?.image }
         let shouldDesaturate = cloud && desaturateCloud
         Color.clear
             .background {
@@ -642,11 +718,17 @@ struct CoverView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .onGeometryChange(for: Int.self) { geometry in
+                let side = max(geometry.size.width, geometry.size.height) * displayScale
+                return side <= 0 ? 0 : side <= 256 ? 256 : side <= 640 ? 640 : CoverImageCache.maxPixels
+            } action: { pixels = $0 }
             .task(id: k) {
-                guard let k, let data = icon, image(forKey: k) == nil else { return }
-                let decoded = await Task.detached(priority: .userInitiated) { CoverImageCache.decodeAndStore(data, key: k) }.value
-                if let decoded, !Task.isCancelled { loaded = (k, decoded) }
+                guard !Task.isCancelled, loaded?.key != k else { return }
+                loaded = nil
+                guard let k, let result = await CoverImageCache.load(k), !Task.isCancelled else { return }
+                loaded = result
             }
+            .onDisappear { loaded = nil }
     }
 }
 

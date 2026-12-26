@@ -10,6 +10,8 @@ struct PadShell: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var queue: BuildQueue
     @EnvironmentObject private var shelf: Shelf
+    @State private var visitedSettings = false
+    @State private var visitedBuild = ProcessInfo.processInfo.arguments.contains { $0 == "-runChain" || $0 == "-demoBuild" }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -37,14 +39,24 @@ struct PadShell: View {
                 .modifier(RootPageMotion(active: tab == .library, stacked: true))
                 .allowsHitTesting(tab == .library)
                 .accessibilityHidden(tab != .library)
-            BuildView()
-                .modifier(RootPageMotion(active: tab == .build, stacked: true))
-                .allowsHitTesting(tab == .build)
-                .accessibilityHidden(tab != .build)
-            SettingsHome(isActive: tab == .settings)
-                .modifier(RootPageMotion(active: tab == .settings, stacked: true))
-                .allowsHitTesting(tab == .settings)
-                .accessibilityHidden(tab != .settings)
+            // Do not construct two hidden navigation stacks on launch. After first use, retain
+            // the page so switching back restores navigation, scroll position and open sections.
+            ZStack {
+                if visitedBuild || tab == .build {
+                    BuildView().onAppear { visitedBuild = true }
+                }
+            }
+            .modifier(RootPageMotion(active: tab == .build, stacked: true))
+            .allowsHitTesting(tab == .build)
+            .accessibilityHidden(tab != .build)
+            ZStack {
+                if visitedSettings || tab == .settings {
+                    SettingsHome(isActive: tab == .settings).onAppear { visitedSettings = true }
+                }
+            }
+            .modifier(RootPageMotion(active: tab == .settings, stacked: true))
+            .allowsHitTesting(tab == .settings)
+            .accessibilityHidden(tab != .settings)
         }
     }
 }

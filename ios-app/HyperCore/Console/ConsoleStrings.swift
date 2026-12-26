@@ -23,7 +23,7 @@ enum ConsoleStrings {
         return .en
     }
 
-    private static func pick(zh: String, hant: String? = nil, fr: String, en: String) -> String {
+    static func pick(zh: String, hant: String? = nil, fr: String, en: String) -> String {
         switch currentLang {
         case .zhHans: return zh
         case .zhHant: return hant ?? zh

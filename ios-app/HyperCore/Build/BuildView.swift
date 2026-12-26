@@ -16,6 +16,7 @@ struct BuildView: View {
     @EnvironmentObject private var queue: BuildQueue
     @EnvironmentObject private var shelf: Shelf
     @EnvironmentObject private var consoleFocus: ConsoleFocusCoordinator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var games = GamesFolder.shared
     @ObservedObject private var uploads = UploadStore.shared
     @ObservedObject private var remoteCovers = RemoteCovers.shared
@@ -80,7 +81,7 @@ struct BuildView: View {
             .scrollEdgeEffectStyle(.soft, for: .vertical)
             .onChange(of: consoleFocus.focusedID) { _, id in
                 guard consoleFocus.focusVisible, let id, id.hasPrefix("bld.") else { return }
-                withAnimation(.easeOut(duration: 0.16)) {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
                     if id.hasPrefix("bld.seg.") || id == "bld.add" { proxy.scrollTo("build.top", anchor: .top) }
                     else { proxy.scrollTo(id) }
                 }

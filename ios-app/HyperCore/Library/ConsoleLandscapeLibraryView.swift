@@ -59,6 +59,7 @@ struct ConsoleLandscapeLibraryView: View {
         let _ = shelf.prefsVersion
         let _ = remoteCovers.revision
         let list = filteredItems
+        let ids = list.map(\.id)
         let index = list.firstIndex { $0.id == selectedID } ?? 0
         let cur = list.isEmpty ? nil : list[index]
 
@@ -78,6 +79,7 @@ struct ConsoleLandscapeLibraryView: View {
                     VStack(spacing: 0) {
                         ConsoleCoverFlowDeck(
                             items: list,
+                            itemIDs: ids,
                             selectedID: $selectedID,
                             cover: metrics.coverSize,
                             width: profile.windowSize.width,
@@ -174,7 +176,7 @@ struct ConsoleLandscapeLibraryView: View {
                 wireCoordinatorHooks()
             }
         }
-        .onChange(of: list.map(\.id)) { _, ids in
+        .onChange(of: ids) { _, ids in
             if tab == .library { wireCoordinatorHooks() }
             if selectedID == nil || !ids.contains(selectedID!) {
                 selectedID = ids.first

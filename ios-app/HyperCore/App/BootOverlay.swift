@@ -1,5 +1,16 @@
 import SwiftUI
 
+extension ConsoleStrings {
+    static var bootLoadingGame: String { pick(zh: "正在加载游戏", hant: "正在載入遊戲", fr: "Chargement du jeu", en: "Loading game") }
+    static var bootShaders: String { pick(zh: "正在准备着色器库", hant: "正在準備著色器庫", fr: "Préparation des bibliothèques de shaders", en: "Preparing shader libraries") }
+    static var bootPipelines: String { pick(zh: "正在预热管线", hant: "正在預熱管線", fr: "Préchauffage des pipelines", en: "Warming up pipelines") }
+    static var bootWarmed: String { pick(zh: "本轮管线预热已完成", hant: "本輪管線預熱已完成", fr: "Préchauffage de ce lot terminé", en: "Pipeline warm-up batch complete") }
+    static var bootPrebuild: String { pick(zh: "正在预构建管线", hant: "正在預先建置管線", fr: "Précompilation des pipelines", en: "Prebuilding pipelines") }
+    static var bootFirstFrame: String { pick(zh: "正在等待首帧", hant: "正在等待第一幀", fr: "Attente de la première image", en: "Waiting for the first frame") }
+    static var bootPairs: String { pick(zh: "已处理的着色器组合", hant: "已處理的著色器組合", fr: "Paires de shaders traitées", en: "Shader pairs processed") }
+    static var bootStageNote: String { pick(zh: "进度条只表示这一阶段。首次启动或缓存不完整时可能需要几分钟。", hant: "進度條只表示這個階段。首次啟動或快取不完整時可能需要幾分鐘。", fr: "La barre indique la progression de cette étape uniquement. Le premier lancement ou un cache incomplet peut demander plusieurs minutes.", en: "The bar tracks this stage only. The first launch or an incomplete cache can take several minutes.") }
+}
+
 /// « Préparation du jeu »: what the player sees while the host prepares the game before its first picture
 /// (iBuilderRust `GameAppBootOverlay.cs`, patch 0055).
 ///
@@ -12,7 +23,8 @@ import SwiftUI
 /// `pipeline prepare: N lines (…) in … s`): « X / N pipelines préparés » with a bar. Without such a line (the log has
 /// none yet, or the game has no seed list) there is no bar and no number: the panel never invents a progress.
 /// The line `pipeline prepare: head X of Y lines done` is the first part of the list on its own (its Y is not the
-/// whole list's N): it is not shown as progress.
+/// whole list's N): it is not shown as progress. Some games then prebuild additional shader pairs: a
+/// different unit of work, reported separately by the host, never added to the line count.
 ///
 /// It goes away at the first picture (the host's `[bootprof] ... present #1:` line in `gameapp.guest.log`), or
 /// after 30 minutes.  It takes no touch (a tap still reaches the game view and its controls), except when the run ended WITHOUT booting (`fail`): the spinner is gone, the
@@ -27,8 +39,7 @@ final class BootProgress: ObservableObject {
     /// pipelines prepared so far, of `lines`; both 0 until a `pipeline prepare: X of N lines` line was read
     @Published private(set) var prepared = 0
     @Published private(set) var visible = true
-    /// the guest log has said something about the shader libraries or the pipelines (`shader libraries from source`, `pipeline prepare`): only then is the host known to be preparing them
-    @Published private(set) var sawPreparation = false
+    @Published private(set) var stage = BootStage.starting
     /// why the run ended without a game, in plain French; nil while the boot is under way
     @Published private(set) var failure: String?
 
@@ -41,11 +52,14 @@ final class BootProgress: ObservableObject {
     private var started = Date()
     private var offset: UInt64 = 0
     private let logURL: URL
+    private let gameID: String?
+    private var archiveSample: BootArchiveSample?
 
     /// A scripted run: `-bootOverlayDemo` keeps the panel (and fakes a few counters) so a screenshot can show it without a game.
     private let demo = ProcessInfo.processInfo.arguments.contains("-bootOverlayDemo")
 
-    init(logURL: URL = RunJournal.guestLog) {
+    init(gameID: String? = nil, logURL: URL = RunJournal.guestLog) {
+        self.gameID = gameID
         self.logURL = logURL
         offset = (try? FileManager.default.attributesOfItem(atPath: logURL.path)[.size] as? UInt64) ?? 0
     }
@@ -76,7 +90,8 @@ final class BootProgress: ObservableObject {
         compiled = 0
         lines = 0
         prepared = 0
-        sawPreparation = false
+        stage = .starting
+        archiveSample = nil
         offset = (try? FileManager.default.attributesOfItem(atPath: logURL.path)[.size] as? UInt64) ?? 0
         visible = true
         start()
@@ -88,6 +103,7 @@ final class BootProgress: ObservableObject {
             compiled = min(2400, seconds * 37)
             lines = 5012
             prepared = min(lines, seconds * 41)
+            stage = prepared == lines ? .warmed : .pipelines
             return
         }
         if seconds > 1800 { hide(); return }
@@ -95,15 +111,17 @@ final class BootProgress: ObservableObject {
         scanInFlight = true
         let url = logURL
         let curOffset = offset
+        let launch = started
         Task.detached(priority: .utility) { [weak self] in
             let delta = Self.scanChunk(logURL: url, offset: curOffset)
             await MainActor.run {
                 guard let self else { return }
                 self.scanInFlight = false
-                guard !self.presented, self.failure == nil else { return }
+                guard self.started == launch, !self.presented, self.failure == nil else { return }
                 self.offset = delta.nextOffset
-                if delta.sawPreparation && !self.sawPreparation { self.sawPreparation = true }
+                if let sample = delta.archive { self.archiveSample = sample }
                 if delta.maxCompiled > self.compiled { self.compiled = delta.maxCompiled }
+                if let next = delta.stage, next != self.stage, self.stage.accepts(next) { self.stage = next }
                 if let p = delta.progress {
                     if p.total != self.lines { self.prepared = 0; self.lines = p.total }
                     let nextPrep = max(self.prepared, min(p.done, p.total))
@@ -112,6 +130,7 @@ final class BootProgress: ObservableObject {
                 if delta.firstPresent {
                     self.presented = true
                     self.hide()
+                    if let gameID = self.gameID { BootArchiveSample.record(self.archiveSample, for: gameID) }
                 }
             }
         }
@@ -124,7 +143,8 @@ final class BootProgress: ObservableObject {
 
     private struct ScanDelta: Sendable {
         var nextOffset: UInt64
-        var sawPreparation = false
+        var stage: BootStage?
+        var archive: BootArchiveSample?
         var maxCompiled = 0
         var progress: (done: Int, total: Int)?
         var firstPresent = false
@@ -157,9 +177,6 @@ final class BootProgress: ObservableObject {
             return delta
         }
         let text = String(decoding: chunk, as: UTF8.self)
-        if text.contains("pipeline prepare") || text.contains("shader libraries") {
-            delta.sawPreparation = true
-        }
         if let r = compiledRegex {
             for m in r.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 if let g = Range(m.range(at: 1), in: text), let n = Int(text[g]) {
@@ -167,41 +184,42 @@ final class BootProgress: ObservableObject {
                 }
             }
         }
-        delta.progress = pipelineProgress(in: text)
-        delta.firstPresent = text.contains("present #1:") || text.contains("present #1 ")
+        delta.progress = BootStage.pipelineProgress(in: text)
+        let first = text.range(of: "present #1:") ?? text.range(of: "present #1 ")
+        delta.firstPresent = first != nil
+        if text.contains("archive compile-only:") {
+            delta.archive = BootArchiveSample.parse(first.map { String(text[..<$0.lowerBound]) } ?? text)
+        }
+        delta.stage = BootStage.stageSignal(in: text, progress: delta.progress)
         return delta
     }
 
     nonisolated private static let compiledRegex = try? NSRegularExpression(pattern: #"shader libraries from source: (\d+) compiled"#)
-    nonisolated private static let progressRegex = try? NSRegularExpression(pattern: #"pipeline prepare: (\d+) of (\d+) lines"#)
-    nonisolated private static let finishedRegex = try? NSRegularExpression(pattern: #"pipeline prepare: (\d+) lines \("#)
-
-    /// The last pipeline progress in `text`: `pipeline prepare: X of N lines done after …` gives (X, N), the closing `pipeline prepare: N lines (…) in … s` gives (N, N). `head X of Y lines done` has
-    /// no `pipeline prepare: <digit>` and is not matched. nil when the text has neither.
-    nonisolated static func pipelineProgress(in text: String) -> (done: Int, total: Int)? {
-        var best: (at: Int, done: Int, total: Int)?
-        let whole = NSRange(text.startIndex..., in: text)
-        func int(_ m: NSTextCheckingResult, _ i: Int) -> Int? { Range(m.range(at: i), in: text).flatMap { Int(text[$0]) } }
-        for m in progressRegex?.matches(in: text, range: whole) ?? [] {
-            if let x = int(m, 1), let n = int(m, 2), n > 0, m.range.location >= (best?.at ?? 0) { best = (m.range.location, x, n) }
-        }
-        for m in finishedRegex?.matches(in: text, range: whole) ?? [] {
-            if let n = int(m, 1), n > 0, m.range.location >= (best?.at ?? 0) { best = (m.range.location, n, n) }
-        }
-        return best.map { ($0.done, $0.total) }
-    }
-
     var title: String {
         if failure != nil { return String(localized: "Le jeu n'a pas démarré") }
         return String(localized: "Préparation du jeu  \(seconds / 60):\(String(format: "%02d", seconds % 60))")
     }
 
-    var detail: String {
+    var stageTitle: String? {
+        guard failure == nil else { return nil }
+        switch stage {
+        case .starting: return nil
+        case .loading: return ConsoleStrings.bootLoadingGame
+        case .shaders: return ConsoleStrings.bootShaders
+        case .pipelines: return ConsoleStrings.bootPipelines
+        case .warmed: return ConsoleStrings.bootWarmed
+        case .prebuild(_, _, let finished): return finished ? ConsoleStrings.bootFirstFrame : ConsoleStrings.bootPrebuild
+        case .waiting: return ConsoleStrings.bootFirstFrame
+        }
+    }
+
+    var detail: String? {
         if let failure { return failure }
         // whole sentences, full stop included: the punctuation is the translator's (a Chinese full stop is not a Latin one)
         if compiled == 1 { return String(localized: "1 bibliothèque compilée pour l'instant.") }
         if compiled > 0 { return String(localized: "\(compiled) bibliothèques compilées pour l'instant.") }
-        if sawPreparation || seconds < Self.quietAfter { return String(localized: "démarrage.") }
+        if stage != .starting && stage != .loading { return nil }
+        if seconds < Self.quietAfter { return stage == .starting ? String(localized: "démarrage.") : nil }
         return String(localized: "Le jeu démarre, mais rien n'indique encore une préparation de shaders.")
     }
 
@@ -209,11 +227,25 @@ final class BootProgress: ObservableObject {
     var pipelineFraction: Double? { lines > 0 ? min(1, Double(prepared) / Double(lines)) : nil }
     var pipelineLine: String? { lines > 0 ? String(localized: "\(grouped(prepared)) / \(grouped(lines)) pipelines préparés") : nil }
 
-    /// The first-launch explanation, only once the log has shown the host preparing shaders: before that it would be a guess.
-    var showsNote: Bool { failure == nil && (sawPreparation || compiled > 0 || lines > 0) }
+    var stageBar: (fraction: Double, line: String)? {
+        guard failure == nil, stage != .waiting else { return nil }
+        if case .prebuild(let done, let total, let finished) = stage {
+            guard !finished, let done, total > 0 else { return nil }
+            return (Double(done) / Double(total), "\(ConsoleStrings.bootPairs)  \(grouped(done)) / \(grouped(total))")
+        }
+        guard let fraction = pipelineFraction, let line = pipelineLine else { return nil }
+        return (fraction, line)
+    }
 
-    var note: String {
-        String(localized: "Le jeu prépare ses shaders avant la première image. C'est plus long la première fois, quelques secondes ensuite.")
+    var note: String? {
+        guard failure == nil else { return nil }
+        switch stage {
+        case .pipelines where lines > 0: return ConsoleStrings.bootStageNote
+        case .prebuild(.some, _, false): return ConsoleStrings.bootStageNote
+        case .shaders, .pipelines, .prebuild(nil, _, false):
+            return String(localized: "Le jeu prépare ses shaders avant la première image. C'est plus long la première fois, quelques secondes ensuite.")
+        default: return nil
+        }
     }
 }
 
@@ -224,7 +256,14 @@ struct BootOverlay: View {
     var failure: String?
     /// The card's button leaves the player, by the player's own way out (`PlayerView.onQuit`): closing the cover alone left a flag doctor's test armed and the relaunch marker set.
     let onClose: () -> Void
-    @StateObject private var progress = BootProgress()
+    @StateObject private var progress: BootProgress
+
+    init(onDisplay: Bool, gameID: String?, failure: String?, onClose: @escaping () -> Void) {
+        self.onDisplay = onDisplay
+        self.failure = failure
+        self.onClose = onClose
+        _progress = StateObject(wrappedValue: BootProgress(gameID: gameID))
+    }
 
     var body: some View {
         Group {
@@ -237,14 +276,22 @@ struct BootOverlay: View {
                     }
                     Text(progress.title).font(Theme.display(17, .bold)).foregroundStyle(.white)
                         .monospacedDigit()
-                    Text(progress.detail).font(Theme.body(13)).foregroundStyle(Color.white.opacity(0.85))
-                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    if let f = progress.pipelineFraction, let line = progress.pipelineLine {
+                    if let stage = progress.stageTitle {
+                        Text(verbatim: stage).font(Theme.body(14, .semibold)).foregroundStyle(Theme.accent)
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("boot-overlay-stage")
+                    }
+                    if let detail = progress.detail {
+                        Text(detail).font(Theme.body(13)).foregroundStyle(Color.white.opacity(0.85))
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let (f, line) = progress.stageBar {
                         ProgressView(value: f).progressViewStyle(.linear).tint(.white).padding(.horizontal, 8)
                         Text(verbatim: line).font(Theme.body(13, .semibold)).monospacedDigit().foregroundStyle(Color.white.opacity(0.85))
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
-                    if progress.showsNote {
-                        Text(progress.note).font(Theme.body(13)).foregroundStyle(Color.white.opacity(0.85))
+                    if let note = progress.note {
+                        Text(note).font(Theme.body(13)).foregroundStyle(Color.white.opacity(0.85))
                             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                     if progress.failure != nil {

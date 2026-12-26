@@ -99,7 +99,7 @@ struct PlayerView: View {
                 quitting = true
                 onQuit()
             }.ignoresSafeArea()
-            BootOverlay(onDisplay: screen.onDisplay, failure: failure, onClose: onQuit)   // « Préparation du jeu »: until the host presents its first picture
+            BootOverlay(onDisplay: screen.onDisplay, gameID: gameID, failure: failure, onClose: onQuit)   // « Préparation du jeu »: until the host presents its first picture
             if counterMode == .fps {
                 FpsCounterPill()
             } else if counterMode == .hud {

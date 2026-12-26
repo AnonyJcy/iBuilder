@@ -1080,6 +1080,12 @@ private func testSettingsSearch() {
     check(SettingsSearchLogic.matches("dm_lang", texts: row), "the settings key")
     check(!SettingsSearchLogic.matches("langue auto", texts: row), "a word that is nowhere: not found")
     check(SettingsSearchLogic.matches("memoire etendue", texts: ["Mémoire étendue"]), "accents do not count")
+    for query in ["", "  \t ", "langUE   jeu", "dM_Lang", "auto langue", "预热", "l’image"] {
+        let words = SettingsSearchLogic.words(query)
+        for labels in [row, ["启动预热", "Pré-compilation"], ["L'image"], []] {
+            checkEqual(SettingsSearchLogic.matches(words: words, texts: labels), SettingsSearchLogic.matches(query, texts: labels), "cached search terms preserve matching across cards")
+        }
+    }
     let card = hyperCoreSourceSlice("Library/GameSettingsCard.swift", from: "func essentialRows(", to: "func sections(")
     if let lang = card.range(of: "\"Langue du jeu\""), let auto = card.range(of: "\"Mode Auto\"") {
         check(lang.lowerBound < auto.lowerBound, "« Langue du jeu » comes before « Mode Auto »")
@@ -1382,6 +1388,14 @@ private func testShaderPrepPolicy() {
     checkEqual(emptyGpu.archivedPipelines, 0, "empty dir has 0 archived pipelines")
     check(!emptyGpu.canPrecompile, "empty dir without pso_user/manifest cannot precompile")
     check(!emptyGpu.armed, "empty dir is not armed")
+    check(!emptyGpu.userListReadFailed && !emptyGpu.archiveReadFailed, "missing optional files are not read failures")
+
+    let learned = gpuTmp.appendingPathComponent("pso_user.tsv")
+    let chunkEdge = String(repeating: "#", count: 65534) + "\nR\tfirst\r\nC\tsecond\nS\tignored\nM\tlast"
+    try? Data(chunkEdge.utf8).write(to: learned)
+    let across = GpuArchivePrepLogic.inspect(gameDir: gpuTmp)
+    checkEqual(across.userPipelines, 3, "R and tab straddle the 64 KiB boundary; final row needs no newline")
+    checkEqual(across.userListBytes, Int64(chunkEdge.utf8.count), "learning list byte count is not the archive size")
 
     try? "# pso_user\nR\tabcd\nC\tef01\nM\t2345\nS\tignored\n".write(to: gpuTmp.appendingPathComponent("pso_user.tsv"), atomically: true, encoding: .utf8)
     try? Data(repeating: 0xAA, count: 1024).write(to: gpuTmp.appendingPathComponent("pipelines-abc-applegpu.mtlarchive"))
@@ -1414,6 +1428,35 @@ private func testShaderPrepPolicy() {
     let removed = GpuArchivePrepLogic.clearArchives(gameDir: gpuTmp)
     checkEqual(removed, 4, "clearArchives removes both .mtlarchive and both .hdr files")
     checkEqual(GpuArchivePrepLogic.inspect(gameDir: gpuTmp).archiveFiles, 0, "no archive files left after clearArchives")
+    checkEqual(GpuArchivePrepLogic.countUserPipelines(at: learned), 3, "clearing the archive keeps the learning list")
+    testBootStages()
+}
+
+private func testBootStages() {
+    func signal(_ line: String) -> BootStage? {
+        BootStage.stageSignal(in: line, progress: BootStage.pipelineProgress(in: line))
+    }
+    let completed = "pipeline prepare: 572 lines (551 shaders) in 0.82 s; archive compile-only: 546 indexed, 26 compiled"
+    checkEqual(signal(completed), .warmed, "a completed prepare batch does not signal a first frame")
+    check(BootStage.pipelineProgress(in: "pipeline prepare: head 2 of 7 lines done") == nil, "the head is not the complete batch")
+    check(BootStage.pipelineProgress(in: "pipeline prepare: 11 of 7 lines") == nil, "reject invalid progress")
+    checkEqual(signal(completed + "\npipeline prebuild: 15767 shader pairs of input"), .prebuild(done: nil, total: 15767, finished: false), "a second stage starts without a made-up count")
+    let partial = BootStage.prebuild(done: 1000, total: 15767, finished: false)
+    checkEqual(signal("pipeline prebuild: 1000 of 15767 pairs, 998 built"), partial, "show the processed pairs, not the number built")
+    check(!partial.accepts(.pipelines) && !partial.accepts(.prebuild(done: 10, total: 15767, finished: false)), "late records do not rewind the stage")
+    checkEqual(signal("pipeline prebuild done: 15767 pairs, 14370 bases built"), .prebuild(done: 15767, total: 15767, finished: true), "finished pair batch waits for presentation")
+    checkEqual(signal("pipeline prebuild: no prebuild pairs"), .waiting, "skip an absent pair stage")
+    check(signal("pipeline prebuild: 10 of 0 pairs") == nil, "reject malformed totals")
+    check(BootArchiveSample.parse("archive compile-only: 1 indexed, 3 compiled") == nil, "unrelated counts are not launch telemetry")
+    let sample = BootArchiveSample.parse(completed)
+    checkEqual(sample, BootArchiveSample(indexed: 546, compiled: 26), "read only explicit archive counters")
+    let suite = "boot-archive-test-\(UUID().uuidString)"
+    guard let defaults = UserDefaults(suiteName: suite) else { check(false, "isolated defaults"); return }
+    defer { defaults.removePersistentDomain(forName: suite) }
+    BootArchiveSample.record(sample, for: "abc", defaults: defaults)
+    check(BootArchiveSample.last(for: "ABC", defaults: defaults) == sample && BootArchiveSample.last(for: "def", defaults: defaults) == nil, "counters stay with their game")
+    BootArchiveSample.record(nil, for: "abc", defaults: defaults)
+    check(BootArchiveSample.last(for: "abc", defaults: defaults) == nil, "a later launch without counters must not display old data")
 }
 
 // MARK: - SaveArchiveNaming Tests
@@ -7105,6 +7148,7 @@ private func testLaunchGameAndQuitC2() {
         put("00004-9.mtl4a.tmp", Data(repeating: 1, count: 9)); put("prebuilt.tsv", Data("chain\tx\n".utf8))
         let s = GpuArchivePrepLogic.inspect(gameDir: game, currentOS: "")
         checkEqual([s.archivedPipelines, s.archiveFiles, Int(s.archiveBytes)], [420, 3, 1524], "its pipelines, by name or by index, its files and their size")
+        checkEqual(s.uncountedFiles, 1, "a file without an index is not counted as zero pipelines")
         try! Data("old".utf8).write(to: game.appendingPathComponent("pipelines-a.mtlarchive"))
         GpuArchivePrepLogic.armPrecompile(gameDir: game, clearExisting: true)
         checkEqual(GpuArchivePrepLogic.inspect(gameDir: game, currentOS: "").archiveFiles, 3, "an obsolete old archive goes alone")

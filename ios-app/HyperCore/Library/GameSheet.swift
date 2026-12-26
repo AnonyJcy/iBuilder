@@ -35,6 +35,7 @@ struct GameSheet: View {
     @EnvironmentObject private var shelf: Shelf
     @EnvironmentObject private var consoleFocus: ConsoleFocusCoordinator
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var snaps: [Saves.Snapshot] = []
     @State private var sizes: (build: Int64, shaders: Int64) = (0, 0)
     @State private var shareURL: URL?
@@ -315,7 +316,7 @@ struct GameSheet: View {
                             case .files:
                                 AnyView(tiles)
                                 PreFlightCard(item: item)
-                                if let game, isBuilt { ShaderPrepSection(game: game) }
+                                if let game, isBuilt { ShaderPrepSection(game: game, inGameSheet: true) }
                                 AnyView(savesCard(palette: palette))
                                 AnyView(actionsCard)
                                 AnyView(diagnosisCard)
@@ -333,7 +334,7 @@ struct GameSheet: View {
                     guard consoleFocus.focusVisible, let id, id.hasPrefix("gsh.") else { return }
                     if id.hasPrefix("gsh.tab.") { proxy.scrollTo("detail.top", anchor: .top); return }
                     if wide && isRailTarget(id) { return }
-                    withAnimation(.easeOut(duration: 0.16)) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
                         proxy.scrollTo(id.hasPrefix("gsh.preset.") ? "gsh.presets" : id, anchor: .center)
                     }
                 }
@@ -382,7 +383,8 @@ struct GameSheet: View {
                 return true
             }
             let headers = GameOptionGroup.allCases.map { "gsh.option.expand.\($0.rawValue)" }
-            let liveHeaders = headers.filter { id in consoleFocus.buffer.targets(for: .gameSheet).contains { $0.id == id } }
+            let registered = Set(consoleFocus.buffer.targets(for: .gameSheet).map(\.id))
+            let liveHeaders = headers.filter { registered.contains($0) }
             guard !liveHeaders.isEmpty else { return true }
             let idx = liveHeaders.firstIndex(of: key) ?? -1
             let delta = action == .groupPrev ? -1 : 1
@@ -699,7 +701,7 @@ struct GameSheet: View {
                 .scrollIndicators(.hidden)
                 .onChange(of: consoleFocus.focusedID) { _, target in
                     guard let target, target.hasPrefix("gsh.preset.") else { return }
-                    withAnimation(.easeOut(duration: 0.16)) { horizontal.scrollTo(target) }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { horizontal.scrollTo(target) }
                 }
         }
         .id("gsh.presets")

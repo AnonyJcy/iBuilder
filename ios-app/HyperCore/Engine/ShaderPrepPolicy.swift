@@ -132,15 +132,28 @@ enum ShaderPrepPolicy {
 /// Snapshot of a game's local temporary GPU pipeline archive (`MTLBinaryArchive`: `pipelines-*.mtlarchive` / `layer-pipelines-*.mtlarchive`; Metal 4, the default for NVN
 /// games: `pso_archive/*.mtl4a`).
 struct GpuArchiveStatus: Equatable {
+    /// Counts advertised by archive names, key indexes or legacy headers; not unique pipelines or runtime hits.
     var archivedPipelines = 0
     var archiveBytes: Int64 = 0
     var archiveFiles = 0
+    var uncountedFiles = 0
+    var archiveReadFailed = false
     var staleOS = false
     var userPipelines = 0
+    var userListBytes: Int64 = 0
+    var userListReadFailed = false
     var hasSeedManifest = false
     var armed = false
 
     var canPrecompile: Bool { userPipelines > 0 || hasSeedManifest }
+
+    mutating func recordArchive(size: Int64, pipelines: Int) {
+        archiveFiles += 1
+        let bytes = archiveBytes.addingReportingOverflow(size)
+        if bytes.overflow { archiveReadFailed = true } else { archiveBytes = bytes.partialValue }
+        let count = archivedPipelines.addingReportingOverflow(pipelines)
+        if pipelines <= 0 || count.overflow { uncountedFiles += 1 } else { archivedPipelines = count.partialValue }
+    }
 }
 
 /// Inspects a game's temporary GPU binary archive and manages the one-shot full pre-compile arming
@@ -174,19 +187,30 @@ enum GpuArchivePrepLogic {
             || name.hasSuffix(".mtlarchive.fail")
     }
 
-    /// Counts pipeline rows (`R\t`, `C\t`, `M\t`) in `pso_user.tsv`.
-    static func countUserPipelines(at url: URL) -> Int {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return 0 }
-        var count = 0
-        text.enumerateLines { line, _ in
-            guard line.count >= 2 else { return }
-            let first = line.first
-            let second = line[line.index(after: line.startIndex)]
-            if second == "\t" && (first == "R" || first == "C" || first == "M") {
-                count += 1
+    /// Count R/C/M rows (not shaders, comments or unique keys). Keep two bytes of state across chunk boundaries.
+    /// A missing list is normal; an unreadable list is not a measurement of zero.
+    private static func userList(at url: URL) throws -> (rows: Int, bytes: Int64) {
+        guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var rows = 0, bytes: Int64 = 0
+        var atStart = true, expectsTab = false
+        while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+            try Task.checkCancellation()
+            bytes += Int64(chunk.count)
+            for byte in chunk {
+                if expectsTab && byte == 9 { rows += 1 }
+                expectsTab = atStart && (byte == 82 || byte == 67 || byte == 77) // R, C, M
+                atStart = byte == 10 || byte == 13
             }
         }
-        return count
+        return (rows, bytes)
+    }
+
+    static func countUserPipelines(at url: URL) -> Int {
+        (try? userList(at: url).rows) ?? 0
     }
 
     /// Reads the game's archive status from `gameDir` and optional `manifestDirs` (`pso_manifest.tsv[.gz]`).
@@ -198,29 +222,59 @@ enum GpuArchivePrepLogic {
         let fm = FileManager.default
         var status = GpuArchiveStatus()
         status.armed = fm.fileExists(atPath: gameDir.appendingPathComponent(markerFileName).path)
-        status.userPipelines = countUserPipelines(at: gameDir.appendingPathComponent("pso_user.tsv"))
+        let userURL = gameDir.appendingPathComponent("pso_user.tsv")
+        do {
+            let list = try userList(at: userURL)
+            status.userPipelines = list.rows
+            status.userListBytes = list.bytes
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            // A game that has not learned anything yet need not have a list.
+        } catch {
+            status.userListReadFailed = true
+        }
+        guard !Task.isCancelled else { return status }
 
-        let searchDirs = [gameDir] + manifestDirs
-        for dir in searchDirs {
-            if fm.fileExists(atPath: dir.appendingPathComponent("pso_manifest.tsv").path)
-                || fm.fileExists(atPath: dir.appendingPathComponent("pso_manifest.tsv.gz").path) {
-                status.hasSeedManifest = true
-                break
+        status.hasSeedManifest = ([gameDir] + manifestDirs).contains { dir in
+            ["pso_manifest.tsv.gz", "pso_manifest.tsv"].contains { name in
+                let info = try? dir.appendingPathComponent(name).resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                return info?.isRegularFile == true && (info?.fileSize ?? 0) > 0
             }
         }
 
-        let entries = (try? fm.contentsOfDirectory(atPath: gameDir.path)) ?? []
-        for name in entries where isArchivePayload(name) {
-            let fileURL = gameDir.appendingPathComponent(name)
-            let size = ((try? fm.attributesOfItem(atPath: fileURL.path)[.size]) as? NSNumber)?.int64Value ?? 0
-            status.archiveFiles += 1
-            status.archiveBytes += size
+        func archives(in dir: URL, matching: (String) -> Bool) -> [(String, Int64)] {
+            do {
+                let entries = try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])
+                var files: [(String, Int64)] = []
+                for entry in entries where matching(entry.lastPathComponent) {
+                    if Task.isCancelled { break }
+                    guard let values = try? entry.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                          values.isRegularFile == true, let size = values.fileSize, size > 0 else {
+                        status.archiveReadFailed = true
+                        continue
+                    }
+                    files.append((entry.lastPathComponent, Int64(size)))
+                }
+                return files
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+                return []
+            } catch {
+                status.archiveReadFailed = true
+                return []
+            }
+        }
+
+        for (name, size) in archives(in: gameDir, matching: isArchivePayload) {
+            if Task.isCancelled { return status }
+            var count = 0
 
             let hdrURL = gameDir.appendingPathComponent(name + ".hdr")
-            if let hdr = try? String(contentsOf: hdrURL, encoding: .utf8) {
+            if let file = try? FileHandle(forReadingFrom: hdrURL) {
+                defer { try? file.close() }
+                let data = try? file.read(upToCount: 16 * 1024 + 1)
+                let hdr = data.flatMap { $0.count <= 16 * 1024 ? String(data: $0, encoding: .utf8) : nil } ?? ""
                 for line in hdr.split(separator: "\n") {
                     if line.hasPrefix("pipelines="), let n = Int(line.dropFirst(10)) {
-                        status.archivedPipelines += max(0, n)
+                        count = max(0, n)
                     } else if line.hasPrefix("os=") {
                         let osVal = String(line.dropFirst(3))
                         if !currentOS.isEmpty && !osVal.hasPrefix(currentOS) {
@@ -229,12 +283,12 @@ enum GpuArchivePrepLogic {
                     }
                 }
             }
+            status.recordArchive(size: size, pipelines: count)
         }
         let metal4 = gameDir.appendingPathComponent(metal4Folder, isDirectory: true)
-        for name in (try? fm.contentsOfDirectory(atPath: metal4.path)) ?? [] where name.hasSuffix(".mtl4a") {
-            status.archiveFiles += 1
-            status.archiveBytes += ((try? fm.attributesOfItem(atPath: metal4.appendingPathComponent(name).path)[.size]) as? NSNumber)?.int64Value ?? 0
-            status.archivedPipelines += metal4Pipelines(name, in: metal4)
+        for (name, size) in archives(in: metal4, matching: { $0.hasSuffix(".mtl4a") }) {
+            if Task.isCancelled { return status }
+            status.recordArchive(size: size, pipelines: metal4Pipelines(name, in: metal4))
         }
         return status
     }

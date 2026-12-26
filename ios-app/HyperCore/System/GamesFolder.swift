@@ -13,8 +13,19 @@ final class GamesFolder: ObservableObject {
     @Published private(set) var files: [URL] = []
     private(set) var lastScan = "jamais"
     /// Paused while a game is actively playing so the 2 s timer does not wake the CPU mid-frame.
-    var pollingPaused = false
+    var pollingPaused = false {
+        didSet {
+            guard oldValue != pollingPaused else { return }
+            if pollingPaused {
+                pollTask?.cancel()
+                pollTask = nil
+            } else if monitoringStarted {
+                startPolling()
+            }
+        }
+    }
 
+    private var monitoringStarted = false
     private var pollTask: Task<Void, Never>?
     private var scanInFlight = false
 
@@ -81,7 +92,8 @@ final class GamesFolder: ObservableObject {
         }
         adoptLegacyFolder()
         scan()
-        startPolling()
+        monitoringStarted = true
+        if !pollingPaused { startPolling() }
     }
 
     /// Picks a free destination URL inside `dir`, inserting ` (n)` before split/multi-volume suffixes
@@ -540,7 +552,7 @@ final class GamesFolder: ObservableObject {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
                 guard let self else { return }
                 if !self.pollingPaused && UIApplication.shared.applicationState == .active {
                     self.scan()

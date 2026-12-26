@@ -12,6 +12,8 @@ struct SettingsHome: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var shelf: Shelf
     @EnvironmentObject private var consoleFocus: ConsoleFocusCoordinator
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var optimizeRequest = StorageOptimizeRequest.shared
     @ObservedObject private var prep = ShaderPrep.shared
     @State private var page: String?
@@ -67,11 +69,17 @@ struct SettingsHome: View {
     @State private var logsMessage: String?
     /// what is typed in the search field: the matching rows of the whole screen, in one list
     @State private var query = ""
+    @State private var queryWords: [String] = []
+    @State private var keepFocusTargets = false
     @State private var matchCount = 0
     @State private var showCompatible = false
     /// the card of the « Avancé » sheet to open on (its `.id`), nil: its top
     @State private var advancedSection: String?
     @State private var wideTiles = false
+
+    private var canMeasureStorage: Bool {
+        isActive && scenePhase == .active && shelf.playing == nil && page == nil && !showAdvanced
+    }
 
     var body: some View {
         NavigationStack {
@@ -96,10 +104,7 @@ struct SettingsHome: View {
                         AnyView(storageCard)
                         AnyView(GlobalPresetCard())
                         AnyView(GroupCard { StartupWarmupPicker().padding(16) })
-                        AnyView(consoleExperienceCard)
-                        AnyView(buildGroup)
-                        AnyView(sourcesCard)
-                        AnyView(diagnostics)
+                        AnyView(settingsSections)
                     }
                     Text("Tes propres jeux et clés uniquement. Rien n'est inclus ni envoyé, sauf les sources NAS/iCloud que tu actives.")
                         .font(Theme.body(12)).foregroundStyle(Theme.dim)
@@ -115,7 +120,7 @@ struct SettingsHome: View {
             .scrollEdgeEffectStyle(.soft, for: .vertical)
             .onChange(of: consoleFocus.focusedID) { _, id in
                 guard isActive, page == nil, consoleFocus.focusVisible, let id, id.hasPrefix("set.") else { return }
-                withAnimation(.easeOut(duration: 0.16)) {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
                     if id == "set.tile.keys" || id == "set.tile.cert" {
                         proxy.scrollTo("settings.top", anchor: .top)
                     } else { proxy.scrollTo(id) }
@@ -130,7 +135,10 @@ struct SettingsHome: View {
             .accessibilityHidden(!isActive)
             .navigationTitle("Réglages")
             .navigationBarTitleDisplayMode(.large)
-            .searchable(text: $query, prompt: Text(verbatim: ConsoleStrings.searchSettings))
+            .searchable(text: Binding(get: { query }, set: { value in
+                query = value
+                queryWords = SettingsSearchLogic.words(value)
+            }), prompt: Text(verbatim: ConsoleStrings.searchSettings))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { consoleFocus.openControllers() } label: {
@@ -171,7 +179,13 @@ struct SettingsHome: View {
         .onChange(of: page) { _, next in
             if isActive { consoleFocus.settingsDetailActive = next != nil }
         }
-        .task(id: isActive) { if isActive { reload() } else { storageTask?.cancel() } }
+        .onChange(of: consoleFocus.needsSpatialTargets, initial: true) { _, needed in
+            if needed && !keepFocusTargets { keepFocusTargets = true }
+        }
+        .task(id: isActive) { if isActive { reload() } }
+        .task(id: canMeasureStorage) {
+            if canMeasureStorage { refreshStorage() } else { storageTask?.cancel() }
+        }
         .onDisappear { storageTask?.cancel() }
         .onReceive(NotificationCenter.default.publisher(for: .identityDidChange)) { _ in
             identityGeneration &+= 1
@@ -179,8 +193,10 @@ struct SettingsHome: View {
         }
         .onChange(of: showAdvanced) { _, shown in if !shown { advancedSection = nil; if isActive { reload() } } }
         .onChange(of: optimizeRequest.pending, initial: true) { _, asked in if asked { showAdvanced = true } }
-        .onChange(of: chain.runEndCount) { _, _ in if isActive { reload() } }
-        .onChange(of: library.freeBytes) { _, _ in if isActive { refreshStorage() } }
+        .onChange(of: chain.runEndCount) { _, _ in
+            if isActive { reload(); refreshStorage() }
+        }
+        .onChange(of: library.freeBytes) { _, _ in if canMeasureStorage { refreshStorage() } }
         .onChange(of: sources.sources) { _, _ in validateAutoSaveTarget() }
         .onChange(of: shelf.settingsPage) { _, p in if let p { page = p; shelf.settingsPage = nil } }
         .task { if let p = shelf.settingsPage { page = p; shelf.settingsPage = nil } }
@@ -200,7 +216,7 @@ struct SettingsHome: View {
                     return
                 }
                 // off the main thread, the size shown on the tile (not walked again)
-                Task { let n = await Storage.clearShaderCache(bytes: shaderCache); note = String(localized: "Cache libéré : \(byteText(n))"); reload() }
+                Task { let n = await Storage.clearShaderCache(bytes: shaderCache); note = String(localized: "Cache libéré : \(byteText(n))"); refreshStorage() }
             }
             Button("Annuler", role: .cancel) {}
         } message: { Text("Libère \(byteText(shaderCache)). Les jeux déjà construits gardent leurs shaders ; les prochains builds retraduisent chaque shader.") }
@@ -208,6 +224,23 @@ struct SettingsHome: View {
             Button("Les remontrer") { shelf.showHidden() }
             Button("Annuler", role: .cancel) {}
         }
+    }
+
+    // A touch scroll only needs visible cards. Spatial navigation needs the whole form's anchors,
+    // including off-screen section shortcuts. Keep them after the first controller/keyboard input.
+    @ViewBuilder private var settingsSections: some View {
+        if keepFocusTargets || consoleFocus.needsSpatialTargets {
+            VStack(alignment: .leading, spacing: 16) { sectionCards }
+        } else {
+            LazyVStack(alignment: .leading, spacing: 16) { sectionCards }
+        }
+    }
+
+    @ViewBuilder private var sectionCards: some View {
+        DeferredSettingsCard { AnyView(consoleExperienceCard) }
+        DeferredSettingsCard { AnyView(buildGroup) }
+        DeferredSettingsCard { AnyView(sourcesCard) }
+        DeferredSettingsCard { AnyView(diagnostics) }
     }
 
     /// Same rule as the storage page (G-1.27): a build, a game or a shader preparation reads the shader cache, so it is not emptied under them.
@@ -740,7 +773,7 @@ struct SettingsHome: View {
 
     // MARK: Search
 
-    private var searching: Bool { !SettingsSearchLogic.words(query).isEmpty }
+    private var searching: Bool { !queryWords.isEmpty }
 
     /// Between two rows of a group; in the results each row brings its own.
     @ViewBuilder private var separator: some View { if !searching { Hairline() } }
@@ -752,7 +785,7 @@ struct SettingsHome: View {
                                 names: [String] = [], @ViewBuilder _ content: () -> V) -> AnyView {
         if !searching {
             return AnyView(content())
-        } else if SettingsSearchLogic.matches(query, texts: title.searchTexts + (caption?.searchTexts ?? []) + (more?.searchTexts ?? []) + names) {
+        } else if SettingsSearchLogic.matches(words: queryWords, texts: title.searchTexts + (caption?.searchTexts ?? []) + (more?.searchTexts ?? []) + names) {
             return AnyView(VStack(spacing: 0) {
                 content()
                 Hairline()
@@ -1076,10 +1109,10 @@ struct SettingsHome: View {
         let st = gameapp_identity_status(&len)
         identity = Int(st)
         haveInfo = ibuilder_address_space_info(&info) == 0
-        refreshStorage()
     }
 
     private func refreshStorage() {
+        guard canMeasureStorage else { return }
         storageTask?.cancel()
         let games = library.imports.reduce(Int64(0)) { $0 + $1.size }
         reloadGen &+= 1
@@ -1138,8 +1171,14 @@ struct SettingsHome: View {
     }
 }
 
+/// The closure defers the expensive row builders, not just the layout of already-built AnyViews.
+private struct DeferredSettingsCard: View {
+    let make: () -> AnyView
+    var body: some View { make() }
+}
+
 private struct GlobalPresetCard: View {
-    @State private var selection = GameSettingsFile.globalPreset
+    @State private var selection = GlobalGamePreset.auto
     @State private var expanded = false
     @State private var advanced = false
     @State private var failed = false

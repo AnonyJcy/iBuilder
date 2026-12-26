@@ -19,6 +19,11 @@ struct ExportedAppsSection: View {
     /// this app's engine identity now (`FrameworkCheck.appIdentity`), read when the list is reloaded: an IPA assembled with another one is behind
     @State private var currentFrameworkId = ""
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.padLibraryActive) private var libraryActive
+
+    private var shouldScan: Bool {
+        !ExportedGame.isPlayer && libraryActive && scenePhase == .active && shelf.playing == nil && shelf.exporting == nil
+    }
 
     var body: some View {
         Group {
@@ -53,9 +58,11 @@ struct ExportedAppsSection: View {
         .alert(model.failure ?? "", isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } })) {
             Button("OK", role: .cancel) {}
         }
-        .onAppear { if !ExportedGame.isPlayer { reload() } }
-        .onChange(of: scenePhase) { _, p in if p == .active, !ExportedGame.isPlayer { reload() } }
-        .onChange(of: shelf.exporting?.id) { _, now in if now == nil, !ExportedGame.isPlayer { reload() } }
+        .task(id: shouldScan) {
+            guard shouldScan else { return }
+            do { try await Task.sleep(for: .milliseconds(260)) } catch { return }
+            reload()
+        }
     }
 
     private func reload() {

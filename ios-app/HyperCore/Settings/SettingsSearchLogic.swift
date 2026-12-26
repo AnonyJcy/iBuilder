@@ -14,7 +14,11 @@ enum SettingsSearchLogic {
     }
 
     static func matches(_ query: String, texts: [String]) -> Bool {
-        let wanted = words(query)
+        matches(words: words(query), texts: texts)
+    }
+
+    /// A complete form can reuse the normalized query across all of its rows.
+    static func matches(words wanted: [String], texts: [String]) -> Bool {
         guard !wanted.isEmpty else { return true }
         let haystack = fold(texts.joined(separator: "\n"))
         return wanted.allSatisfy { haystack.contains($0) }

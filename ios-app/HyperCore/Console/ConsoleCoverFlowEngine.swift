@@ -4,14 +4,17 @@ import UIKit
 
 // MARK: - S2Arm 3D Cover Flow Math (exact port from shell/Sources/ShellUI/CoverFlowView.swift)
 
-/// Exact windowing formula from S2Arm's `CoverFlowWindow`:
+/// Padded window from S2Arm's `CoverFlowWindow`:
 /// `FlowTilt` / `DeckCardTransform` compress distant card centres to 0.49 cover widths apart
 /// (1.04 stride minus 0.55 offset) with 0.27 cover widths outward edge offset; preload 1 extra slot each side.
 enum ConsoleCoverFlowWindow {
+    static let fadeEnd: CGFloat = 2.8
+
     static func indices(count: Int, offset: CGFloat, width: CGFloat, cover: CGFloat) -> Range<Int> {
         guard count > 0, cover > 0, cover.isFinite, width.isFinite, offset.isFinite else { return 0..<0 }
         let centre = min(CGFloat(count - 1), max(0, offset))
-        let radius = max(1, (max(0, width) / 2 + cover * 0.23) / (cover * 0.49)) + 1
+        // Nothing beyond fadeEnd is drawn. Keep the next slot on both sides warm, even on wide screens.
+        let radius = min(fadeEnd, max(1, (max(0, width) / 2 + cover * 0.23) / (cover * 0.49))) + 1
         let lower = Int(max(0, floor(centre - radius)))
         let upper = Int(min(CGFloat(count), ceil(centre + radius) + 1))
         return lower..<upper
@@ -131,7 +134,7 @@ struct ConsoleDeckCardTransform: ViewModifier, Animatable {
         let near = max(-1, min(1, place))
         let tilt = max(-1.5, min(1.5, place))
         let far = place > 1 ? place - 1 : place < -1 ? place + 1 : 0
-        let edgeOpacity = min(1, max(0, (2.8 - Double(abs(place))) / 0.8))
+        let edgeOpacity = min(1, max(0, Double(ConsoleCoverFlowWindow.fadeEnd - abs(place)) / 0.8))
         let isSettledCenter = abs(place) < 0.001
         let angle = (reduceMotion || isSettledCenter) ? 0 : -tilt * tiltDegrees
         let dimOpacity = isSettledCenter ? 0 : (Double(abs(near)) * 0.28 + Double(min(abs(far), 1)) * 0.12)
@@ -265,18 +268,15 @@ struct ConsoleDeckTrackpadScroll: ViewModifier {
 struct ConsoleCoverFlowBackdrop: View {
     let item: ShelfItem?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var thumb: (key: String, image: UIImage)?
-
-    private var iconKey: String? { item?.icon.map { CoverImageCache.key($0) } }
+    @State private var thumb: (key: CoverImageCache.Key, image: UIImage)?
 
     var body: some View {
-        let key = iconKey
+        let key = item?.icon.map { CoverImageCache.Key($0) }
         let resolved: UIImage? = {
             guard let key else { return nil }
             if let thumb, thumb.key == key { return thumb.image }
-            return CoverImageCache.cachedThumbnail(key: key)
+            return CoverImageCache.cached(key)?.backdrop
         }()
-        let fallbackPalette = item.map { CoverPalette.forItem(name: $0.name, iconData: $0.icon) } ?? CoverPalette.defaultFallback
 
         // Strictly isolate the backdrop inside a clipped GeometryReader so a 1:1 square
         // thumbnail using `.scaledToFill()` can NEVER report width×width back to a parent ZStack
@@ -296,7 +296,8 @@ struct ConsoleCoverFlowBackdrop: View {
                             .clipped()
                     } else {
                         LinearGradient(
-                            colors: [fallbackPalette.glow.opacity(0.65), ConsolePalette.background],
+                            // A cache miss must not run CoverPalette's ImageIO extraction on the render thread.
+                            colors: [(item.map { Theme.coverColour(for: $0.name) } ?? Theme.accent).opacity(0.65), ConsolePalette.background],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -326,23 +327,18 @@ struct ConsoleCoverFlowBackdrop: View {
             .frame(width: w, height: h)
             .clipped()
         }
-        .animation(reduceMotion ? .linear(duration: 0.2) : .easeInOut(duration: 0.45), value: item?.id)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: item?.id)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task(id: key) {
-            guard let key, let data = item?.icon else { return }
-            if CoverImageCache.cachedThumbnail(key: key) != nil {
-                thumb = (key, CoverImageCache.cachedThumbnail(key: key)!)
-                return
-            }
-            let decoded = await Task.detached(priority: .utility) {
-                CoverImageCache.thumbnail(for: data, key: key)
-            }.value
-            if let decoded, !Task.isCancelled {
-                thumb = (key, decoded)
-            }
+            guard !Task.isCancelled, thumb?.key != key else { return }
+            thumb = nil
+            guard let key, let entry = await CoverImageCache.load(key, priority: 2),
+                  let image = entry.backdrop, !Task.isCancelled else { return }
+            thumb = (key, image)
         }
+        .onDisappear { thumb = nil }
     }
 }
 
@@ -351,17 +347,17 @@ struct ConsoleCoverFlowBackdrop: View {
 struct ConsoleCoverCard: View {
     let item: ShelfItem
     let radius: CGFloat
+    let displayTitle: String
+    let priority: Int
     var showsState = true
-    @State private var fullImg: (key: String, image: UIImage)?
+    @State private var fullImg: CoverImageCache.Entry?
 
-    private var iconKey: String? { item.icon.map { CoverImageCache.key($0) } }
     private var isCloud: Bool { item.state == .cloudOnly }
     private var isFav: Bool { UIPrefs.isFavorite(item.favoriteKey) }
 
     var body: some View {
-        let key = iconKey
-        let full = key.flatMap { k in (fullImg?.key == k ? fullImg?.image : nil) ?? CoverImageCache.cached(key: k) }
-        let displayTitle = ChineseGameTitleDB.displayName(for: item)
+        let key = item.icon.map { CoverImageCache.Key($0) }
+        let full = key.flatMap { k in fullImg?.key == k ? fullImg?.image : CoverImageCache.cached(k)?.image }
 
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
@@ -434,14 +430,12 @@ struct ConsoleCoverCard: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .task(id: key) {
-            guard let key, let data = item.icon else { return }
-            if CoverImageCache.cached(key: key) == nil {
-                let decoded = await Task.detached(priority: .userInitiated) {
-                    CoverImageCache.decodeAndStore(data, key: key)
-                }.value
-                if let decoded, !Task.isCancelled { fullImg = (key, decoded) }
-            }
+            guard !Task.isCancelled, fullImg?.key != key else { return }
+            fullImg = nil
+            guard let key, let entry = await CoverImageCache.load(key, priority: priority), !Task.isCancelled else { return }
+            fullImg = entry
         }
+        .onDisappear { fullImg = nil }
         .accessibilityHidden(true)
     }
 }
@@ -585,6 +579,8 @@ private struct ConsoleDonePie: Shape {
 
 struct ConsoleCoverFlowDeck: View {
     let items: [ShelfItem]
+    // Built by the library, not remapped from the entire shelf on every momentum tick.
+    let itemIDs: [String]
     @Binding var selectedID: String?
     let cover: CGFloat
     let width: CGFloat
@@ -614,7 +610,12 @@ struct ConsoleCoverFlowDeck: View {
     @State private var coverTargetGeneration = UUID()
 
     private var selectedIndex: Int {
-        items.firstIndex { $0.id == selectedID } ?? 0
+        guard let selectedID else { return 0 }
+        if deckOffset.isFinite, deckOffset >= 0, deckOffset < CGFloat(items.count) {
+            let nearest = Int(deckOffset.rounded())
+            if items.indices.contains(nearest), items[nearest].id == selectedID { return nearest }
+        }
+        return itemIDs.firstIndex(of: selectedID) ?? 0
     }
 
     private var stride: CGFloat { cover * strideRatio }
@@ -622,6 +623,10 @@ struct ConsoleCoverFlowDeck: View {
 
     var body: some View {
         let visible = ConsoleCoverFlowWindow.indices(count: items.count, offset: deckOffset, width: width, cover: cover)
+        let selected = selectedIndex
+        // Preserve stable game IDs (and the selected focus anchor) without copying every ShelfItem per display tick.
+        let pinned = items.indices.contains(selected) && !visible.contains(selected) ? [selected] : []
+        let cards = (Array(visible) + pinned).map { (index: $0, item: items[$0]) }
 
         ZStack {
             // Invisible full-band drag host so swiping empty space beside the cards still scrolls the deck (S2Arm fix).
@@ -634,54 +639,52 @@ struct ConsoleCoverFlowDeck: View {
                 ))
                 .accessibilityHidden(true)
 
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                if visible.contains(index) || item.id == selectedID {
-                    cardButton(item: item, index: index)
-                        .modifier(ConsoleDeckCardTransform(
-                            index: index,
-                            offset: deckOffset,
-                            width: width,
-                            stride: stride,
-                            cover: cover,
-                            areaH: areaH,
-                            radius: cover * 0.13,
-                            perspective: perspective,
-                            tiltDegrees: tiltDegrees,
-                            nearScaleDrop: nearScaleDrop,
-                            displayScale: displayScale,
-                            reduceMotion: reduceMotion
-                        ))
-                }
+            ForEach(cards, id: \.item.id) { index, item in
+                cardButton(item: item, index: index, chosen: index == selected)
+                    .modifier(ConsoleDeckCardTransform(
+                        index: index,
+                        offset: deckOffset,
+                        width: width,
+                        stride: stride,
+                        cover: cover,
+                        areaH: areaH,
+                        radius: cover * 0.13,
+                        perspective: perspective,
+                        tiltDegrees: tiltDegrees,
+                        nearScaleDrop: nearScaleDrop,
+                        displayScale: displayScale,
+                        reduceMotion: reduceMotion
+                    ))
             }
         }
         .frame(width: width, height: areaH)
         .contentShape(Rectangle())
         .simultaneousGesture(deckDrag)
         .onAppear { snapToSelection() }
-        .onChange(of: items.map(\.id)) { _, _ in snapToSelection() }
+        .onChange(of: itemIDs) { _, _ in snapToSelection() }
         .onChange(of: selectedID) { _, _ in syncDeckOffset() }
         .onDisappear { stopMomentum() }
     }
 
-    private func cardButton(item: ShelfItem, index: Int) -> some View {
-        let chosen = index == selectedIndex
+    private func cardButton(item: ShelfItem, index: Int, chosen: Bool) -> some View {
         let radius = cover * 0.13
         let displayTitle = ChineseGameTitleDB.displayName(for: item)
+        let preloading = abs(CGFloat(index) - deckOffset) >= ConsoleCoverFlowWindow.fadeEnd
+        let focused = chosen && coordinator.focusVisible && coordinator.focusedID == "lib.cover" && coordinator.topOverlayLayer == nil
         return Button {
             deckTapCard(index: index)
         } label: {
-            ConsoleCoverCard(item: item, radius: radius, showsState: true)
+            ConsoleCoverCard(item: item, radius: radius, displayTitle: displayTitle, priority: chosen ? 2 : (preloading ? 0 : 1))
                 .frame(width: cover, height: cover)
         }
         .buttonStyle(.plain)
         .overlay {
-            if chosen && coordinator.focusVisible && coordinator.focusedID == "lib.cover" && coordinator.topOverlayLayer == nil {
-                RoundedRectangle(cornerRadius: radius + 5, style: .continuous)
-                    .strokeBorder(ConsolePalette.cream, lineWidth: 3)
-                    .padding(-5)
-                    .allowsHitTesting(false)
-                    .transition(.identity)
-            }
+            RoundedRectangle(cornerRadius: radius + 5, style: .continuous)
+                .strokeBorder(ConsolePalette.cream, lineWidth: 3)
+                .padding(-5)
+                .allowsHitTesting(false)
+                .opacity(focused ? 1 : 0)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: focused)
         }
         .background {
             if chosen && coordinator.needsSpatialTargets {

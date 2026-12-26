@@ -163,9 +163,7 @@ final class ConsoleFocusTargetBuffer {
     var byLayer: [ConsoleFocusLayer: [String: ConsoleFocusTarget]] = [:]
 
     func set(_ target: ConsoleFocusTarget, layer: ConsoleFocusLayer) {
-        var dict = byLayer[layer] ?? [:]
-        dict[target.id] = target
-        byLayer[layer] = dict
+        byLayer[layer, default: [:]][target.id] = target
     }
 
     // A new view can register the same ID before the previous one finishes
@@ -274,13 +272,19 @@ struct ConsoleChoiceRequest: Identifiable, Equatable {
 
 // MARK: - App-Wide Focus & Gamepad Coordinator
 
+/// Stick and trigger samples change much faster than navigation. Only the test panel observes them.
+@MainActor
+final class ConsoleButtonTestFeed: ObservableObject {
+    @Published var snapshot: ConsolePadSnapshot?
+}
+
 @MainActor
 final class ConsoleFocusCoordinator: ObservableObject {
     @Published var focusedID: String?
     @Published var focusVisible = false
     @Published var device: ConsoleInputDevice = .touch
     @Published var controllers: [ConnectedControllerInfo] = []
-    @Published var padSnapshot: ConsolePadSnapshot?
+    let buttonTestFeed = ConsoleButtonTestFeed()
 
     // Root-level overlays driven cleanly by gamepad & touch
     @Published var controllersOpen = false
@@ -376,7 +380,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
         guard !isGamePlaying, !adapter.isRunning else { return }
         adapter.onControllersChange = { [weak self] list in
             guard let self else { return }
-            self.controllers = list
+            if self.controllers != list { self.controllers = list }
             self.haptics.prune(keeping: GCController.controllers())
         }
         adapter.onInput = { [weak self] action, source in
@@ -481,7 +485,8 @@ final class ConsoleFocusCoordinator: ObservableObject {
         buttonTestOpen = true
         focusedID = "tst.close"
         adapter.onSnapshot = { [weak self] snap in
-            self?.padSnapshot = snap
+            guard let self, self.buttonTestFeed.snapshot != snap else { return }
+            self.buttonTestFeed.snapshot = snap
         }
     }
 
@@ -490,7 +495,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
         cancelButtonTestHold()
         buttonTestOpen = false
         adapter.onSnapshot = nil
-        padSnapshot = nil
+        buttonTestFeed.snapshot = nil
         focusedID = controllersOpen ? "ctl.test" : (rememberedFocus[activeTabLayer] ?? defaultTarget(for: activeTabLayer))
     }
 
@@ -735,19 +740,16 @@ final class ConsoleFocusCoordinator: ObservableObject {
     }
 
     private func defaultTarget(for layer: ConsoleFocusLayer) -> String? {
-        if let remembered = rememberedFocus[layer],
-           buffer.targets(for: layer).contains(where: { $0.id == remembered }) {
+        let rows = buffer.targets(for: layer)
+        if let remembered = rememberedFocus[layer], rows.contains(where: { $0.id == remembered }) {
             return remembered
         }
         switch layer {
         case .library:
-            return buffer.targets(for: .library).first { $0.id == "lib.cover" }?.id
-                ?? buffer.targets(for: .library).first?.id
+            return rows.first { $0.id == "lib.cover" }?.id ?? rows.first?.id
         case .build:
-            return buffer.targets(for: .build).first { $0.id == "bld.seg.builds" }?.id
-                ?? buffer.targets(for: .build).first?.id
+            return rows.first { $0.id == "bld.seg.builds" }?.id ?? rows.first?.id
         case .settings:
-            let rows = buffer.targets(for: .settings)
             return rows.first { $0.id == "set.tile.keys" }?.id ?? rows.first?.id
         case .controlsSheet: return "ctr.close"
         case .gameSheet: return "gsh.tab.Perf"
@@ -760,7 +762,7 @@ final class ConsoleFocusCoordinator: ObservableObject {
         case .choicePicker:
             return choiceRequest.map { "pck.\($0.selectedID)" } ?? "pck.close"
         default:
-            return buffer.targets(for: layer).first?.id
+            return rows.first?.id
         }
     }
 
@@ -863,6 +865,7 @@ private struct ConsoleTargetModifier: ViewModifier {
     let radius: CGFloat
     let action: () -> Void
     @EnvironmentObject private var coordinator: ConsoleFocusCoordinator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var generation = UUID()
 
     func body(content: Content) -> some View {
@@ -870,14 +873,18 @@ private struct ConsoleTargetModifier: ViewModifier {
         let owner = generation
         content
             .overlay {
-                if isFocused {
-                    RoundedRectangle(cornerRadius: radius + 5, style: .continuous)
-                        .strokeBorder(ConsolePalette.cream, lineWidth: 3)
-                        .padding(radius <= 5 ? 1 : -5)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                        .transition(.identity)
+                // Animate only the outline: scaling the control also moves its navigation anchor.
+                ZStack {
+                    if isFocused {
+                        RoundedRectangle(cornerRadius: radius + 5, style: .continuous)
+                            .strokeBorder(ConsolePalette.cream, lineWidth: 3)
+                            .padding(radius <= 5 ? 1 : -5)
+                            .transition(.asymmetric(insertion: .scale(scale: 0.985).combined(with: .opacity), removal: .opacity))
+                    }
                 }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .animation(reduceMotion ? nil : .easeOut(duration: isFocused ? 0.14 : 0.08), value: isFocused)
             }
             .background {
                 if enabled && coordinator.needsSpatialTargets {

@@ -40,15 +40,11 @@ struct PadLibrary: View {
         return Shelf.sort(filtered, by: sortMode)
     }
 
-    private var hero: ShelfItem {
-        let pool = filteredItems.isEmpty ? items : filteredItems
-        return pool.first { $0.id == selectedID } ?? pool[0]
-    }
-
     var body: some View {
         let _ = shelf.prefsVersion
-        let hero = hero
         let shown = filteredItems
+        let pool = shown.isEmpty ? items : shown
+        let hero = pool.first { $0.id == selectedID } ?? pool[0]
         VStack(alignment: .leading, spacing: 24) {
             heroBlock(hero)
             HStack(spacing: 12) {

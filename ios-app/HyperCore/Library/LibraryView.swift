@@ -9,7 +9,6 @@ enum LaunchRecovery {
 
     /// The verdict to show, the first time only; nil after (or when the previous run ended cleanly).
     static func run(library: LibraryStore, chain: ChainRunner, queue: BuildQueue, shelf: Shelf) async -> RunJournal.Verdict? {
-        ResumeBuild.shared.load(library: library)
         guard !done else { return nil }
         done = true
         // `consumePendingRelaunchIfReady` (RootView) may have read it first: its verdict is then the one kept
@@ -98,7 +97,8 @@ struct LibraryView: View {
         let _ = shelf.prefsVersion
         let _ = remoteCovers.revision
         let allItems = items
-        let shown = filteredItems(allItems)
+        // The iPad hero and grid have their own shared search/filter/sort pass in PadLibrary.
+        let shown = pad ? allItems : filteredItems(allItems)
         GeometryReader { geometry in
             let isCenteredPortraitDeck = !allItems.isEmpty && !pad && !shown.isEmpty && !grid
             ScrollView {
@@ -716,6 +716,7 @@ struct CoverFlowStage: View {
     }
 
     var body: some View {
+        let ids = items.map(\.id)
         VStack(spacing: 0) {
             GeometryReader { geometry in
                 let profile = ConsoleDeviceProfile.capture(
@@ -727,6 +728,7 @@ struct CoverFlowStage: View {
                 let cover = min(max(196, geometry.size.width * (profile.isPad ? 0.44 : 0.56)), profile.isPad ? 320 : 248)
                 ConsoleCoverFlowDeck(
                     items: items,
+                    itemIDs: ids,
                     selectedID: $scrolledID,
                     cover: ConsoleCoverFlowLayoutMetrics.snap(cover, scale: displayScale),
                     width: geometry.size.width,
@@ -755,7 +757,7 @@ struct CoverFlowStage: View {
                     return true
                 }
             }
-            .onChange(of: items.map(\.id)) { _, _ in syncFocus() }
+            .onChange(of: ids) { _, _ in syncFocus() }
             .onChange(of: focused?.icon) { _, _ in updateGlow() }
             .onChange(of: scrolledID) { _, id in
                 if let id {

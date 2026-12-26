@@ -206,7 +206,7 @@ struct RootView: View {
                         Color.black.opacity(0.72)
                             .ignoresSafeArea()
                             .onTapGesture { consoleFocus.closeButtonTest() }
-                        ControllerButtonTestView(snapshot: consoleFocus.padSnapshot, onClose: { consoleFocus.closeButtonTest() })
+                        ControllerButtonTestView(feed: consoleFocus.buttonTestFeed, onClose: { consoleFocus.closeButtonTest() })
                             .padding(20)
                             .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     }
@@ -383,7 +383,6 @@ struct RootView: View {
                     if !imports.isEmpty { RemoteCovers.shared.scanLocalImports(imports) }
                 }
                 .onChange(of: shelf.playing) { _, game in
-                    GamesFolder.shared.pollingPaused = (game != nil)
                     if game != nil { chain.forgetPlayFailure() }
                     if let game { GameLayerRegistry.requestedMode = Engine.metalFXRequestedMode(word: game.flags, gameID: game.id) }
                 }
@@ -462,6 +461,12 @@ struct RootView: View {
 
     private func applyRootLifecycleTasks(to view: AnyView) -> some View {
         view
+            .onChange(of: scenePhase == .active && shelf.playing == nil, initial: true) { _, active in
+                GamesFolder.shared.pollingPaused = !active
+            }
+            .onChange(of: scenePhase == .active && shelf.playing == nil && (tab != .settings || shelf.sheet != nil), initial: true) { _, visible in
+                shelf.setMetadataVisible(visible)
+            }
             .onReceive(GamesFolder.shared.$files.removeDuplicates().dropFirst()) { _ in
                 library.refresh()
             }

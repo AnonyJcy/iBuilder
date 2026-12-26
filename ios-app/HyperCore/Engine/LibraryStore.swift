@@ -44,6 +44,7 @@ final class LibraryStore: ObservableObject {
 
     private let fm = FileManager.default
     private var refreshGeneration: UInt64 = 0
+    private var scanning = false
 
     private struct NupHeadCacheKey: Hashable {
         let path: String
@@ -83,6 +84,14 @@ final class LibraryStore: ObservableObject {
 
     func refresh() {
         refreshGeneration &+= 1
+        // A folder event, foregrounding and a transfer can request the same scan concurrently.
+        // Run at most one local walk; a newer generation gets one trailing pass, not N competing walks.
+        guard !scanning else { return }
+        beginScan()
+    }
+
+    private func beginScan() {
+        scanning = true
         let gen = refreshGeneration
         let shouldPrune = !didPruneExternalDuplicates
         didPruneExternalDuplicates = true
@@ -93,21 +102,29 @@ final class LibraryStore: ObservableObject {
             let scannedImports = Self.scanImportsOffMain()
             let scannedExternals = ExternalLibrary.all()
             let localNames = ExportedGame.isPlayer ? nil : SourceStore.readLocalGameNames()
-            await MainActor.run {
-                guard let self, self.refreshGeneration == gen else { return }
-                self.freeBytes = free
+            let accepted = await MainActor.run { () -> Bool in
+                guard let self else { return false }
+                guard self.refreshGeneration == gen else {
+                    self.beginScan()
+                    return false
+                }
+                self.scanning = false
+                if self.freeBytes != free { self.freeBytes = free }
                 self.games = scannedGames
                 self.imports = scannedImports
                 self.externals = scannedExternals
-                self.hasLoaded = true
+                if !self.hasLoaded { self.hasLoaded = true }
                 if let localNames { SourceStore.shared.noteLocalGames(localNames) }
+                return true
             }
+            guard accepted else { return }
             // the games opened in place: which title each is, asked to its file once.  After the lists are shown, since a file on a share can be slow to answer
             let ids = ExternalLibrary.readTitleIds()
             guard !ids.isEmpty else { return }
             await MainActor.run {
+                guard let self, self.refreshGeneration == gen else { return }
                 ExternalLibrary.setTitleIds(ids)
-                self?.externals = ExternalLibrary.all()
+                self.externals = ExternalLibrary.all()
             }
         }
     }

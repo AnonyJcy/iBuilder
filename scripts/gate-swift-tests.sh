@@ -88,6 +88,7 @@ swiftc -O -parse-as-library \
   "$ROOT/ios-app/HyperCore/Engine/AmiiboBridge.swift" \
   "$ROOT/ios-app/HyperCore/Engine/DynamicScaleGovernor.swift" \
   "$ROOT/ios-app/HyperCore/Engine/ShaderPrepPolicy.swift" \
+  "$ROOT/ios-app/HyperCore/Engine/BootStageLogic.swift" \
   "$ROOT/ios-app/HyperCore/Engine/UnrealGameDetector.swift" \
   "$ROOT/ios-app/HyperCore/Engine/GameGfxFeatureDetector.swift" \
   "$ROOT/ios-app/HyperCore/Engine/SessionTelemetry.swift" \

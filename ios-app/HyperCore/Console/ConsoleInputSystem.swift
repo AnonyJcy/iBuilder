@@ -4,6 +4,7 @@ import CoreHaptics
 #endif
 import Foundation
 import GameController
+import os
 import SwiftUI
 import UIKit
 
@@ -492,8 +493,14 @@ final class ConsoleGamepadAdapter {
     var onRelease: (ConsoleInputAction, ConsoleInputDevice) -> Void = { _, _ in }
     var onRightStickScroll: (Int, ConsoleInputDevice) -> Void = { _, _ in }
     var onControllersChange: ([ConnectedControllerInfo]) -> Void = { _ in }
+    // The engine can deliver input off the main queue. Share just this flag, not the UI callback.
+    private let snapshotRequested = OSAllocatedUnfairLock(initialState: false)
     var onSnapshot: ((ConsolePadSnapshot?) -> Void)? {
-        didSet { reportFirstSnapshot() }
+        didSet {
+            let wanted = onSnapshot != nil
+            snapshotRequested.withLock { $0 = wanted }
+            reportFirstSnapshot()
+        }
     }
 
     private var mapper = ConsolePadMapper()
@@ -582,6 +589,7 @@ final class ConsoleGamepadAdapter {
         }
         let pads = GCController.controllers()
         attached = pads
+        let capture = snapshotRequested
         for pad in pads {
             let id = Self.id(of: pad)
             let family = ControllerFamily(productCategory: pad.productCategory)
@@ -592,10 +600,10 @@ final class ConsoleGamepadAdapter {
             pad.physicalInputProfile.valueDidChangeHandler = { [weak self] profile, _ in
                 let state = Self.state(of: profile, singleJoyCon: single)
                 let rightY = profile.dpads[GCInputRightThumbstick]?.yAxis.value ?? 0
-                let snap = Self.snapshot(of: profile, name: name, family: family)
+                let snap = capture.withLock { $0 } ? Self.snapshot(of: profile, name: name, family: family) : nil
                 let deliver: @MainActor () -> Void = {
                     guard let self, self.isRunning else { return }
-                    self.onSnapshot?(snap)
+                    if let snap { self.onSnapshot?(snap) }
                     self.read(state, controller: id, family: family)
                     self.readRightStick(y: rightY, controller: id, family: family)
                 }
